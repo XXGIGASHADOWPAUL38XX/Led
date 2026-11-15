@@ -46,10 +46,10 @@ class GenerationTests(unittest.TestCase):
         player = self.catalog.selected[0]
         default_url = inspect.signature(type(player)).parameters["playlist_url"].default
         self.assertEqual(player.playlist_url.value, default_url)
-        self.assertNotIn("BarGraphChart", self.catalog.questions()["next_node"]["criteria"])
+        self.assertNotIn("LedsNode", self.catalog.questions()["next_node"]["criteria"])
         self.add("RGBAPipeline")
-        self.assertIn("BarGraphChart", self.catalog.questions()["next_node"]["criteria"])
-        questions, resolve = self.catalog.prepare_add("BarGraphChart")
+        self.assertIn("LedsNode", self.catalog.questions()["next_node"]["criteria"])
+        questions, resolve = self.catalog.prepare_add("LedsNode")
         self.assertEqual(questions, {})
         questions, resolve = self.catalog.prepare_wiring(resolve({}))
         self.assertEqual(len(questions), 1)

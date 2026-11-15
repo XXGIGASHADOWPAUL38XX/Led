@@ -1,4 +1,16 @@
 import { decodeEnvelope, encodeMessage, type Graph } from "./protocol.ts";
+import type { components } from "./schema";
+import { validRooms, type RoomsState } from "./rooms.ts";
+
+export type TemplateMetadata = components["schemas"]["TemplateMetadata-Output"];
+export type TemplateEntry = components["schemas"]["TemplateEntry"];
+export const metadataForFilename = (filename: string): TemplateMetadata => ({
+  name: filename.replace(/\.led$/i, ""),
+  genre: null,
+  author: null,
+  roomId: null,
+  description: null,
+});
 
 export type DisplayColor = [number, number, number] | [number, number, number, number];
 export type ViewSettings = {
@@ -12,7 +24,14 @@ export type ViewSettings = {
   axisRanges?: Record<string, [number, number]>;
 };
 export type DisplayState = Record<string, Record<string, ViewSettings>>;
-export type Template = { version: 1; graph: Graph; ui: DisplayState };
+export type Template = {
+  roomId?: string;
+  version: 1;
+  graph: Graph;
+  ui: DisplayState;
+  rooms?: RoomsState;
+  metadata?: TemplateMetadata;
+};
 export const MAX_TEMPLATE_BYTES = 64 * 1024 * 1024;
 export const emptyViewSettings: ViewSettings = Object.freeze({});
 export const viewKey = (kind: string, data = "") => JSON.stringify([kind, data]);
@@ -102,6 +121,19 @@ function validSettings(value: unknown) {
 
 function validate(value: unknown): asserts value is Template {
   if (!object(value) || value.version !== 1) throw Error("Unsupported template version. Expected version 1.");
+  if (value.roomId !== undefined && !nonempty(value.roomId)) throw Error("Invalid room.");
+  if (value.metadata !== undefined) {
+    const metadata = value.metadata;
+    if (
+      !object(metadata) ||
+      !nonempty(metadata.name) ||
+      Object.keys(metadata).some((key) => !["name", "genre", "author", "roomId", "description"].includes(key)) ||
+      ![metadata.genre, metadata.author, metadata.roomId, metadata.description].every(
+        (item) => item === null || typeof item === "string",
+      )
+    )
+      throw Error("Invalid template metadata.");
+  }
   const graph = value.graph;
   if (!object(graph) || !Array.isArray(graph.nodes) || !Array.isArray(graph.connections))
     throw Error("Invalid template graph.");
@@ -134,6 +166,8 @@ function validate(value: unknown): asserts value is Template {
     )
   )
     throw Error("Invalid template display settings.");
+  if (value.rooms !== undefined && !validRooms(value.rooms, graph as Graph))
+    throw Error("Invalid template room settings.");
 }
 
 export function encodeTemplate(template: Template) {
@@ -146,6 +180,17 @@ export function decodeTemplate(bytes: ArrayBuffer | Uint8Array): Template {
   if (bytes.byteLength > MAX_TEMPLATE_BYTES) throw Error("Template exceeds 64 MB.");
   const message = decodeEnvelope(bytes);
   if (message.type !== "template") throw Error("Choose a .led template file.");
+  const payload = message.payload;
+  if (object(payload) && object(payload.metadata)) {
+    const metadata = payload.metadata;
+    payload.metadata = {
+      name: metadata.name,
+      genre: metadata.genre ?? null,
+      author: metadata.author ?? metadata.creator ?? null,
+      roomId: metadata.roomId ?? payload.roomId ?? null,
+      description: metadata.description ?? null,
+    };
+  }
   validate(message.payload);
   return message.payload;
 }

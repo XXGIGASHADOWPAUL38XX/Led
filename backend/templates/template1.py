@@ -7,7 +7,7 @@ from backend.nodes.pipelines.transforms.value_transformer import ValueTransforme
 from backend.nodes.pipelines.visual import RGBAPipelineNode, RollingNode
 from backend.updatable.updatable import audio_updatable_objects, visual_updatable_objects
 from backend.nodes.buffer import BufferNode
-from backend.nodes.visual import BarGraphChartNode
+from backend.nodes.visual import LedsNode
 from backend.overrides.CNode import CNode
 from backend.nodes.playlist_player import SCPlaylistPlayer
 from backend.nodes.rainbow import GradiantNode, RainbowNode
@@ -30,5 +30,5 @@ def build_nodes():
     sin_to_alpha = ValueTransformerPipelineNode(input_value=alpha_with_outbound_up.data, input_value_interval=[0, 1.5], output_value_interval=[0, 1], alias='sin_to_alpha')
     rgba_pipeline = RGBAPipelineNode(rgb=rolling_rgb.data, alpha=sin_to_alpha.output_value)
     constant_array_one = ConstantArrayNode(input_value=1, alias='constant_array_one')
-    bar_graph_chart_node = BarGraphChartNode(data=constant_array_one.data, number_points=sin_array_node.data.value.shape[0], brushes=rgba_pipeline.rgba)
+    bar_graph_chart_node = LedsNode(data=constant_array_one.data, number_points=sin_array_node.data.value.shape[0], brushes=rgba_pipeline.rgba)
     return [node for node in locals().values() if isinstance(node, CNode)]

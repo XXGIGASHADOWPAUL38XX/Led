@@ -14,7 +14,7 @@ from backend.nodes.pipelines.transforms.value_transformer import ValueTransforme
 from backend.nodes.playlist_player import SCPlaylistPlayer
 from backend.nodes.simple import ConstantArrayNode
 from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import BarGraphChartNode
+from backend.nodes.visual import LedsNode
 from backend.overrides.CNode import CNode
 
 class HarmonicTideNode(VisualPipeline, CNode):
@@ -95,5 +95,5 @@ def build_nodes():
     harmonic_tide_node = HarmonicTideNode(amplitudes=amplitudes_node.data, bass_drive=bass_drive_node.output_value, alias='harmonic_tide')
     constant_array_one_node = ConstantArrayNode(input_value=1, length=FREQ_BINS, alias='constant_array_one')
     esp32_node = ESP32Node(rgba=harmonic_tide_node.brushes, alias='esp32_node')
-    tide_chart_node = BarGraphChartNode(data=constant_array_one_node.data, number_points=FREQ_BINS, brushes=harmonic_tide_node.brushes, alias='tide_chart')
+    tide_chart_node = LedsNode(data=constant_array_one_node.data, number_points=FREQ_BINS, brushes=harmonic_tide_node.brushes, alias='tide_chart')
     return [node for node in locals().values() if isinstance(node, CNode)]

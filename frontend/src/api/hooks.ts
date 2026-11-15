@@ -2,6 +2,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import { useBackend } from "./backend-context";
 import { initialStatus, initialGeneration, type BackendStore } from "./store";
 import { emptyViewSettings } from "./template";
+import { emptyRooms } from "./rooms";
 
 /** Read one store value and re-render only when its key is emitted. */
 function useStoreValue<T>(key: string, read: (backend: BackendStore) => T, initial: T) {
@@ -17,6 +18,7 @@ export const useGeneration = () => useStoreValue("jev", (backend) => backend.gen
 export const useGenerationPreview = () => useStoreValue("jev-preview", (backend) => backend.generationPreview, null);
 export const useBackendStatus = () => useStoreValue("status", (backend) => backend.status, initialStatus);
 export const useGraph = () => useStoreValue("graph", (backend) => backend.snapshot, null);
+export const useRooms = () => useStoreValue("rooms", (backend) => backend.rooms, emptyRooms);
 export const useBackendNode = (id: string) => useStoreValue(`node:${id}`, (backend) => backend.node(id), null);
 export const usePlayer = (id: string) => useStoreValue(`player:${id}`, (backend) => backend.player(id), null);
 export const useViewSettings = (nodeId: string, viewId: string) =>

@@ -16,7 +16,7 @@ from backend.nodes.playlist_player import SCPlaylistPlayer
 from backend.nodes.rainbow import RainbowNode, GradiantNode
 from backend.nodes.simple import ConstantArrayNode, SinArrayNode
 from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import BarGraphChartNode
+from backend.nodes.visual import LedsNode
 from backend.nodes.window.window import WindowNode
 from backend.nodes.windows_fcts import CeilWindowFct
 from backend.overrides.CNode import CNode
@@ -38,5 +38,5 @@ def build_nodes():
     tide_gradient_node = GradiantNode(color_in=(18, 235, 198), color_out=(238, 74, 146), alias='tide_gradient')
     rgba_pipeline_node = RGBAPipelineNode(rgb=tide_gradient_node.data, alpha=alpha_with_tide.data, alias='tide_rgba')
     constant_array_one_node = ConstantArrayNode(input_value=1, length=FREQ_BINS, alias='constant_array_one')
-    tide_chart_node = BarGraphChartNode(data=constant_array_one_node.data, number_points=FREQ_BINS, brushes=rgba_pipeline_node.rgba, alias='tide_chart')
+    tide_chart_node = LedsNode(data=constant_array_one_node.data, number_points=FREQ_BINS, brushes=rgba_pipeline_node.rgba, alias='tide_chart')
     return [node for node in locals().values() if isinstance(node, CNode)]

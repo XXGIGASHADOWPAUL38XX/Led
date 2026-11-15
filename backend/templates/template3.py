@@ -8,7 +8,7 @@ from backend.overrides.CNode import CNode
 from backend.nodes.pipelines import AmplitudesNode
 from backend.nodes.rainbow import RainbowNode
 from backend.nodes.stream import StreamMicNode
-from backend.nodes.visual.bar_graph_chart import BarGraphChartNode
+from backend.nodes.visual.leds_node import LedsNode
 
 def build_nodes():
 
@@ -21,5 +21,5 @@ def build_nodes():
     amplitudes_node = AmplitudesNode(buffer=buffer_node.data, powering=-0.2, normalisation=True)
     gradient_rainbow = RainbowNode()
     rgba_pipeline = RGBAPipelineNode(rgb=gradient_rainbow.data, alpha=lambda: np.ones(amplitudes_node.data.value.shape[0]) * 255)
-    spectogram_chart_node = BarGraphChartNode(data=amplitudes_node.data, number_points=amplitudes_node.data.value.shape[0], brushes=rgba_pipeline.rgba)
+    spectogram_chart_node = LedsNode(data=amplitudes_node.data, number_points=amplitudes_node.data.value.shape[0], brushes=rgba_pipeline.rgba)
     return [node for node in locals().values() if isinstance(node, CNode)]

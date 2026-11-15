@@ -133,7 +133,9 @@ test("add-node dialog renders a node's fields outside the canvas", async ({ work
 });
 
 test("init_template loads and unpositioned nodes are laid out automatically", async ({ workspace, page }) => {
+  await page.getByRole("button", { name: "Templates", exact: true }).click();
   await page.getByRole("button", { name: "init_template" }).click();
+  await page.getByRole("button", { name: "Load selected" }).click();
   await expect(workspace.nodes()).toHaveCount(3);
   await expect(workspace.edges()).toHaveCount(4);
   await expect

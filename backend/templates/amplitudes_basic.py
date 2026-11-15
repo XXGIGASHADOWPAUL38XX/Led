@@ -7,7 +7,7 @@ from backend.nodes.pipelines.transforms.peakfilter_node import PeakFilterNode
 from backend.nodes.pipelines.visual import SingleColorNode, RGBAPipelineNode, RollingNode
 from backend.nodes.playlist_player import SCPlaylistPlayer
 from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import BarGraphChartNode
+from backend.nodes.visual import LedsNode
 from backend.overrides.CNode import CNode
 
 def build_nodes():
@@ -19,5 +19,5 @@ def build_nodes():
     peak_filter_node = PeakFilterNode(input_value=amplitudes_node.data, peaks_to_keep=3, alias='peak_filter_node')
     single_color_node = SingleColorNode()
     rgba_pipeline_node = RGBAPipelineNode(rgb=single_color_node.data, alpha=np.ones(amplitudes_node.data.value.shape[-1]))
-    spectogram_chart_node = BarGraphChartNode(data=peak_filter_node.data.value, number_points=amplitudes_node.data.value.shape[0], brushes=rgba_pipeline_node.rgba)
+    spectogram_chart_node = LedsNode(data=peak_filter_node.data.value, number_points=amplitudes_node.data.value.shape[0], brushes=rgba_pipeline_node.rgba)
     return [node for node in locals().values() if isinstance(node, CNode)]

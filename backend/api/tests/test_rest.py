@@ -42,6 +42,19 @@ class RestTests(LiveServer):
         await self.client.aclose()
         await super().asyncTearDown()
 
+    async def test_template_library_has_structured_metadata_and_returns_original_bytes(self):
+        response = await self.client.get('/templates')
+        self.assertEqual(response.status_code, 200)
+        entry = next(item for item in response.json() if item['id'] == 'init_template.led')
+        self.assertEqual(entry['metadata'], {'name': 'init_template', 'genre': None, 'creator': None, 'description': None})
+        opened = await self.client.get('/templates/init_template.led')
+        self.assertEqual(opened.status_code, 200)
+        self.assertEqual(opened.headers['content-type'], 'application/octet-stream')
+        self.assertEqual(opened.content, self.service.templates.read('init_template.led'))
+        self.assertEqual((await self.client.get('/templates/missing.led')).status_code, 404)
+        with self.assertRaises(KeyError):
+            self.service.templates.read('../../.env')
+
     async def test_new_nodes_appear_in_catalog_and_recalibration_is_an_http_action(self):
         catalog = (await self.client.get('/catalog')).json()
         definitions = {node['type']: node for node in catalog}

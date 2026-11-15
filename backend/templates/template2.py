@@ -15,7 +15,7 @@ from backend.nodes.playlist_player import SCPlaylistPlayer
 from backend.nodes.rainbow import GradiantNode, RainbowNode
 from backend.nodes.simple import ConstantArrayNode
 from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import BarGraphChartNode, SingleLineChartNode
+from backend.nodes.visual import LedsNode, SingleLineChartNode
 
 def build_nodes():
     sc_playlist_player_node = SCPlaylistPlayer(cache=True, alias='sc_playlist_player_node')
@@ -39,5 +39,5 @@ def build_nodes():
     rgba_pipeline = RGBAPipelineNode(rgb=colorize_pipeline.data, alpha=amplitudes_with_rms.data, alias='rgba_pipeline')
     esp32_node = ESP32Node(rgba=rgba_pipeline.rgba, alias='esp32_node')
     constant_array_one = ConstantArrayNode(input_value=1, alias='constant_array_one')
-    spectogram_chart_node = BarGraphChartNode(data=constant_array_one.data, number_points=amplitudes_node.data.value.shape[0], brushes=rgba_pipeline.rgba)
+    spectogram_chart_node = LedsNode(data=constant_array_one.data, number_points=amplitudes_node.data.value.shape[0], brushes=rgba_pipeline.rgba)
     return [node for node in locals().values() if isinstance(node, CNode)]

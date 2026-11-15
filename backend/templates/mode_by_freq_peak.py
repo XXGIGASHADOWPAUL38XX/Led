@@ -10,7 +10,7 @@ from backend.nodes.playlist_player import SCPlaylistPlayer
 from backend.nodes.offline.stems_recognition import StemsRecognitionNode
 from backend.nodes.routing_node import GatheringNode, RoutingNode
 from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import BarGraphChartNode
+from backend.nodes.visual import LedsNode
 from backend.overrides.CNode import CNode
 
 def build_nodes():
@@ -33,5 +33,5 @@ def build_nodes():
     routing_node = RoutingNode(operator_nodes=[low_trigger_node, mid_trigger_node, high_trigger_node], alias='frequency_routing_node')
     gathering_node = GatheringNode(input_datas=[low_color_node.data, mid_color_node.data, high_color_node.data], input_booleans=[low_trigger_node.data, mid_trigger_node.data, high_trigger_node.data], alias='frequency_color_gathering_node')
     rgba_pipeline_node = RGBAPipelineNode(rgb=gathering_node.data, alpha=trigger_alpha_node.data)
-    spectogram_chart_node = BarGraphChartNode(data=np.ones(single_peak_trigger_node.data.value.shape[-1]), number_points=single_peak_trigger_node.data.value.shape[0], brushes=rgba_pipeline_node.rgba)
+    spectogram_chart_node = LedsNode(data=np.ones(single_peak_trigger_node.data.value.shape[-1]), number_points=single_peak_trigger_node.data.value.shape[0], brushes=rgba_pipeline_node.rgba)
     return [node for node in locals().values() if isinstance(node, CNode)]

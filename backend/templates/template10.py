@@ -15,7 +15,7 @@ from backend.nodes.playlist_player import SCPlaylistPlayer
 from backend.nodes.rainbow import GradiantNode, RainbowNode
 from backend.enums.gradiant.gradiant_mode import GradiantMode
 from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import BarGraphChartNode
+from backend.nodes.visual import LedsNode
 from backend.overrides.CNode import CNode
 
 def build_nodes():
@@ -44,5 +44,5 @@ def build_nodes():
     broadcast_addition_colors = BroadcastAdditionNode(input_data=rolling_rainbow_node_zero.data, secondary_data=rolling_rainbow_node_one.data, level=entropy_broadcast_node.data, alias='broadcast_addition')
     rgba_pipeline_node = RGBAPipelineNode(rgb=broadcast_addition_colors.data, alpha=broadcast_addition_heights.data, alias='rgba_pipeline_node')
     esp32_node = ESP32Node(rgba=rgba_pipeline_node.rgba, alias='esp32_node')
-    bar_chart_node = BarGraphChartNode(data=np.ones(broadcast_addition_heights.data.value.shape[-1]), number_points=FREQ_BINS, brushes=rgba_pipeline_node.rgba, alias='bar_chart_node')
+    bar_chart_node = LedsNode(data=np.ones(broadcast_addition_heights.data.value.shape[-1]), number_points=FREQ_BINS, brushes=rgba_pipeline_node.rgba, alias='bar_chart_node')
     return [node for node in locals().values() if isinstance(node, CNode)]

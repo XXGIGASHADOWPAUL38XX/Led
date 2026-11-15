@@ -17,7 +17,7 @@ from backend.nodes.pipelines.visual import SingleColorNode, RGBAPipelineNode, Ro
 from backend.nodes.playlist_player import SCPlaylistPlayer
 from backend.nodes.rainbow import GradiantNode, RainbowNode
 from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import BarGraphChartNode
+from backend.nodes.visual import LedsNode
 from backend.nodes.window.window import WindowNode
 from backend.nodes.windows_fcts import DecreasingAvgWindowFct
 from backend.overrides.CNode import CNode
@@ -47,5 +47,5 @@ def build_nodes():
     rolling_rainbow_node_one = RollingNode(input_data=rainbow_node_one.data, roll_speed=-1, alias='rolling_rainbow_node_one')
     broadcast_addition = BroadcastAdditionNode(input_data=rolling_rainbow_node_zero.data, secondary_data=rolling_rainbow_node_one.data, level=avg_frequencies_color_level_window_fct.data)
     rgba_pipeline_node = RGBAPipelineNode(rgb=broadcast_addition.data, alpha=broadcast_indexes_node.data)
-    spectogram_chart_node = BarGraphChartNode(data=np.ones(broadcast_indexes_node.data.value.shape[-1]), number_points=amplitudes_node.data.value.shape[0], brushes=rgba_pipeline_node.rgba)
+    spectogram_chart_node = LedsNode(data=np.ones(broadcast_indexes_node.data.value.shape[-1]), number_points=amplitudes_node.data.value.shape[0], brushes=rgba_pipeline_node.rgba)
     return [node for node in locals().values() if isinstance(node, CNode)]

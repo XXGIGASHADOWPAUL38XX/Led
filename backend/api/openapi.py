@@ -10,6 +10,8 @@ from .schemas import COMMANDS, EVENTS
 def contract():
     """WebSocket commands and events: no HTTP route references them, so FastAPI alone would leave them out."""
     models = [(model, "serialization") for model in EVENTS.values()] + [(model, "validation") for model in COMMANDS.values()]
+    from .sequencer.models import ShowWatch
+    models.append((ShowWatch, 'validation'))
     _, schema = models_json_schema(list(dict.fromkeys(models)), ref_template="#/components/schemas/{model}")
     return schema["$defs"]
 

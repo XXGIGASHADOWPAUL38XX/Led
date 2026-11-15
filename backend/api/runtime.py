@@ -19,6 +19,8 @@ from .protocol import encode
 class Runtime:
     def __init__(self, catalog=None, *, preview=False):
         self.catalog = catalog if catalog is not None else NodeCatalog()
+        self.room_bindings = {}
+        self.room_binding = None
         self.preview = preview
         self.nodes = {}
         self.graph = {"nodes": [], "connections": []}
@@ -64,6 +66,14 @@ class Runtime:
             for child in value:
                 yield from Runtime._references(child)
 
+    def _parameter_key(self, spec):
+        values = dict(spec.get("parameters", {}))
+        defaults = inspect.signature(self.catalog.classes[spec["type"]]).parameters
+        for name, value in list(values.items()):
+            if name in defaults and defaults[name].default is not inspect.Parameter.empty and encode(value) == encode(self.catalog.defaults[spec["type"]].get(name, defaults[name].default)):
+                del values[name]
+        return encode(values)
+
     def _build(self, graph, reuse=True):
         specs = {item["id"]: item for item in graph["nodes"]}
         if len(specs) != len(graph["nodes"]) or any(not key or type(key) is not str for key in specs):
@@ -101,7 +111,7 @@ class Runtime:
                     old = old_specs.get(node_id)
                     incoming = [edge for edge in graph["connections"] if edge["target"]["nodeId"] == node_id]
                     old_incoming = [edge for edge in self.graph["connections"] if edge["target"]["nodeId"] == node_id]
-                    unchanged = reuse and old is not None and node_id in self.nodes and old["type"] == spec["type"] and encode(old.get("parameters", {})) == encode(spec.get("parameters", {}))
+                    unchanged = (reuse or self.room_binding is not None and node_id == self.room_binding.node_id) and old is not None and node_id in self.nodes and old["type"] == spec["type"] and self._parameter_key(old) == self._parameter_key(spec)
                     if unchanged and incoming == old_incoming and all(live[source] is self.nodes.get(source) for source in dependencies.predecessors(node_id)):
                         live[node_id] = self.nodes[node_id]
                         updates_by_node[node_id] = self.updates_by_node[node_id]
@@ -182,12 +192,19 @@ class Runtime:
         elif target is not None and type(output) is not type(target):
             raise ValueError("Incompatible element types")
 
-    def load(self, graph, *, replace=False):
+    def load(self, graph, *, replace=False, room_id=None):
         graph = deepcopy(graph)
         for spec in list(graph['nodes']):
+            spec['type'] = self.catalog.aliases.get(spec['type'], spec['type'])
             if spec['type'] in self.catalog.classes:
                 self.catalog.classes[spec['type']].migrate_graph(spec, graph)
+        binding = self.room_bindings[room_id] if room_id is not None else self.room_binding
+        if binding is not None:
+            if replace or room_id is not None:
+                graph = binding.normalize(graph)
+            binding.validate(graph)
         live, updates_by_node = self._build(graph, reuse=not replace)
+        self.room_binding = binding
         previous = self.nodes
         for node_id, node in previous.items():
             if live.get(node_id) is not node:
@@ -212,7 +229,7 @@ class Runtime:
                 node.worker.start()
         return self.snapshot()
 
-    def load_template(self, template, *, replace=False):
+    def load_template(self, template, *, replace=False, room_id=None):
         """Load Jev's saved constructor values and references without a desktop loader."""
         from backend.overrides.CNode import CNode
 
@@ -240,7 +257,7 @@ class Runtime:
                         "source": {"nodeId": source, "element": output},
                         "target": {"nodeId": target, "element": input_name}}
                        for index, (source, output, target, input_name) in enumerate(template["connects"])]
-        return self.load({"nodes": nodes, "connections": connections}, replace=replace)
+        return self.load({"nodes": nodes, "connections": connections}, replace=replace, room_id=room_id)
 
     def set_element(self, node_id, name, value):
         node = self.nodes[node_id]
@@ -354,6 +371,7 @@ class Runtime:
                 continue
             result.append(item)
         return {"id": node.name(), "type": node.nodeName, "elements": result,
+                **({"managedBy": self.room_binding.id, "managedRoute": f"/room#{self.room_binding.id}"} if self.room_binding is not None and node.name() == self.room_binding.node_id else {}),
                 "ports": [{"name": key, "direction": options["io"], "shape": list(np.shape(vars(node)[node.terminal_element_name(key)].value)),
                            **({"adaptiveShape": True} if options.get("adaptiveShape") else {}),
                            **({"variadic": True} if options.get("variadic") else {}),
@@ -414,7 +432,8 @@ class Runtime:
         return self.load(graph)
 
     def snapshot(self):
-        return {"graph": self.graph, "nodes": [self.describe(node) for node in self.nodes.values()]}
+        return {"graph": self.graph, "nodes": [self.describe(node) for node in self.nodes.values()],
+                **({"roomId": self.room_binding.id} if self.room_binding is not None else {})}
 
     def frame(self, subscriptions):
         return [{"nodeId": node_id, "element": name, "value": self.element(node_id, name).value}

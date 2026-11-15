@@ -72,16 +72,22 @@ export function LiveNode({ id, selected }: { id: string; selected: boolean }) {
         <span>
           {definition.category} · {id}
         </span>
-        <Button
-          variant="destructive"
-          size="sm"
-          onClick={() => {
-            void backend.graph.removeNode(id);
-          }}
-          aria-label={`Remove ${id}`}
-        >
-          Remove
-        </Button>
+        {node.managedBy ? (
+          <a href={node.managedRoute} className="underline">
+            Managed by room
+          </a>
+        ) : (
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => {
+              void backend.graph.removeNode(id);
+            }}
+            aria-label={`Remove ${id}`}
+          >
+            Remove
+          </Button>
+        )}
       </div>
       <NodeFields key={node.id} node={node} definition={definition} />
       {definition.actions && (

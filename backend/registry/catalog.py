@@ -25,6 +25,7 @@ class NodeCatalog:
         from backend.components.elements.parameters import Parameter
 
         self.classes = {cls.nodeName: cls for cls in nodes}
+        self.aliases = {name: cls.nodeName for cls in nodes for name in cls.legacy_names}
         self.defaults, self.descriptions = {}, {}
         self.prototypes = []
         with preview_nodes():

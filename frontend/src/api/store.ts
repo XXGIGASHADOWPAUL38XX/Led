@@ -1,5 +1,7 @@
-import { createHttpClient, unwrap } from "./client.ts";
+import { createHttpClient, refusal, unwrap } from "./client.ts";
 import { BackendConnection, type ConnectionStatus } from "./connection.ts";
+import { SequencerStore, type ShowFrame } from "./sequencer.ts";
+import { emptyRooms, reconcileRooms, validRooms, type RoomsState, type RoomElementData } from "./rooms.ts";
 import type {
   Message,
   Snapshot,
@@ -14,7 +16,14 @@ import type {
   Connection,
   GraphPatch,
 } from "./protocol.ts";
-import { encodeTemplate, decodeTemplate, emptyViewSettings, type DisplayState, type ViewSettings } from "./template.ts";
+import {
+  encodeTemplate,
+  decodeTemplate,
+  emptyViewSettings,
+  type DisplayState,
+  type ViewSettings,
+  type TemplateMetadata,
+} from "./template.ts";
 
 type Listener = () => void;
 const keyOf = (nodeId: string, element: string) => JSON.stringify([nodeId, element]);
@@ -33,10 +42,29 @@ export class BackendStore {
   snapshot: Snapshot | null = null;
   /** Counts full snapshots: each one is a new graph (connection, loaded template, generated graph), edits are patches. */
   graphEpoch = 0;
+  templateRevision = 0;
   status = initialStatus;
   generation = initialGeneration;
   generationPreview: GenerationPreview | null = null;
   private display: DisplayState = {};
+  private roomData: RoomsState = emptyRooms;
+  private incomingRooms: RoomsState | null = null;
+  get rooms() {
+    return this.roomData;
+  }
+  private replaceRooms(rooms: RoomsState) {
+    if (rooms === this.roomData) return;
+    this.roomData = rooms;
+    this.emit("rooms");
+  }
+  setRoomElement(roomId: string, element: RoomElementData) {
+    const rooms = {
+      ...this.roomData,
+      [roomId]: [...(this.roomData[roomId] ?? []).filter((item) => item.nodeId !== element.nodeId), element],
+    };
+    if (!this.snapshot || !validRooms(rooms, this.snapshot.graph)) throw Error("Invalid room element.");
+    this.replaceRooms(rooms);
+  }
   private nodes = new Map<string, NodeDescriptor>();
   private originals = new Map<string, NodeDescriptor>();
   private arrays = new Map<string, ArrayValue>();
@@ -55,6 +83,7 @@ export class BackendStore {
   private subscription: object | null = null;
   private streamReady = false;
   readonly connection: BackendConnection;
+  readonly sequencer: SequencerStore;
   readonly http: ReturnType<typeof createHttpClient>;
 
   constructor(
@@ -66,11 +95,16 @@ export class BackendStore {
       `${baseUrl.replace(/^http/, "ws")}/ws`,
       (message) => this.receive(message),
       (connection, detail) => {
+        this.sequencer.connectionChanged(connection);
         this.status = { ...this.status, connection, ...(detail ? { error: detail } : {}) };
         if (connection !== "connected") {
           this.subscription = null;
           this.streamReady = false;
           this.subscribed.clear();
+        }
+        if (connection === "connected") {
+          this.templateRevision++;
+          this.emit("templates");
         }
         if (connection === "offline") {
           this.subscribed.clear();
@@ -82,6 +116,7 @@ export class BackendStore {
         this.emit("status");
       },
     );
+    this.sequencer = new SequencerStore(this.http, this.connection);
   }
 
   private headers() {
@@ -240,21 +275,90 @@ export class BackendStore {
     this.display = display;
     for (const key of keys) this.emit(`display:${key}`);
   }
-  async exportTemplate() {
-    const { graph } = await this.call(this.http.GET("/api/v1/graph"));
+  readonly assets = {
+    roomDefinitions: async () =>
+      (await unwrap(this.http.GET("/api/v1/assets/room-definitions"))) as import("./sequencer").ShowRoom[],
+    putRoom: (room: import("./sequencer").ShowRoom) =>
+      unwrap(
+        this.http.PUT("/api/v1/assets/room-definitions/{roomId}", {
+          params: { path: { roomId: room.id } },
+          body: room,
+        }),
+      ),
+    rooms: {
+      list: () => unwrap(this.http.GET("/api/v1/assets/rooms")),
+      read: (assetId: string) =>
+        unwrap(this.http.GET("/api/v1/assets/rooms/{assetId}", { params: { path: { assetId } } })),
+      save: (body: import("./assets").SavedRoom) => unwrap(this.http.POST("/api/v1/assets/rooms", { body })),
+    },
+    players: {
+      restore: (body: import("./assets").SavedPlayer) =>
+        unwrap(this.http.POST("/api/v1/assets/players/load", { body })),
+      list: () => unwrap(this.http.GET("/api/v1/assets/players")),
+      read: (assetId: string) =>
+        unwrap(this.http.GET("/api/v1/assets/players/{assetId}", { params: { path: { assetId } } })),
+      save: (body: import("./assets").SavedPlayer) => unwrap(this.http.POST("/api/v1/assets/players", { body })),
+    },
+  };
+
+  readonly templates = {
+    list: () => unwrap(this.http.GET("/api/v1/templates")),
+    save: async (template: import("./template").Template) => {
+      const entry = await unwrap(
+        this.http.POST("/api/v1/templates", {
+          body: {
+            version: 1,
+            graph: template.graph,
+            ui: template.ui,
+            metadata: template.metadata!,
+            rooms: template.rooms ?? {},
+          },
+        }),
+      );
+      return new Uint8Array(await this.templates.read(entry.id));
+    },
+    read: async (templateId: string) => {
+      const { data, error } = await this.http.GET("/api/v1/templates/{templateId}", {
+        params: { path: { templateId } },
+        parseAs: "arrayBuffer",
+      });
+      if (error !== undefined) throw Error(refusal(error));
+      return data!;
+    },
+  };
+
+  async exportTemplate(metadata?: TemplateMetadata) {
+    const { graph, roomId } = await this.call(this.http.GET("/api/v1/graph"));
     // openapi-fetch widens the schema's [x, y] position tuples to number[]; the backend validated them.
-    return encodeTemplate({ version: 1, graph: graph as Graph, ui: this.display });
+    const rooms = reconcileRooms(this.roomData, graph as Graph);
+    return encodeTemplate({
+      version: 1,
+      ...(roomId ? { roomId } : {}),
+      graph: graph as Graph,
+      ui: this.display,
+      ...(Object.keys(rooms).length ? { rooms } : {}),
+      ...(metadata ? { metadata } : {}),
+    });
   }
   /** View settings of a template being loaded; installed with its snapshot so the first layout sees them. */
   private incomingDisplay: DisplayState | null = null;
-  async importTemplate(bytes: ArrayBuffer | Uint8Array) {
+  async importTemplate(bytes: ArrayBuffer | Uint8Array, roomId?: string) {
     const template = decodeTemplate(bytes);
     this.incomingDisplay = template.ui;
+    this.incomingRooms = template.rooms ?? emptyRooms;
     try {
-      await this.call(this.http.PUT("/api/v1/graph", { body: { graph: template.graph }, headers: this.headers() }));
+      await this.call(
+        this.http.PUT("/api/v1/graph", {
+          body: { graph: template.graph, roomId: roomId ?? template.metadata?.roomId ?? template.roomId },
+          headers: this.headers(),
+        }),
+      );
       if (this.incomingDisplay) this.replaceDisplay(this.incomingDisplay);
+      if (this.incomingRooms) this.replaceRooms(reconcileRooms(this.incomingRooms, template.graph));
+      return template.metadata;
     } finally {
       this.incomingDisplay = null;
+      this.incomingRooms = null;
     }
   }
 
@@ -324,6 +428,11 @@ export class BackendStore {
 
   // Snapshots, frames and generation events carry their own state; every other message may advance the revision.
   private readonly exclusive: Record<string, (message: Message) => void> = {
+    "templates.changed": () => {
+      this.templateRevision++;
+      this.emit("templates");
+    },
+    "show.snapshot": (message) => this.sequencer.receive(message),
     "jev.preview": (message) => this.receivePreview(message),
     "jev.update": (message) => this.receiveGeneration(message),
     error: (message) => this.receiveError(message),
@@ -352,6 +461,7 @@ export class BackendStore {
     const generation = message.payload as GenerationState;
     if (generation.status === "complete" && this.generation.status === "running" && generation.mode === "generate") {
       this.replaceDisplay({});
+      this.replaceRooms(this.snapshot ? reconcileRooms(emptyRooms, this.snapshot.graph) : emptyRooms);
     }
     this.generation = generation;
     if (generation.status !== "running") {
@@ -371,6 +481,9 @@ export class BackendStore {
   private receiveSnapshot(message: Message) {
     this.streamReady = true;
     this.snapshot = message.payload as unknown as Snapshot;
+    if (this.incomingRooms) this.replaceRooms(this.incomingRooms);
+    this.incomingRooms = null;
+    this.replaceRooms(reconcileRooms(this.roomData, this.snapshot.graph));
     if (this.incomingDisplay) this.replaceDisplay(this.incomingDisplay);
     this.incomingDisplay = null;
     this.pruneDisplay(new Set(this.snapshot.graph.nodes.map((node) => node.id)));
@@ -402,6 +515,7 @@ export class BackendStore {
       },
       nodes: merge<NodeDescriptor>(this.snapshot.nodes, patch.descriptors, patch.nodeOrder),
     };
+    this.replaceRooms(reconcileRooms(this.roomData, this.snapshot.graph));
     for (const node of patch.descriptors) this.updateNode(node);
     this.status = { ...this.status, error: "", revision: message.revision };
     this.emit("status");
@@ -423,6 +537,7 @@ export class BackendStore {
   }
   private receiveFrame(message: Message) {
     try {
+      if (message.payload.show) this.sequencer.receiveFrame(message.payload.show as ShowFrame);
       if (message.revision !== this.status.revision) return;
       const changed = new Set<string>();
       for (const item of message.payload.values as { nodeId: string; element: string; value: ArrayValue }[]) {

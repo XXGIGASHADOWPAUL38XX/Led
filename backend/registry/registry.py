@@ -56,7 +56,7 @@ from backend.nodes.pipelines import AmplitudesNode, SmoothingNode
 from backend.nodes.broadcast.broadcast_addition import BroadcastAdditionNode
 from backend.nodes.routing_node import GatheringNode
 from backend.nodes.stream import StreamPlayerNode, StreamMicNode
-from backend.nodes.visual.bar_graph_chart import BarGraphChartNode
+from backend.nodes.visual.leds_node import LedsNode
 from backend.nodes.visual.clustering_node import ClusteringNode
 from backend.nodes.visual.multi_line_chart import MultiLineChartNode
 from backend.nodes.visual.single_line_chart import SingleLineChartNode
@@ -70,7 +70,10 @@ from backend.nodes.windows_fcts.decreasing_avg_window_fct import DecreasingAvgWi
 from backend.nodes.windows_fcts.max_window_fct import MaxWindowFct
 from backend.nodes.windows_fcts.sum_window_fct import SumWindowFct
 
+from backend.nodes.room_audio import RoomAudio
+
 nodes = [
+    RoomAudio,
     TriggerNode,
     OutboundsFctNode,
     MinWindowFct,
@@ -110,7 +113,7 @@ nodes = [
     DecreasingAvgWindowFct,
     MaxWindowFct,
     SumWindowFct,
-    BarGraphChartNode,
+    LedsNode,
     ClusteringNode,
     MultiLineChartNode,
     SingleLineChartNode,

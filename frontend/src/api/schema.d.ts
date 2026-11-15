@@ -4,6 +4,127 @@
  */
 
 export interface paths {
+    "/api/v1/assets/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Players */
+        get: operations["players"];
+        put?: never;
+        /** Save Player */
+        post: operations["save_player"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/players/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Load Player */
+        post: operations["load_player"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/players/{assetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Player */
+        get: operations["player"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/room-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room Definitions */
+        get: operations["room_definitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/room-definitions/{roomId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Room */
+        put: operations["put_room"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rooms */
+        get: operations["rooms"];
+        put?: never;
+        /** Save Room */
+        post: operations["save_room"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/rooms/{assetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room */
+        get: operations["room"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog": {
         parameters: {
             query?: never;
@@ -397,6 +518,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sequencer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Show */
+        get: operations["get_show"];
+        /** Replace Show */
+        put: operations["replace_show"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sequencer/frames": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Frames */
+        get: operations["get_frames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sequencer/player": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Configure Player */
+        put: operations["configure_player"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sequencer/playlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Playlist */
+        post: operations["import_playlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sequencer/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Show Template */
+        post: operations["add_show_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sequencer/templates/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Prepare Template */
+        get: operations["prepare_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sequencer/transport": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Control Show */
+        post: operations["control_show"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sequencer/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Show */
+        post: operations["undo_show"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templates */
+        get: operations["templates"];
+        put?: never;
+        /** Save Template */
+        post: operations["save_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Template */
+        get: operations["template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -724,6 +1017,11 @@ export interface components {
              * @default true
              */
             recordHistory?: boolean;
+            /**
+             * Roomid
+             * @default null
+             */
+            roomId?: string | null;
         };
         /** GraphMove */
         GraphMove: {
@@ -856,6 +1154,8 @@ export interface components {
             nodes: components["schemas"]["NodeDescriptor"][];
             /** Revision */
             revision: number;
+            /** Roomid */
+            roomId?: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -917,6 +1217,11 @@ export interface components {
             /** Loading */
             loading: boolean;
         };
+        /**
+         * Model
+         * @description Fields typed `T = None` are omitted when they do not apply and never sent as null; `T | None` may be null.
+         */
+        Model: Record<string, never>;
         /** NodeAdd */
         NodeAdd: {
             /**
@@ -960,6 +1265,31 @@ export interface components {
              */
             recordHistory?: boolean;
         };
+        /** NodeAsset */
+        NodeAsset: {
+            graph: components["schemas"]["Graph-Input"];
+            metadata: components["schemas"]["TemplateMetadata-Input"];
+            /**
+             * Rooms
+             * @default {}
+             */
+            rooms?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Ui
+             * @default {}
+             */
+            ui?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version?: 1;
+        };
         /** NodeConfigure */
         NodeConfigure: {
             /**
@@ -990,6 +1320,16 @@ export interface components {
             elements: components["schemas"]["ElementDescriptor"][];
             /** Id */
             id: string;
+            /**
+             * Managedby
+             * @default null
+             */
+            managedBy?: string;
+            /**
+             * Managedroute
+             * @default null
+             */
+            managedRoute?: string;
             /** Ports */
             ports: components["schemas"]["PortDescriptor"][];
             /** Type */
@@ -1068,6 +1408,15 @@ export interface components {
         Pasted: {
             /** Nodeids */
             nodeIds: string[];
+        };
+        /** PlayerFileMetadata */
+        PlayerFileMetadata: {
+            /** Author */
+            author?: string | null;
+            /** Name */
+            name: string;
+            /** Roomid */
+            roomId: string;
         };
         /** PlayerPlay */
         PlayerPlay: {
@@ -1193,6 +1542,12 @@ export interface components {
              */
             variadic?: boolean;
         };
+        /** PreparedTemplate */
+        PreparedTemplate: {
+            /** Sourceroomid */
+            sourceRoomId: string | null;
+            template: components["schemas"]["ShowTemplate-Output"];
+        };
         /** PreviewNode */
         PreviewNode: {
             /** Id */
@@ -1206,6 +1561,59 @@ export interface components {
         Revision: {
             /** Revision */
             revision: number;
+        };
+        /** RoomMetadata */
+        RoomMetadata: {
+            /** Author */
+            author?: string | null;
+            /** Genre */
+            genre?: string | null;
+            /** Name */
+            name: string;
+        };
+        /** SavedPlayer */
+        "SavedPlayer-Input": {
+            metadata: components["schemas"]["PlayerFileMetadata"];
+            project: components["schemas"]["ShowProject-Input"];
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version?: 1;
+        };
+        /** SavedPlayer */
+        "SavedPlayer-Output": {
+            metadata: components["schemas"]["PlayerFileMetadata"];
+            project: components["schemas"]["ShowProject-Output"];
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version?: 1;
+        };
+        /** SavedRoom */
+        "SavedRoom-Input": {
+            metadata: components["schemas"]["RoomMetadata"];
+            room: components["schemas"]["ShowRoom-Input"];
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version?: 1;
+        };
+        /** SavedRoom */
+        "SavedRoom-Output": {
+            metadata: components["schemas"]["RoomMetadata"];
+            room: components["schemas"]["ShowRoom-Output"];
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version?: 1;
         };
         /** SearchTrack */
         SearchTrack: {
@@ -1230,11 +1638,466 @@ export interface components {
              */
             recordHistory?: boolean;
         };
+        /** ShowControl */
+        ShowControl: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "play" | "pause" | "stop" | "seek" | "volume";
+            /** Positionms */
+            positionMs?: number | null;
+            /** Volume */
+            volume?: number | null;
+        };
+        /** ShowFixture */
+        "ShowFixture-Input": {
+            /**
+             * Angle
+             * @default 0
+             */
+            angle?: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Numberpoints */
+            numberPoints: number;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position?: [
+                number,
+                number,
+                number
+            ];
+        };
+        /** ShowFixture */
+        "ShowFixture-Output": {
+            /**
+             * Angle
+             * @default 0
+             */
+            angle: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Numberpoints */
+            numberPoints: number;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position: [
+                number,
+                number,
+                number
+            ];
+        };
+        /** ShowFrame */
+        ShowFrame: {
+            /** Revision */
+            revision: number;
+            /** Roomid */
+            roomId: string;
+            /** Rooms */
+            rooms: components["schemas"]["ShowRoomFrame"][];
+            transport: components["schemas"]["ShowTransport"];
+        };
+        /** ShowOutput */
+        ShowOutput: {
+            /** Brushes */
+            brushes: unknown;
+            /** Data */
+            data: unknown;
+            /** Fixtureid */
+            fixtureId: string;
+        };
+        /** ShowPlayerEdit */
+        ShowPlayerEdit: {
+            /** Baserevision */
+            baseRevision: number;
+            source: components["schemas"]["ShowSource-Input"];
+        };
+        /** ShowPlaylistImport */
+        ShowPlaylistImport: {
+            /** Baserevision */
+            baseRevision: number;
+            /** Playernodeid */
+            playerNodeId: string;
+        };
+        /** ShowProject */
+        "ShowProject-Input": {
+            /** Author */
+            author?: string | null;
+            /**
+             * Clips
+             * @default []
+             */
+            clips?: components["schemas"]["TemplateClip-Input"][];
+            /**
+             * Name
+             * @default Untitled show
+             */
+            name?: string;
+            /** Playerinstanceid */
+            playerInstanceId?: string | null;
+            /** Roomid */
+            roomId?: string | null;
+            /**
+             * Rooms
+             * @default [
+             *       {
+             *         "fixtures": [],
+             *         "id": "default",
+             *         "name": "Default room"
+             *       }
+             *     ]
+             */
+            rooms?: components["schemas"]["ShowRoom-Input"][];
+            /**
+             * Sources
+             * @default []
+             */
+            sources?: components["schemas"]["ShowSource-Input"][];
+            /**
+             * Templates
+             * @default []
+             */
+            templates?: components["schemas"]["ShowTemplate-Input"][];
+            /**
+             * Tracks
+             * @default []
+             */
+            tracks?: components["schemas"]["ShowTrack-Input"][];
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version?: 1;
+        };
+        /** ShowProject */
+        "ShowProject-Output": {
+            /** Author */
+            author: string | null;
+            /**
+             * Clips
+             * @default []
+             */
+            clips: components["schemas"]["TemplateClip-Output"][];
+            /**
+             * Name
+             * @default Untitled show
+             */
+            name: string;
+            /** Playerinstanceid */
+            playerInstanceId: string | null;
+            /** Roomid */
+            roomId: string | null;
+            /**
+             * Rooms
+             * @default [
+             *       {
+             *         "fixtures": [],
+             *         "id": "default",
+             *         "name": "Default room"
+             *       }
+             *     ]
+             */
+            rooms: components["schemas"]["ShowRoom-Output"][];
+            /**
+             * Sources
+             * @default []
+             */
+            sources: components["schemas"]["ShowSource-Output"][];
+            /**
+             * Templates
+             * @default []
+             */
+            templates: components["schemas"]["ShowTemplate-Output"][];
+            /**
+             * Tracks
+             * @default []
+             */
+            tracks: components["schemas"]["ShowTrack-Output"][];
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+        };
+        /** ShowProjectEdit */
+        ShowProjectEdit: {
+            /** Baserevision */
+            baseRevision: number;
+            project: components["schemas"]["ShowProject-Input"];
+            /**
+             * Resettransport
+             * @default false
+             */
+            resetTransport?: boolean;
+        };
+        /** ShowRoom */
+        "ShowRoom-Input": {
+            /** Author */
+            author?: string | null;
+            /**
+             * Fixtures
+             * @default []
+             */
+            fixtures?: components["schemas"]["ShowFixture-Input"][];
+            /** Genre */
+            genre?: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** ShowRoom */
+        "ShowRoom-Output": {
+            /** Author */
+            author: string | null;
+            /**
+             * Fixtures
+             * @default []
+             */
+            fixtures: components["schemas"]["ShowFixture-Output"][];
+            /** Genre */
+            genre: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** ShowRoomFrame */
+        ShowRoomFrame: {
+            /** Activeclipid */
+            activeClipId: string | null;
+            /** Error */
+            error: string;
+            /** Roomid */
+            roomId: string;
+            /** Values */
+            values: components["schemas"]["ShowOutput"][];
+        };
+        /** ShowRoomStatus */
+        ShowRoomStatus: {
+            /** Activeclipid */
+            activeClipId: string | null;
+            /** Error */
+            error: string;
+            /** Roomid */
+            roomId: string;
+        };
+        /** ShowSnapshot */
+        ShowSnapshot: {
+            /** Canundo */
+            canUndo: boolean;
+            project: components["schemas"]["ShowProject-Output"];
+            /** Revision */
+            revision: number;
+            /** Roomid */
+            roomId: string;
+            /** Rooms */
+            rooms: components["schemas"]["ShowRoomStatus"][];
+            transport: components["schemas"]["ShowTransport"];
+        };
+        /** ShowSource */
+        "ShowSource-Input": {
+            /**
+             * Browser
+             * @default chrome
+             */
+            browser?: string;
+            /**
+             * Cache
+             * @default true
+             */
+            cache?: boolean;
+            /** Id */
+            id: string;
+            /** Playlisturl */
+            playlistUrl: string;
+            /**
+             * Prefetchseconds
+             * @default 10
+             */
+            prefetchSeconds?: number;
+            /**
+             * Profile
+             * @default Default
+             */
+            profile?: string;
+        };
+        /** ShowSource */
+        "ShowSource-Output": {
+            /**
+             * Browser
+             * @default chrome
+             */
+            browser: string;
+            /**
+             * Cache
+             * @default true
+             */
+            cache: boolean;
+            /** Id */
+            id: string;
+            /** Playlisturl */
+            playlistUrl: string;
+            /**
+             * Prefetchseconds
+             * @default 10
+             */
+            prefetchSeconds: number;
+            /**
+             * Profile
+             * @default Default
+             */
+            profile: string;
+        };
+        /** ShowTemplate */
+        "ShowTemplate-Input": {
+            graph: components["schemas"]["Graph-Input"];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Outputs */
+            outputs: {
+                [key: string]: number;
+            };
+            /** Roomid */
+            roomId?: string | null;
+        };
+        /** ShowTemplate */
+        "ShowTemplate-Output": {
+            graph: components["schemas"]["Graph-Output"];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Outputs */
+            outputs: {
+                [key: string]: number;
+            };
+            /** Roomid */
+            roomId: string | null;
+        };
+        /** ShowTemplateImport */
+        ShowTemplateImport: {
+            /** Baserevision */
+            baseRevision: number;
+            graph?: components["schemas"]["Graph-Input"] | null;
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+            /** Roomid */
+            roomId?: string | null;
+            /** Templateid */
+            templateId?: string | null;
+        };
+        /** ShowTrack */
+        "ShowTrack-Input": {
+            /**
+             * Artist
+             * @default
+             */
+            artist?: string;
+            /** Durationms */
+            durationMs: number;
+            /** Id */
+            id: string;
+            /** Playernodeid */
+            playerNodeId: string;
+            /** Title */
+            title: string;
+            /** Trackid */
+            trackId: string;
+        };
+        /** ShowTrack */
+        "ShowTrack-Output": {
+            /**
+             * Artist
+             * @default
+             */
+            artist: string;
+            /** Durationms */
+            durationMs: number;
+            /** Id */
+            id: string;
+            /** Playernodeid */
+            playerNodeId: string;
+            /** Title */
+            title: string;
+            /** Trackid */
+            trackId: string;
+        };
+        /** ShowTransport */
+        ShowTransport: {
+            /** Durationms */
+            durationMs: number;
+            /** Epoch */
+            epoch: number;
+            /** Error */
+            error: string;
+            /** Occurrenceid */
+            occurrenceId: string | null;
+            /** Playing */
+            playing: boolean;
+            /** Positionms */
+            positionMs: number;
+            /** Readytrackids */
+            readyTrackIds: string[];
+            /** Sampledatms */
+            sampledAtMs: number;
+            /** Volume */
+            volume: number;
+        };
+        /** ShowUndo */
+        ShowUndo: {
+            /** Baserevision */
+            baseRevision: number;
+        };
+        /** ShowWatch */
+        ShowWatch: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Roomid
+             * @default default
+             */
+            roomId?: string;
+            /**
+             * Roomids
+             * @default []
+             */
+            roomIds?: string[];
+        };
         /** Snapshot */
         Snapshot: {
             graph: components["schemas"]["Graph-Output"];
             /** Nodes */
             nodes: components["schemas"]["NodeDescriptor"][];
+            /**
+             * Roomid
+             * @default null
+             */
+            roomId?: string;
         };
         /**
          * StateUpdate
@@ -1303,6 +2166,88 @@ export interface components {
              * @default []
              */
             remove?: components["schemas"]["Endpoint"][];
+        };
+        /** TemplateClip */
+        "TemplateClip-Input": {
+            /**
+             * Bindings
+             * @default {}
+             */
+            bindings?: {
+                [key: string]: string;
+            };
+            /** Endms */
+            endMs: number;
+            /** Id */
+            id: string;
+            /** Occurrenceid */
+            occurrenceId: string;
+            /** Roomid */
+            roomId: string;
+            /** Startms */
+            startMs: number;
+            /** Templateid */
+            templateId: string;
+        };
+        /** TemplateClip */
+        "TemplateClip-Output": {
+            /**
+             * Bindings
+             * @default {}
+             */
+            bindings: {
+                [key: string]: string;
+            };
+            /** Endms */
+            endMs: number;
+            /** Id */
+            id: string;
+            /** Occurrenceid */
+            occurrenceId: string;
+            /** Roomid */
+            roomId: string;
+            /** Startms */
+            startMs: number;
+            /** Templateid */
+            templateId: string;
+        };
+        /** TemplateEntry */
+        TemplateEntry: {
+            /** Id */
+            id: string;
+            metadata: components["schemas"]["TemplateMetadata-Output"];
+        };
+        /**
+         * TemplateMetadata
+         * @description Template information shared by the library, saved files, and editor.
+         */
+        "TemplateMetadata-Input": {
+            /** Author */
+            author?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Genre */
+            genre?: string | null;
+            /** Name */
+            name: string;
+            /** Roomid */
+            roomId?: string | null;
+        };
+        /**
+         * TemplateMetadata
+         * @description Template information shared by the library, saved files, and editor.
+         */
+        "TemplateMetadata-Output": {
+            /** Author */
+            author: string | null;
+            /** Description */
+            description: string | null;
+            /** Genre */
+            genre: string | null;
+            /** Name */
+            name: string;
+            /** Roomid */
+            roomId: string | null;
         };
         /** Track */
         Track: {
@@ -1417,6 +2362,262 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    players: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"][];
+                };
+            };
+        };
+    };
+    save_player: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedPlayer-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    load_player: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedPlayer-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    player: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedPlayer-Output"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    room_definitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowRoom-Output"][];
+                };
+            };
+        };
+    };
+    put_room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowRoom-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowRoom-Output"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"][];
+                };
+            };
+        };
+    };
+    save_room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedRoom-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedRoom-Output"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     catalog: {
         parameters: {
             query?: never;
@@ -2158,6 +3359,395 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_show: {
+        parameters: {
+            query?: {
+                roomId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_show: {
+        parameters: {
+            query?: {
+                roomId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowProjectEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_frames: {
+        parameters: {
+            query?: {
+                roomId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowFrame"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    configure_player: {
+        parameters: {
+            query?: {
+                roomId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowPlayerEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_playlist: {
+        parameters: {
+            query?: {
+                roomId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowPlaylistImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_show_template: {
+        parameters: {
+            query?: {
+                roomId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowTemplateImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_template: {
+        parameters: {
+            query: {
+                roomId: string;
+            };
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreparedTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    control_show: {
+        parameters: {
+            query?: {
+                roomId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowControl"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_show: {
+        parameters: {
+            query?: {
+                roomId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowUndo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"][];
+                };
+            };
+        };
+    };
+    save_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeAsset"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             /** @description Validation Error */

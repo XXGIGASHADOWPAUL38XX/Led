@@ -5,7 +5,7 @@ from backend.nodes.features import ChromaPrismNode, CrestFactorNode, EntropyNode
 from backend.nodes.pipelines import AmplitudesNode
 from backend.nodes.playlist_player import SCPlaylistPlayer
 from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import BarGraphChartNode
+from backend.nodes.visual import LedsNode
 from backend.overrides.CNode import CNode
 
 def build_nodes():
@@ -23,5 +23,5 @@ def build_nodes():
     spectral_centroid_node = SpectralCentroidNode(amplitudes=amplitudes_node.data, frequencies=amplitudes_node.frequencies, alias='spectral_centroid')
     pitch_class_chroma_node = PitchClassChromaNode(amplitudes=amplitudes_node.data, frequencies=amplitudes_node.frequencies, alias='pitch_class_chroma')
     chroma_prism_node = ChromaPrismNode(amplitudes=amplitudes_node.data, chroma=pitch_class_chroma_node.data, spectral_centroid=spectral_centroid_node.data, spectral_flux=spectral_flux_node.data, onset_strength=onset_strength_node.data, entropy=entropy_node.data, zero_crossing_rate=zero_crossing_rate_node.data, crest_factor=crest_factor_node.data, mid_side_energy=mid_side_node.data, alias='chroma_prism')
-    prism_chart_node = BarGraphChartNode(data=chroma_prism_node.data, number_points=FREQ_BINS, brushes=chroma_prism_node.brushes, alias='prism_chart')
+    prism_chart_node = LedsNode(data=chroma_prism_node.data, number_points=FREQ_BINS, brushes=chroma_prism_node.brushes, alias='prism_chart')
     return [node for node in locals().values() if isinstance(node, CNode)]

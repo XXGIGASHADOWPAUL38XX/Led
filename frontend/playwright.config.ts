@@ -23,7 +23,9 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 1100 } } }],
   webServer: [
     {
-      command: `${python} node.py --port ${BACKEND_PORT}`,
+      command: process.env.E2E_SERVER_MODULE
+        ? `${python} -m ${process.env.E2E_SERVER_MODULE} --port ${BACKEND_PORT}`
+        : `${python} node.py --port ${BACKEND_PORT}`,
       cwd: "..",
       url: `http://127.0.0.1:${BACKEND_PORT}/api/v1/health`,
       reuseExistingServer: false,

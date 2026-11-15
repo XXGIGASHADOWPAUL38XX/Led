@@ -8,6 +8,7 @@ class CNode:
     """Base processing node with named input/output Element attributes."""
     _SERDE_TAG = '__cnode_serde__'
     input_shapes = {}
+    legacy_names = ()
 
     def __init__(self, node_name, terminals, parent=None, alias=None, **processing):
         super().__init__(**processing)

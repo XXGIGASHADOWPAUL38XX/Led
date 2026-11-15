@@ -14,6 +14,7 @@ export default defineConfig({
           groups: [
             { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             { name: "react-flow", test: /node_modules[\\/](@xyflow|d3-[a-z]+|zustand|classcat)[\\/]/ },
+            { name: "three", test: /node_modules[\\/](three|three-stdlib|postprocessing|@react-three)[\\/]/ },
             { name: "vendor", test: /node_modules[\\/]/ },
           ],
         },

@@ -39,9 +39,9 @@ class Template5Tests(unittest.TestCase):
     def test_requested_node_counts_and_solid_close_colors(self):
         nodes = self.runtime.graph['nodes']
         self.assertEqual(sum(node['type'] in {'LowFilter', 'BandFilter', 'HighFilter'} for node in nodes), 4)
-        for kind, count in [('Gradiant', 4), ('Routing', 1), ('Gathering', 1), ('BarGraphChart', 1)]:
+        for kind, count in [('Gradiant', 4), ('Routing', 1), ('Gathering', 1), ('LedsNode', 1)]:
             self.assertEqual(sum(node['type'] == kind for node in nodes), count)
-        self.assertEqual(nodes[-1]['type'], 'BarGraphChart')
+        self.assertEqual(nodes[-1]['type'], 'LedsNode')
         colors = []
         for node in nodes:
             if node['type'] == 'Gradiant':

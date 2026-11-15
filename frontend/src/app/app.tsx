@@ -1,13 +1,38 @@
-import { LiveWorkspace } from "@/features/graph/live-workspace";
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Link, Route, Routes } from "react-router";
+
+const WorkspacePage = lazy(() => import("@/features/graph/workspace-page"));
+const SequencerPage = lazy(() => import("@/features/sequencer/sequencer-page"));
+const RoomPage = lazy(() => import("@/features/room/room-page"));
 
 export default function App() {
   return (
-    <main className="flex min-h-screen flex-col">
-      <h1 className="sr-only">Node workspace</h1>
-      <LiveWorkspace />
-      <footer className="border-t border-border px-6 py-4 text-xs text-muted-foreground">
-        Drag the node header to move it · Focus the header and use arrow keys
-      </footer>
-    </main>
+    <BrowserRouter>
+      <Suspense
+        fallback={
+          <p role="status" className="p-6 text-sm text-muted-foreground">
+            Loading view…
+          </p>
+        }
+      >
+        <Routes>
+          <Route path="/" element={<WorkspacePage />} />
+          <Route path="/player" element={<SequencerPage />} />
+          <Route path="/sequencer" element={<SequencerPage />} />
+          <Route path="/room" element={<RoomPage />} />
+          <Route
+            path="*"
+            element={
+              <main className="space-y-4 p-6">
+                <h1>Page not found</h1>
+                <Link to="/" className="text-primary">
+                  Back to workspace
+                </Link>
+              </main>
+            }
+          />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
   );
 }

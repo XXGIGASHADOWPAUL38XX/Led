@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { encodeMessage, fromJson, toJson } from "./protocol.ts";
-import { encodeTemplate, decodeTemplate, viewKey } from "./template.ts";
+import { encodeTemplate, decodeTemplate, metadataForFilename, viewKey } from "./template.ts";
 import { BackendStore } from "./store.ts";
 
 const graph = () => ({
@@ -55,6 +55,29 @@ test("templates preserve positions, dtype, shape, and all display settings", () 
     data: new BigInt64Array([9007199254740993n]),
   };
   assert.equal(decodeTemplate(encodeTemplate(original)).graph.nodes[0].parameters.points.data[0], 9007199254740993n);
+});
+
+test("metadata round trips while legacy templates remain readable", () => {
+  const original = template();
+  assert.equal(decodeTemplate(encodeTemplate(original)).metadata, undefined);
+  const metadata = metadataForFilename("my-lights.led");
+  assert.deepEqual(metadata, { name: "my-lights", genre: null, creator: null, description: null });
+  original.metadata = { ...metadata, description: "Soft evening lights" };
+  assert.deepEqual(decodeTemplate(encodeTemplate(original)).metadata, original.metadata);
+});
+
+test("invalid template metadata is rejected before importing", () => {
+  for (const metadata of [
+    null,
+    { name: "" },
+    { ...metadataForFilename("a.led"), genre: 42 },
+    { ...metadataForFilename("a.led"), unexpected: true },
+  ]) {
+    assert.throws(
+      () => decodeTemplate(encodeMessage({ type: "template", payload: { ...template(), metadata } })),
+      /metadata/,
+    );
+  }
 });
 
 test("bad versions, files, graphs, and display settings are rejected", () => {

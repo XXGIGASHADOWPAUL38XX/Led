@@ -1,0 +1,407 @@
+import hashlib
+import json
+import time
+from sounddevice import PortAudioError
+from uuid import uuid4
+from ..protocol import decode, to_json
+from ..runtime import Runtime
+from .audio import ShowAudioOutput
+from .music import MusicLibrary, source_definition
+from .models import ShowProject, ShowTemplate, ShowControl
+from ..schemas import Graph
+from ..room_binding import RoomBinding
+from .runtime import RoomPlayback, feed_room_audio
+
+
+def graph_digest(graph):
+    return hashlib.sha256(json.dumps(to_json(graph.model_dump()), sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+class Sequencer:
+    """One music clock, immutable project revisions, and independent processing per room."""
+    def __init__(self, workspace, templates, clock=time.monotonic, output=None, *, room_id="default", room_catalog=None):
+        self.workspace = workspace
+        self.templates = templates
+        self.clock = clock
+        self.output = output if output is not None else ShowAudioOutput()
+        self.music = MusicLibrary(workspace)
+        self.room_id = room_id
+        self.room_catalog = room_catalog if room_catalog is not None else {room.id: room for room in ShowProject().rooms}
+        self.project = ShowProject(roomId=room_id, rooms=[self.room_catalog[room_id]])
+        self.revision = 0
+        self.epoch = 0
+        self.history = []
+        self.playing = False
+        self.position = 0.0
+        self.started_at = clock()
+        self.volume = 1.0
+        self.error = ''
+        self.rooms = {}
+        self.prefetched = {}
+        self.current_music = None
+        self.workspace_block = None
+        self.validated = {}
+        self._reconcile_rooms()
+
+    @property
+    def duration(self):
+        return sum(track.durationMs for track in self.project.tracks)
+
+    def current_position(self):
+        elapsed = (self.clock() - self.started_at) * 1000 if self.playing else 0
+        return min(self.duration, self.position + elapsed)
+
+    def locate(self, position):
+        start = 0
+        for track in self.project.tracks:
+            if position < start + track.durationMs:
+                return track, position - start
+            start += track.durationMs
+        return None, 0
+
+    def check_revision(self, revision):
+        if revision != self.revision:
+            raise ValueError('The show changed in another operation. Reload and retry.')
+
+    def _reconcile_rooms(self):
+        for playback in self.prefetched.values():
+            playback.close()
+        self.prefetched.clear()
+        self.workspace.room_bindings.update({room.id: RoomBinding(room.id) for room in self.project.rooms})
+        wanted = {room.id for room in self.project.rooms}
+        for room_id in list(self.rooms):
+            if room_id not in wanted:
+                self.rooms.pop(room_id).close()
+        for room_id in wanted:
+            if room_id not in self.rooms:
+                self.rooms[room_id] = RoomPlayback(self.workspace.catalog)
+
+    def validate_template(self, template):
+        if graph_digest(template.graph) != template.id:
+            raise ValueError('Template content does not match its saved version')
+        if template.roomId is not None:
+            RoomBinding(template.roomId).validate(template.graph.model_dump())
+        if self.validated.get(template.id) == template.outputs:
+            return
+        runtime = Runtime(self.workspace.catalog, preview=True)
+        try:
+            runtime.load(template.graph.model_dump())
+            outputs = {key: int(node.number_points.value) for key, node in runtime.nodes.items() if node.nodeName == 'LedsNode'}
+            if template.outputs != outputs:
+                raise ValueError('Template LED output definitions do not match its graph')
+            self.validated[template.id] = outputs
+        finally:
+            runtime.close()
+
+    def _bound_project(self, project, room_id=None):
+        """Split legacy shared assets by room and discard embedded playlist credentials."""
+        assigned_room = self.room_id if room_id is None else room_id
+        if project.roomId is not None and project.roomId != assigned_room:
+            raise ValueError(f"This player belongs to room {project.roomId}; open /player#{project.roomId}")
+        if project.roomId is None:
+            room = next((room for room in project.rooms if room.id == assigned_room), None)
+            if room is None:
+                raise ValueError("The legacy player does not contain this room")
+            clips = [clip for clip in project.clips if clip.roomId == assigned_room]
+            used = {clip.templateId for clip in clips}
+            project = project.model_copy(update={"rooms": [room], "clips": clips, "templates": [template for template in project.templates if len(project.rooms) == 1 or template.id in used or template.roomId == assigned_room]})
+        prefix = f'playlist:{hashlib.sha256(assigned_room.encode()).hexdigest()[:16]}:'
+        source_ids = {source.id: source.id if source.id.startswith(prefix) else prefix + hashlib.sha256(source.id.encode()).hexdigest()[:32] for source in project.sources}
+        project = project.model_copy(update={
+            'sources': [source.model_copy(update={'id': source_ids[source.id]}) for source in project.sources],
+            'tracks': [track.model_copy(update={'playerNodeId': source_ids[track.playerNodeId]}) for track in project.tracks],
+            'playerInstanceId': source_ids.get(project.playerInstanceId),
+        })
+        templates, renamed = {}, {}
+        room_ids = {room.id for room in project.rooms}
+        for template in project.templates:
+            self.validate_template(template)
+            targets = {clip.roomId for clip in project.clips if clip.templateId == template.id}
+            if template.roomId is not None:
+                targets.add(template.roomId)
+            if not targets:
+                if len(room_ids) != 1:
+                    raise ValueError(f'Choose a room for template {template.name}')
+                targets = room_ids
+            for room_id in sorted(targets):
+                if room_id not in room_ids:
+                    raise ValueError('A template references an unknown room')
+                graph = Graph.model_validate(RoomBinding(room_id).normalize(template.graph.model_dump()))
+                asset = template.model_copy(update={'graph': graph, 'id': graph_digest(graph), 'roomId': room_id})
+                renamed[(template.id, room_id)] = asset.id
+                templates[asset.id] = asset
+        return ShowProject.model_validate(project.model_copy(update={'roomId': assigned_room, 'templates': list(templates.values()),
+            'clips': [clip.model_copy(update={'templateId': renamed[(clip.templateId, clip.roomId)]}) for clip in project.clips]}).model_dump())
+
+    def configure_player(self, source, revision):
+        self.check_revision(revision)
+        if not all(value.strip() for value in (source.playlistUrl, source.browser, source.profile)):
+            raise ValueError("Playlist URL, browser, and profile are required")
+        if self.project.playerInstanceId not in (None, source.id):
+            raise ValueError("Edit the current player instance instead of replacing its identity")
+        self.pause()
+        project = self.project.model_dump()
+        project["playerInstanceId"] = source.id
+        project["sources"] = [source.model_dump()]
+        return self.replace(ShowProject.model_validate(project), revision, reset=True)
+
+    def replace(self, project, revision, record=True, reset=False):
+        self.check_revision(revision)
+        previous_sources = project.sources
+        project = self._bound_project(project)
+        for template in project.templates:
+            self.validate_template(template)
+        for previous, source in zip(previous_sources, project.sources):
+            existing = self.music.owned.get(previous.id) or self.workspace.players.get(previous.id)
+            if existing is not None and (existing.playlist_url.value, existing.browser.value, existing.profile.value) == (source.playlistUrl, source.browser, source.profile):
+                self.music.adopt(source, existing)
+        self.workspace.room_bindings.update({room.id: RoomBinding(room.id) for room in project.rooms})
+        self.room_catalog.update({room.id: room for room in project.rooms})
+        position = self.current_position()
+        previous_track, previous_local = self.locate(position)
+        if reset:
+            self.epoch += 1
+            self.pause()
+            position = 0
+            self.current_music = None
+        if record:
+            self.history = (self.history + [self.project])[-30:]
+        self.project = project.model_copy(deep=True)
+        self.validated = {template.id: template.outputs for template in project.templates}
+        self.music.reconcile(self.project.sources, self.project.tracks)
+        self.revision += 1
+        self.position = min(position, self.duration)
+        self.started_at = self.clock()
+        self.error = ''
+        self._reconcile_rooms()
+        track, local = self.locate(self.position)
+        if self.playing and (track is None or previous_track is None or track.id != previous_track.id or local != previous_local):
+            try:
+                if track is None:
+                    self.pause()
+                else:
+                    self._play_audio(track, local)
+            except (ValueError, RuntimeError) as error:
+                self.pause()
+                self.error = str(error)
+        self.tick(discontinuity=reset)
+        return self.snapshot()
+
+    def undo(self, revision):
+        self.check_revision(revision)
+        if not self.history:
+            raise ValueError('Nothing to undo')
+        project = self.history[-1]
+        result = self.replace(project, revision, record=False)
+        self.history.pop()
+        result['canUndo'] = bool(self.history)
+        return result
+
+    def prepare_template(self, body):
+        name, graph = body.name, body.graph
+        if body.templateId is not None:
+            saved = decode(self.templates.read(body.templateId))['payload']
+            graph = saved['graph']
+            metadata = saved.get('metadata')
+            if metadata is None or metadata.get('roomId') != self.room_id:
+                raise ValueError('This node template is not associated with the player room')
+            name = metadata["name"]
+        if body.graph is not None:
+            RoomBinding(self.room_id).validate(body.graph.model_dump())
+        runtime = Runtime(self.workspace.catalog, preview=True)
+        try:
+            runtime.load(graph.model_dump() if body.graph is not None else graph)
+            canonical = Graph.model_validate(runtime.graph)
+            outputs = {key: int(node.number_points.value) for key, node in runtime.nodes.items() if node.nodeName == 'LedsNode'}
+            if not outputs:
+                raise ValueError('The template has no LEDs node to assign to a room')
+            room_id = body.roomId
+            if room_id != self.room_id:
+                raise ValueError("A player can only import templates associated with its room")
+            if not any(room.id == room_id for room in self.project.rooms):
+                raise ValueError('Unknown room')
+            canonical = Graph.model_validate(RoomBinding(room_id).normalize(canonical.model_dump()))
+            asset = ShowTemplate(id=graph_digest(canonical), name=name or 'Template', graph=canonical, outputs=outputs, roomId=room_id)
+        finally:
+            runtime.close()
+        return asset
+
+    def import_template(self, body):
+        self.check_revision(body.baseRevision)
+        asset = self.prepare_template(body)
+        if any(template.id == asset.id for template in self.project.templates):
+            return self.snapshot()
+        project = self.project.model_dump()
+        project['templates'].append(asset.model_dump())
+        return self.replace(ShowProject.model_validate(project), body.baseRevision)
+
+    def import_playlist(self, player_id, revision):
+        self.check_revision(revision)
+        if self.project.playerInstanceId not in (None, player_id):
+            raise ValueError('Import music from the show player instance')
+        player = self.music.player(player_id)
+        with player._data_lock:
+            if not player._entries:
+                raise ValueError('Load the playlist before importing its music')
+            tracks = []
+            for index, entry in enumerate(player._entries):
+                duration = round(player.track_duration(index) * 1000)
+                if duration <= 0:
+                    raise ValueError('Wait until music durations are available')
+                metadata = player._entry_metadata(entry)
+                tracks.append({'id': str(uuid4()), 'playerNodeId': player_id,
+                    'trackId': str(entry.get('webpage_url') or entry.get('url') or entry.get('id')),
+                    'title': metadata['title'], 'artist': metadata['artist'], 'durationMs': duration})
+        project = self.project.model_dump()
+        project['playerInstanceId'] = player_id
+        project['sources'] = [source for source in project['sources'] if source['id'] != player_id] + [source_definition(player).model_dump()]
+        project['tracks'].extend(tracks)
+        return self.replace(ShowProject.model_validate(project), revision)
+
+    def audio(self, track):
+        source = self.music.source(track)
+        return source.audio, source.rate
+
+    def _play_audio(self, track, local):
+        self.music.request(track, retry=True)
+        source = self.music.source(track)
+        if not self.workspace.preview:
+            for player in self.workspace.players.values():
+                if player._is_playing:
+                    player.on_pause_requested(player._current_track_index)
+            for node in self.workspace.nodes.values():
+                if node.nodeName == 'StreamPlayer':
+                    node.stop()
+            self.output.volume = self.volume
+            rate = int(self.output.sample_rate.value)
+            try:
+                self.output.play(source.at_rate(rate), rate, local / 1000)
+            except PortAudioError as error:
+                self.pause()
+                self.error = str(error)
+                raise ValueError(f'Audio output unavailable: {error}') from None
+        self.current_music = track.id
+
+    def pause(self):
+        self.position = self.current_position()
+        self.playing = False
+        self.output.stop()
+
+    def control(self, body):
+        self.error = ''
+        if body.action == 'volume':
+            if body.volume is None:
+                raise ValueError('Volume is required')
+            self.volume = body.volume
+            self.output.volume = body.volume
+        elif body.action in {'pause', 'stop'}:
+            self.pause()
+            if body.action == 'stop':
+                self.position = 0
+                self.current_music = None
+                self.epoch += 1
+                self.tick(discontinuity=True)
+        else:
+            position = self.current_position()
+            if body.action == 'seek':
+                if body.positionMs is None or body.positionMs > self.duration:
+                    raise ValueError('Seek position must fit within the playlist')
+                position = body.positionMs
+                self.epoch += 1
+            if body.action == 'play' and position >= self.duration:
+                position = 0
+            track, local = self.locate(position)
+            resume = body.action == 'play' or self.playing
+            if resume:
+                if track is None:
+                    raise ValueError('Add music to the show before playing')
+                self._play_audio(track, local)
+            self.position, self.started_at, self.playing = position, self.clock(), resume
+            self.tick(discontinuity=body.action == 'seek')
+        return self.snapshot()
+
+    def tick(self, discontinuity=False):
+        self.music.tick()
+        position = self.current_position()
+        track, local = self.locate(position)
+        if self.playing and track is None:
+            self.pause()
+            self.current_music = None
+        if self.playing and track is not None and self.current_music != track.id:
+            try:
+                self._play_audio(track, local)
+            except (ValueError, RuntimeError) as error:
+                self.pause()
+                self.error = str(error)
+        try:
+            source = self.music.source(track)
+        except ValueError:
+            source = self.music.silence
+        if self.workspace.room_binding is not None and self.workspace.room_binding.id == self.room_id:
+            block = (track.id if track else None, int(local / 50))
+            if discontinuity or block != self.workspace_block:
+                feed_room_audio(self.workspace, source, local / 1000, discontinuity or self.workspace_block is None or block[0] != self.workspace_block[0])
+                self.workspace_block = block
+        assets = {template.id: template for template in self.project.templates}
+        changed = False
+        for room in self.project.rooms:
+            clip = next((clip for clip in self.project.clips if clip.roomId == room.id and track is not None
+                and clip.occurrenceId == track.id and clip.startMs <= local < clip.endMs), None)
+            playback = self.rooms[room.id]
+            previous_signature = playback.signature
+            if clip and room.id in self.prefetched and self.prefetched[room.id].clip_id == clip.id:
+                playback.close()
+                playback = self.rooms[room.id] = self.prefetched.pop(room.id)
+            playback.activate(clip, assets[clip.templateId] if clip else None, discontinuity)
+            changed = changed or previous_signature != playback.signature
+            playback.tick(source, local / 1000, track.id if track else None)
+        if changed:
+            self.epoch += 1
+        if self.playing:
+            self._prefetch(position, assets)
+            offset = 0
+            for upcoming in self.project.tracks:
+                if position < offset <= position + 5000:
+                    self.music.request(upcoming)
+                offset += upcoming.durationMs
+
+    def _prefetch(self, position, assets):
+        offsets, start = {}, 0
+        for track in self.project.tracks:
+            offsets[track.id] = start
+            start += track.durationMs
+        for room in self.project.rooms:
+            future = sorted((clip for clip in self.project.clips if clip.roomId == room.id
+                and position < offsets[clip.occurrenceId] + clip.startMs <= position + 5000),
+                key=lambda clip: offsets[clip.occurrenceId] + clip.startMs)
+            next_clip = future[0] if future else None
+            prepared = self.prefetched.get(room.id)
+            if prepared and (next_clip is None or prepared.clip_id != next_clip.id):
+                self.prefetched.pop(room.id).close()
+                prepared = None
+            if next_clip and prepared is None:
+                prepared = RoomPlayback(self.workspace.catalog)
+                prepared.activate(next_clip, assets[next_clip.templateId])
+                self.prefetched[room.id] = prepared
+
+    def transport(self):
+        position = self.current_position()
+        track, _ = self.locate(position)
+        return {'epoch': self.epoch, 'playing': self.playing, 'positionMs': position, 'durationMs': self.duration,
+            'occurrenceId': track.id if track else None, 'sampledAtMs': self.clock() * 1000,
+            'volume': self.volume, 'error': self.error, 'readyTrackIds': [track.id for track in self.project.tracks if self.music.ready(track)]}
+
+    def snapshot(self):
+        return {'roomId': self.room_id, 'revision': self.revision, 'project': self.project.model_dump(), 'transport': self.transport(),
+            'rooms': [self.rooms[room.id].status(room.id) for room in self.project.rooms], 'canUndo': bool(self.history)}
+
+    def frame(self, room_ids):
+        return {'roomId': self.room_id, 'revision': self.revision, 'transport': self.transport(),
+            'rooms': [self.rooms[room.id].frame(room) for room in self.project.rooms if room.id in room_ids]}
+
+    def close(self):
+        self.output.stop()
+        self.output.close()
+        self.music.close()
+        for room in list(self.rooms.values()) + list(self.prefetched.values()):
+            room.close()

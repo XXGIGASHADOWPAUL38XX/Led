@@ -1,14 +1,15 @@
 from backend.overrides.point_count_node import PointCountNode
 
-class BarGraphChartNode(PointCountNode):
-    """Expose bar heights and per-bar RGBA colors to frontend subscribers.
+class LedsNode(PointCountNode):
+    """Expose LED brightness and RGBA colors to graph and room subscribers.
 
     Inputs `data` and `brushes` provide arrays; `number_points` records the
     light count. The node performs no rendering or signal transformation."""
-    nodeName = 'BarGraphChart'
+    nodeName = 'LedsNode'
+    legacy_names = ('BarGraphChart',)
     ui = {
-        "title": "Bar Graph Chart",
-        "description": "Expose bar heights and per-bar RGBA colors to frontend subscribers.",
+        "title": "LEDs",
+        "description": "Display LED brightness and RGBA colors in the workspace and default festival room.",
         "category": "visual",
         "fields": [
             {"name": "data", "control": "port"},

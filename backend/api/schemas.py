@@ -43,6 +43,37 @@ class Graph(Model):
     connections: list[Connection]
 
 
+class TemplateMetadata(Model):
+    """Template information shared by the library, saved files, and editor."""
+    model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
+    name: str = Field(min_length=1)
+    genre: str | None = None
+    author: str | None = None
+    roomId: str | None = None
+    description: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_author(cls, value):
+        if type(value) is dict and "creator" in value:
+            value = dict(value)
+            value.setdefault("author", value.pop("creator"))
+        return value
+
+
+class NodeAsset(Model):
+    version: Literal[1] = 1
+    graph: Graph
+    metadata: TemplateMetadata
+    ui: dict[str, Any] = {}
+    rooms: dict[str, Any] = {}
+
+
+class TemplateEntry(Model):
+    id: str
+    metadata: TemplateMetadata
+
+
 class LegacyTemplate(BaseModel):
     """Jev's saved constructor values: nodes with `state` and `connects` tuples."""
     nodes: list[dict[str, Any]]
@@ -84,6 +115,8 @@ class PortDescriptor(Model):
 
 
 class NodeDescriptor(Model):
+    managedBy: str = None
+    managedRoute: str = None
     id: str
     type: str
     elements: list[ElementDescriptor]
@@ -91,6 +124,7 @@ class NodeDescriptor(Model):
 
 
 class Snapshot(Model):
+    roomId: str = None
     graph: Graph
     nodes: list[NodeDescriptor]
 
@@ -272,6 +306,7 @@ class Error(Model):
 
 
 EVENTS = {
+    "templates.changed": Model,
     "graph.snapshot": Snapshot, "graph.patch": GraphPatch, "state.update": StateUpdate, "history.update": HistoryUpdate, "frame": Frame,
     "player.update": PlayerState, "jev.update": GenerationState,
     "jev.preview": GenerationPreview, "ack": Ack, "error": Error,
@@ -300,6 +335,7 @@ class GraphPaste(Command):
 
 
 class GraphLoad(Command):
+    roomId: str | None = None
     graph: Graph | LegacyTemplate
 
 

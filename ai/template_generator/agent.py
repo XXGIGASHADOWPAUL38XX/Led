@@ -21,7 +21,7 @@ GENERATION_RULES = (
     "Build automated festival ambiance lighting from the user's prompt. "
     "Always start with SCPlaylistPlayer using its constructor's default playlist_url. "
     "Build the playback and analysis pipeline from that playlist. "
-    "Always end with BarGraphChart displaying exactly 180 lights: every bar height "
+    "Always end with LedsNode displaying exactly 180 lights: every bar height "
     "is fixed at 1. Express lighting intensity, rhythm, fades, and spatial effects "
     "through brushes alpha (RGBA channels 0-255), never through bar heights. "
     "Create an audio-reactive RGBA output of shape (180, 4) before adding the chart. "
@@ -32,7 +32,7 @@ EDIT_RULES = (
     "Keep existing nodes, values, connections and positions unless a change is needed. "
     "Choose small targeted edits; add, configure, reconnect or remove nodes, then finish. "
     "Preserve the existing playback pipeline and express lighting intensity through brushes alpha. "
-    "Keep existing BarGraphChart heights fixed. Do not rebuild the graph from scratch."
+    "Keep existing LedsNode heights fixed. Do not rebuild the graph from scratch."
 )
 
 logger = logging.getLogger("led.jev")
@@ -171,7 +171,7 @@ class Generator:
                   if element._value_source is not None or isinstance(element, DataElement) and not isinstance(element, ArrayElement)}
         if node.nodeName == "SCPlaylistPlayer":
             locked.add("playlist_url")
-        if node.nodeName == "BarGraphChart":
+        if node.nodeName == "LedsNode":
             return
         if node.nodeName == "Gathering":
             arrays = [source for source in sources if isinstance(source.value, np.ndarray)]
@@ -226,14 +226,14 @@ class Generator:
         self.runtime.load(graph)
         # Parameters create dynamic ports first, then each port gets compatible choices.
         for name, port in list(node.pending_terminals.items()):
-            if port["io"] != "in" or node.nodeName == "BarGraphChart" and name != "brushes":
+            if port["io"] != "in" or node.nodeName == "LedsNode" and name != "brushes":
                 continue
             node = self.runtime.nodes[node_id]
             target = self.runtime.element(node_id, name)
             if target._value_source is not None:
                 continue
             options = self.connection_options(node_id, name)
-            if node.nodeName == "BarGraphChart":
+            if node.nodeName == "LedsNode":
                 del options["none"]
             if not options:
                 raise ValueError(f"No compatible source for {node_id}.{name}")
@@ -263,7 +263,7 @@ class Generator:
         first, last = nodes[0], nodes[-1]
         if first.nodeName != "SCPlaylistPlayer" or first.playlist_url.value != self.runtime.catalog.defaults["SCPlaylistPlayer"]["playlist_url"]:
             raise ValueError("Start with the default SoundCloud playlist")
-        if last.nodeName != "BarGraphChart" or last.number_points.value != 180 or not np.array_equal(last.data.value, np.ones(180)):
+        if last.nodeName != "LedsNode" or last.number_points.value != 180 or not np.array_equal(last.data.value, np.ones(180)):
             raise ValueError("End with 180 bars at fixed height 1")
         if last.data._value_source is not None or last.brushes._value_source is None:
             raise ValueError("Connect lighting to chart brushes; keep heights fixed")
@@ -278,10 +278,10 @@ class Generator:
     async def add(self, node_type, node_id, position):
         graph = deepcopy(self.runtime.graph)
         parameters = dict(self.runtime.catalog.defaults[node_type])
-        if node_type == "BarGraphChart":
+        if node_type == "LedsNode":
             parameters.update(number_points=180, data=np.ones(180), brushes=np.zeros((180, 4)))
         index = len(graph["nodes"])
-        if self.mode == "edit" and graph["nodes"] and graph["nodes"][-1]["type"] == "BarGraphChart":
+        if self.mode == "edit" and graph["nodes"] and graph["nodes"][-1]["type"] == "LedsNode":
             index -= 1
         graph["nodes"].insert(index, {"id": node_id, "type": node_type, "position": position, "parameters": parameters})
         self.runtime.load(graph)
@@ -301,28 +301,28 @@ class Generator:
                 return await self.edit(report, preview)
             for step in range(int(os.environ.get("JEV_MAX_STEPS", "128"))):
                 types = {name: name for name in self.runtime.catalog.classes
-                         if name not in {"SCPlaylistPlayer", "BarGraphChart"} | rejected}
+                         if name not in {"SCPlaylistPlayer", "LedsNode"} | rejected}
                 if not self.runtime.nodes:
                     types = {"SCPlaylistPlayer": "SCPlaylistPlayer"}
-                elif "BarGraphChart" not in rejected and any(np.shape(source.value) == (180, 4) for source in self.outputs()):
-                    types["BarGraphChart"] = "BarGraphChart"
+                elif "LedsNode" not in rejected and any(np.shape(source.value) == (180, 4) for source in self.outputs()):
+                    types["LedsNode"] = "LedsNode"
                 if not self.outputs():
                     types.pop("Gathering", None)
                 if not types:
                     raise ValueError(f"No usable node types remain: {self.error}")
                 await report("running", f"Choosing node {step + 1}", step)
-                node_type = await self.choose("next_node", "Choose the next node type. Build sources before consumers, avoid duplicate roles, and finish with BarGraphChart once the effect is complete.", types)
+                node_type = await self.choose("next_node", "Choose the next node type. Build sources before consumers, avoid duplicate roles, and finish with LedsNode once the effect is complete.", types)
                 node_id = f"{node_type} {step + 1}"
                 previous = deepcopy(self.runtime.graph)
                 for attempt in range(3):
                     try:
                         await report("running", f"Configuring {node_id} · attempt {attempt + 1}/3", len(previous["nodes"]) + 1)
                         await self.add(node_type, node_id, [step * 340, 0])
-                        completed = self.complete() if node_type == "BarGraphChart" else None
+                        completed = self.complete() if node_type == "LedsNode" else None
                         await report("running", f"Evaluating {node_id} on the song", len(self.runtime.nodes))
-                        await self.review("finish" if node_type == "BarGraphChart" else f"Added {node_id}")
+                        await self.review("finish" if node_type == "LedsNode" else f"Added {node_id}")
                         await preview(self.runtime)
-                        if node_type == "BarGraphChart":
+                        if node_type == "LedsNode":
                             return completed
                         self.error = ""
                         rejected.clear()
@@ -352,7 +352,7 @@ class Generator:
                 actions["disconnect"] = "disconnect"
             for node_id, node in self.runtime.nodes.items():
                 actions[f"parameters:{node_id}"] = f"parameters:{node_id}"
-                if any(port["io"] == "in" and not (node.nodeName == "BarGraphChart" and name != "brushes")
+                if any(port["io"] == "in" and not (node.nodeName == "LedsNode" and name != "brushes")
                        for name, port in node.pending_terminals.items()):
                     actions[f"connect:{node_id}"] = f"connect:{node_id}"
                 if not any(node_id in self.runtime._references(item["parameters"])
@@ -376,7 +376,7 @@ class Generator:
                     await report("running", f"{action} · attempt {attempt + 1}/3", len(self.runtime.nodes))
                     if kind == "add":
                         types = {name: name for name in self.runtime.catalog.classes
-                                 if name not in {item["type"] for item in previous["nodes"] if item["type"] in {"SCPlaylistPlayer", "BarGraphChart"}}}
+                                 if name not in {item["type"] for item in previous["nodes"] if item["type"] in {"SCPlaylistPlayer", "LedsNode"}}}
                         node_type = await self.choose("node_type", "Choose a node needed for this edit.", types)
                         suffix = 1
                         while f"{node_type} {suffix}" in self.runtime.nodes:
@@ -391,7 +391,7 @@ class Generator:
                     elif kind == "connect":
                         node = self.runtime.nodes[node_id]
                         ports = {name: name for name, port in node.pending_terminals.items()
-                                 if port["io"] == "in" and not (node.nodeName == "BarGraphChart" and name != "brushes")}
+                                 if port["io"] == "in" and not (node.nodeName == "LedsNode" and name != "brushes")}
                         terminal = await self.choose("input", f"Choose the input to connect on {node_id}.", ports)
                         sources = self.connection_options(node_id, terminal)
                         sources.pop("none")

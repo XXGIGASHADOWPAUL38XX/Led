@@ -9,8 +9,9 @@ from .patch import diff
 
 
 class Handlers:
-    def __init__(self, runtime, broadcast):
+    def __init__(self, runtime, broadcast, players=None):
         self.runtime, self.broadcast = runtime, broadcast
+        self.players = players if players is not None else lambda: runtime.players
         # Each client may only queue tracks its own last search returned: (origin, player id) -> entries.
         self.search_results = {}
 
@@ -36,8 +37,8 @@ class Handlers:
 
     async def graph_load(self, session, payload):
         if "connects" in payload["graph"]:
-            return await self._apply(lambda: self.runtime.load_template(payload["graph"], replace=True), replace=True)
-        return await self._load(payload["graph"], replace=True)
+            return await self._apply(lambda: self.runtime.load_template(payload["graph"], replace=True, room_id=payload["roomId"]), replace=True)
+        return await self._apply(lambda: self.runtime.load(payload["graph"], replace=True, room_id=payload["roomId"]), replace=True)
 
     async def node_add(self, session, payload):
         graph = deepcopy(self.runtime.graph)
@@ -163,7 +164,7 @@ class Handlers:
             session.in_flight = None
 
     def _player(self, payload):
-        node = self.runtime.players[payload["nodeId"]]
+        node = self.players()[payload["nodeId"]]
         return node
 
     @staticmethod
@@ -221,7 +222,7 @@ class Handlers:
         from backend.nodes.playlist_player.soundcloud.api import search_tracks
         node = self._player(payload)
         results = await asyncio.to_thread(search_tracks, payload["query"], node._ydl_opts(), 10)
-        if self.runtime.players.get(payload["nodeId"]) is not node:
+        if self.players().get(payload["nodeId"]) is not node:
             raise ValueError("Playlist changed during search")
         results = results or []
         self.search_results[session, node.name()] = results

@@ -1,0 +1,126 @@
+import { BufferAttribute, PlaneGeometry } from "three";
+
+export const LIGHT_TILE_SIZE = 96;
+export const LIGHT_GRID_SIZE = 3;
+export const LIGHT_ATLAS_SIZE = LIGHT_TILE_SIZE * LIGHT_GRID_SIZE;
+
+type Vector = [number, number, number];
+export type RoomSurface = {
+  id: string;
+  position: Vector;
+  rotation: Vector;
+  size: [number, number];
+  u: Vector;
+  v: Vector;
+  normal: Vector;
+  color: string;
+};
+
+/** Geometry and lightmap parameterization share the same surface definitions. */
+export const roomSurfaces: readonly RoomSurface[] = [
+  {
+    id: "floor",
+    position: [0, 0, 0],
+    rotation: [-Math.PI / 2, 0, 0],
+    size: [24, 20],
+    u: [24, 0, 0],
+    v: [0, 0, -20],
+    normal: [0, 1, 0],
+    color: "#20232c",
+  },
+  {
+    id: "back",
+    position: [0, 4, -9.875],
+    rotation: [0, 0, 0],
+    size: [24, 8],
+    u: [24, 0, 0],
+    v: [0, 8, 0],
+    normal: [0, 0, 1],
+    color: "#22252f",
+  },
+  {
+    id: "left",
+    position: [-11.875, 4, 0],
+    rotation: [0, Math.PI / 2, 0],
+    size: [20, 8],
+    u: [0, 0, -20],
+    v: [0, 8, 0],
+    normal: [1, 0, 0],
+    color: "#191c24",
+  },
+  {
+    id: "right",
+    position: [11.875, 4, 0],
+    rotation: [0, -Math.PI / 2, 0],
+    size: [20, 8],
+    u: [0, 0, 20],
+    v: [0, 8, 0],
+    normal: [-1, 0, 0],
+    color: "#191c24",
+  },
+  {
+    id: "stage-top",
+    position: [0, 0.7, -7],
+    rotation: [-Math.PI / 2, 0, 0],
+    size: [12, 4],
+    u: [12, 0, 0],
+    v: [0, 0, -4],
+    normal: [0, 1, 0],
+    color: "#181b23",
+  },
+  {
+    id: "stage-front",
+    position: [0, 0.35, -5],
+    rotation: [0, 0, 0],
+    size: [12, 0.7],
+    u: [12, 0, 0],
+    v: [0, 0.7, 0],
+    normal: [0, 0, 1],
+    color: "#181b23",
+  },
+  {
+    id: "stage-left",
+    position: [-6, 0.35, -7],
+    rotation: [0, -Math.PI / 2, 0],
+    size: [4, 0.7],
+    u: [0, 0, 4],
+    v: [0, 0.7, 0],
+    normal: [-1, 0, 0],
+    color: "#181b23",
+  },
+  {
+    id: "stage-right",
+    position: [6, 0.35, -7],
+    rotation: [0, Math.PI / 2, 0],
+    size: [4, 0.7],
+    u: [0, 0, -4],
+    v: [0, 0.7, 0],
+    normal: [1, 0, 0],
+    color: "#181b23",
+  },
+  {
+    id: "stage-back",
+    position: [0, 0.35, -9],
+    rotation: [0, Math.PI, 0],
+    size: [12, 0.7],
+    u: [-12, 0, 0],
+    v: [0, 0.7, 0],
+    normal: [0, 0, -1],
+    color: "#181b23",
+  },
+];
+
+export function surfaceGeometry(surface: RoomSurface, index: number) {
+  const geometry = new PlaneGeometry(...surface.size);
+  const uv = geometry.getAttribute("uv");
+  const atlas = new Float32Array(uv.count * 2);
+  for (let i = 0; i < uv.count; i++) {
+    atlas[i * 2] =
+      ((index % LIGHT_GRID_SIZE) * LIGHT_TILE_SIZE + 0.5 + uv.getX(i) * (LIGHT_TILE_SIZE - 1)) / LIGHT_ATLAS_SIZE;
+    atlas[i * 2 + 1] =
+      (Math.floor(index / LIGHT_GRID_SIZE) * LIGHT_TILE_SIZE + 0.5 + uv.getY(i) * (LIGHT_TILE_SIZE - 1)) /
+      LIGHT_ATLAS_SIZE;
+  }
+  geometry.setAttribute("uv1", new BufferAttribute(atlas, 2));
+  return geometry;
+}

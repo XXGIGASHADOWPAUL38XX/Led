@@ -17,7 +17,7 @@ from backend.nodes.pipelines.visual import SingleColorNode, RGBAPipelineNode, Ro
 from backend.nodes.playlist_player import SCPlaylistPlayer
 from backend.nodes.rainbow import GradiantNode, RainbowNode
 from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import BarGraphChartNode
+from backend.nodes.visual import LedsNode
 from backend.nodes.window.window import WindowNode
 from backend.nodes.windows_fcts import DecreasingAvgWindowFct
 from backend.overrides.CNode import CNode
@@ -56,5 +56,5 @@ def build_nodes():
     snare_white_overlay = BroadcastAdditionNode(input_data=np.zeros_like(snare_white_node.data.value, dtype=float), secondary_data=snare_white_node.data, level=snare_center_node.data, alias='snare_white_overlay')
     rgb_pipeline_input = OperatorPipelineNode(arguments=[broadcast_addition.data, '+', kick_white_overlay.data, '+', snare_white_overlay.data], length=broadcast_addition.data.value.shape, alias='rgb_pipeline_input')
     rgba_pipeline_node = RGBAPipelineNode(rgb=rgb_pipeline_input.data, alpha=broadcast_indexes_node.data)
-    spectogram_chart_node = BarGraphChartNode(data=np.ones(broadcast_indexes_node.data.value.shape[-1]), number_points=amplitudes_node.data.value.shape[0], brushes=rgba_pipeline_node.rgba)
+    spectogram_chart_node = LedsNode(data=np.ones(broadcast_indexes_node.data.value.shape[-1]), number_points=amplitudes_node.data.value.shape[0], brushes=rgba_pipeline_node.rgba)
     return [node for node in locals().values() if isinstance(node, CNode)]

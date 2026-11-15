@@ -1,13 +1,13 @@
 """HTTP resources for graph editing; each route runs the same validated command as its WebSocket twin."""
 from typing import Any
 
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 
 from .protocol import from_json, to_json
 from .router import REFUSALS
 from .schemas import (Command, Connection, ConnectionAdd, Finite, GenerationState, Graph, GraphLoad, GraphMove, GraphPaste,
-                      GraphState, JevGenerate, Model, NodeAdd, NodeDescriptor, NodeIds, PlayerResults, PlayerState)
+                      GraphState, JevGenerate, Model, NodeAdd, NodeDescriptor, NodeIds, PlayerResults, PlayerState, TemplateEntry, NodeAsset)
 
 
 class Revision(Model):
@@ -48,6 +48,38 @@ class Loading(Model):
 
 def routes(server):
     api = APIRouter(prefix="/api/v1")
+
+    @api.get('/templates', response_model=list[TemplateEntry])
+    async def templates():
+        return server.templates.entries()
+
+    @api.post('/templates', response_model=TemplateEntry)
+    async def save_template(body: NodeAsset):
+        from .room_binding import RoomBinding
+        try:
+            if body.metadata.roomId not in server.runtime.room_bindings:
+                raise ValueError('Choose a room before saving a node template')
+            payload = from_json(body.model_dump())
+            payload['graph'] = RoomBinding(body.metadata.roomId).normalize(payload['graph'])
+            ids = {node['id'] for node in payload['graph']['nodes']}
+            payload['ui'] = {key: value for key, value in payload['ui'].items() if key in ids}
+            entry = server.templates.save(NodeAsset.model_validate(payload))
+        except (ValueError, KeyError, TypeError) as error:
+            raise HTTPException(422, str(error)) from None
+        from .protocol import event
+        await server.broadcast(event('templates.changed', {}, server.runtime.revision))
+        return entry
+
+    @api.get('/templates/{templateId}', response_class=Response,
+             responses={200: {'content': {'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}}}})
+    async def template(templateId: str):
+        try:
+            data = server.templates.read(templateId)
+        except (KeyError, FileNotFoundError):
+            raise HTTPException(status_code=404, detail='Unknown template') from None
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        return Response(data, media_type='application/octet-stream')
 
     async def command(request: Request, kind, payload=None, status_code=200):
         """Run a command for this browser tab; X-History-Group makes one gesture undo as one step."""
