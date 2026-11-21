@@ -1,11 +1,12 @@
 import { RoomElementView } from "../room-element-view";
+import { Switch } from "@/components/ui/switch";
 import { useRoom, useRoomEditor } from "../room-context";
 import { FixtureGroupsEditor } from "./fixture-groups-editor";
 import { AddRoomElement } from "./add-room-element";
 
 export function RoomElementsPanel() {
-  const { elements, previewLighting } = useRoom();
-  const { setPreviewLighting } = useRoomEditor();
+  const { elements } = useRoom();
+  const { room, save, saving } = useRoomEditor();
   return (
     <aside
       aria-label="Room elements"
@@ -14,14 +15,16 @@ export function RoomElementsPanel() {
       <h2 className="text-sm font-semibold">Room elements</h2>
       <AddRoomElement />
       <FixtureGroupsEditor />
-      {elements.length > 0 && (
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={previewLighting}
-            onChange={(event) => setPreviewLighting(event.currentTarget.checked)}
-          />
+      {room && room.fixtures.length > 0 && room.fixtureGroups.length === 0 && (
+        <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           Lighting preview
+          <Switch
+            checked={room.previewLighting}
+            disabled={saving}
+            onCheckedChange={(previewLighting) => {
+              void save((current) => ({ ...current, previewLighting })).catch(() => {});
+            }}
+          />
         </label>
       )}
       {elements.length ? (

@@ -12,13 +12,37 @@ import { roomCatalogKey, useRoomCatalog } from "./use-room-catalog";
 
 export function RoomProvider({ roomId, children }: { roomId: string; children: ReactNode }) {
   const backend = useBackend();
-  const activeRoomId = useGraph()?.roomId;
+  const graph = useGraph();
+  const activeRoomId = graph?.roomId;
   const catalog = useRoomCatalog();
   const cache = useQueryClient();
   const room = catalog.data?.find((room) => room.id === roomId);
   const elements = useMemo(() => roomSceneElements(room), [room]);
-  const [lighting, setPreviewLighting] = useState<boolean | null>(null);
-  const previewLighting = lighting ?? room?.previewLighting ?? false;
+  const previewByFixture = useMemo(() => {
+    const settings = new Map<string, boolean>();
+    for (const group of room?.fixtureGroups ?? []) {
+      const enabled = group.previewLighting ?? room?.previewLighting ?? false;
+      for (const id of group.fixtureIds) settings.set(id, enabled);
+    }
+    return settings;
+  }, [room]);
+  const previewLighting = useMemo(() => {
+    const wiredInputs = new Map<string, Set<string>>();
+    if (activeRoomId === roomId) {
+      for (const node of graph?.nodes ?? []) {
+        if (node.managedBy !== roomId) continue;
+        const driven = new Set(node.elements.filter((element) => element.disabled).map((element) => element.name));
+        wiredInputs.set(
+          node.id,
+          new Set(
+            node.ports.filter((port) => port.direction === "in" && driven.has(port.name)).map((port) => port.name),
+          ),
+        );
+      }
+    }
+    return (fixtureId: string, input: string) =>
+      (previewByFixture.get(fixtureId) ?? room?.previewLighting ?? false) && !wiredInputs.get(fixtureId)?.has(input);
+  }, [activeRoomId, graph?.nodes, previewByFixture, room?.previewLighting, roomId]);
   const [preview, setPreview] = useState<BeamPreview | null>(null);
   const runtime = useMemo(
     () => new WorkspaceRoomRuntime(backend, activeRoomId === roomId),
@@ -40,7 +64,7 @@ export function RoomProvider({ roomId, children }: { roomId: string; children: R
   return (
     <RoomRuntimeContext value={runtime}>
       <RoomContext value={{ elements, previewLighting }}>
-        <RoomEditorContext value={{ room, setPreviewLighting, saving: mutation.isPending, save: mutation.mutateAsync }}>
+        <RoomEditorContext value={{ room, saving: mutation.isPending, save: mutation.mutateAsync }}>
           <BeamPreviewContext value={{ preview, setPreview }}>{children}</BeamPreviewContext>
           {mutation.error && (
             <p role="alert" className="text-destructive">

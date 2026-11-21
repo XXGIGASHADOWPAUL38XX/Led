@@ -5,13 +5,12 @@ import type { ShowRoom } from "@/api/sequencer";
 
 export const RoomContext = createContext<{
   elements: readonly RoomSceneElement[];
-  previewLighting: boolean;
+  previewLighting: (fixtureId: string, input: string) => boolean;
 } | null>(null);
 
 export const RoomEditorContext = createContext<{
   room: ShowRoom | undefined;
   saving: boolean;
-  setPreviewLighting: (enabled: boolean) => void;
   save: (edit: (room: ShowRoom) => ShowRoom) => Promise<unknown>;
 } | null>(null);
 

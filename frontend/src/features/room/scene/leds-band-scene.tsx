@@ -16,6 +16,8 @@ type BandProps = { element: LedsBandElement };
 function LiveBand({ element, count }: BandProps & { count: number }) {
   const { nodeId, position, length } = element;
   const { previewLighting } = useRoom();
+  const previewData = previewLighting(nodeId, "data");
+  const previewBrushes = previewLighting(nodeId, "brushes");
   const backend = useRoomBackend();
   const invalidate = useThree((state) => state.invalidate);
   const lights = useRef<(LedLightHandle | null)[]>([]);
@@ -55,12 +57,12 @@ function LiveBand({ element, count }: BandProps & { count: number }) {
       offBrushes();
     };
   }, [backend, nodeId, invalidate]);
-  useEffect(() => invalidate(), [element, previewLighting, invalidate]);
+  useEffect(() => invalidate(), [element, previewData, previewBrushes, invalidate]);
   // Update instance colors before Drei uploads their buffers; streaming never sets React state.
   useFrame(() => {
     lighting.setPlacement(element);
-    const data = previewLighting ? preview[0] : backend.array(nodeId, "data"),
-      brushes = previewLighting ? preview[1] : backend.array(nodeId, "brushes");
+    const data = previewData ? preview[0] : backend.array(nodeId, "data"),
+      brushes = previewBrushes ? preview[1] : backend.array(nodeId, "brushes");
     if (data === previous.current[0] && brushes === previous.current[1]) return;
     visitLedOutputs(data, brushes, count, (index, red, green, blue, brightness) => {
       color.setRGB(red, green, blue, SRGBColorSpace);

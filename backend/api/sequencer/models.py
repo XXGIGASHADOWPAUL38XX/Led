@@ -166,6 +166,7 @@ class FixtureGroup(ShowModel):
     id: Id
     name: Annotated[str, Field(min_length=1)]
     fixtureIds: Annotated[list[Id], Field(min_length=2, max_length=GROUP_MEMBER_LIMIT)]
+    previewLighting: bool | None = None
 
 
 class ShowRoom(ShowModel):

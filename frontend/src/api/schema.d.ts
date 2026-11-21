@@ -1112,13 +1112,26 @@ export interface components {
             unit?: string;
         };
         /** FixtureGroup */
-        FixtureGroup: {
+        "FixtureGroup-Input": {
             /** Fixtureids */
             fixtureIds: string[];
             /** Id */
             id: string;
             /** Name */
             name: string;
+            /** Previewlighting */
+            previewLighting?: boolean | null;
+        };
+        /** FixtureGroup */
+        "FixtureGroup-Output": {
+            /** Fixtureids */
+            fixtureIds: string[];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Previewlighting */
+            previewLighting: boolean | null;
         };
         /** Frame */
         Frame: {
@@ -2367,7 +2380,7 @@ export interface components {
              * Fixturegroups
              * @default []
              */
-            fixtureGroups?: components["schemas"]["FixtureGroup"][];
+            fixtureGroups?: components["schemas"]["FixtureGroup-Input"][];
             /**
              * Fixtures
              * @default []
@@ -2398,7 +2411,7 @@ export interface components {
              * Fixturegroups
              * @default []
              */
-            fixtureGroups: components["schemas"]["FixtureGroup"][];
+            fixtureGroups: components["schemas"]["FixtureGroup-Output"][];
             /**
              * Fixtures
              * @default []

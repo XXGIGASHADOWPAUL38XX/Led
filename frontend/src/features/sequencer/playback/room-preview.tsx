@@ -7,6 +7,8 @@ import { roomSceneElements } from "@/features/room/element-registry";
 import { RoomScene } from "@/features/room/scene/room-scene";
 import { useSequencer, useSequencerEditor, useShowProject, useShowRoomStatus } from "../sequencer-context";
 
+const liveOnly = () => false;
+
 export function RoomPreview() {
   const project = useShowProject(),
     editor = useSequencerEditor(),
@@ -26,7 +28,7 @@ export function RoomPreview() {
       </div>
       {runtime && (
         <RoomRuntimeContext value={runtime}>
-          <RoomContext value={{ elements, previewLighting: false }}>
+          <RoomContext value={{ elements, previewLighting: liveOnly }}>
             <Canvas
               frameloop="demand"
               dpr={[1, 1.5]}
