@@ -90,7 +90,7 @@ test("4D coordinates use exactly the Clustering grid with editable reversed rang
     300,
     300,
     { dtype: "<f8", shape: [4, 2], data: new Float64Array([0.2, 0.5, 0.4, 0.4, 0.6, 0.4, 0.8, 0.8]) },
-    Array.from({ length: 4 }, () => ({ source: null, interval: [0, 1] })),
+    4,
   );
   assert.deepEqual(scatter.dots, clustering.dots);
   assert.equal(scatter.dots.length, 4);

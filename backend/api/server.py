@@ -19,6 +19,7 @@ from .router import Router
 from .schemas import CatalogNode, Model
 from .templates import TemplateLibrary
 from .assets import AssetRepository, SavedRoom, SavedPlayer, routes as asset_routes
+from .sequencer.projects import RoomProjects
 from .sequencer.players import RoomPlayers
 from .sequencer.models import ShowWatch
 from .sequencer.rest import routes as sequencer_routes
@@ -56,16 +57,17 @@ class Session:
 
 
 class Server:
-    def __init__(self, runtime, *, templates=None):
+    def __init__(self, runtime, *, templates=None, projects=None):
         self.runtime = runtime
         self.sessions = set()
         self.catalog = Catalog(runtime.catalog.classes)
         self.templates = TemplateLibrary() if templates is None else templates
         self.room_assets = AssetRepository(self.templates.directory / "rooms", SavedRoom, "room", ".ledroom")
         self.player_assets = AssetRepository(self.templates.directory / "players", SavedPlayer, "player", ".ledplayer")
-        self.room_players = RoomPlayers(runtime, self.templates)
+        self.room_players = RoomPlayers(runtime, self.templates, projects)
         for asset_id in sorted(self.room_assets.paths()):
             self.room_players.register(self.room_assets.read(asset_id).room)
+        self.room_players.load_projects()
         self.sequencer = self.room_players.get("default")
         self.handlers = Handlers(runtime, self.broadcast, lambda: {**runtime.players, **{key: node for player in self.room_players.instances.values() for key, node in player.music.owned.items()}})
         self.router = Router(self.handlers)
@@ -226,7 +228,13 @@ def main():
         {"id": "amplitudes-1", "type": "Amplitudes", "position": [0, 0], "parameters": {}},
     ], "connections": [{"id": "buffer-amplitudes", "source": {"nodeId": "buffer-1", "element": "data"},
                         "target": {"nodeId": "amplitudes-1", "element": "buffer"}}]})
-    uvicorn.run(create_app(Server(runtime)), host="127.0.0.1", port=args.port, **uvicorn_options)
+    templates = TemplateLibrary()
+    projects = RoomProjects(templates.directory / '.active-players')
+    server = Server(runtime, templates=templates, projects=projects)
+    if server.room_players.rooms["default"].fixtures:
+        runtime.load(runtime.graph, room_id="default")
+    uvicorn.run(create_app(server),
+                host="127.0.0.1", port=args.port, **uvicorn_options)
 
 
 if __name__ == "__main__":

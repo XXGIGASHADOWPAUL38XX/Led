@@ -19,8 +19,24 @@ export function completeConfiguration(fields: FieldDefinition[], draft: Record<s
 
 export function compatiblePorts(
   source: { shape: number[] },
-  target: { shape: number[]; accepts?: number[]; adaptiveShape?: boolean; variadic?: boolean },
+  target: {
+    shape: number[];
+    accepts?: number[];
+    acceptsShapes?: number[][];
+    adaptiveShape?: boolean;
+    variadic?: boolean;
+  },
 ) {
+  if (target.acceptsShapes) {
+    return (
+      source.shape.every((dimension) => dimension > 0) &&
+      target.acceptsShapes.some(
+        (shape) =>
+          source.shape.length === shape.length &&
+          shape.every((dimension, index) => dimension === 0 || dimension === source.shape[index]),
+      )
+    );
+  }
   if (target.variadic && !target.accepts) return true;
   if (target.adaptiveShape && !target.accepts)
     return source.shape.length > 0 && source.shape.every((dimension) => dimension > 0);

@@ -40,7 +40,7 @@ export function TemplateLibraryPanel({
           onChange={(event) => setSearch(event.target.value)}
         />
         <p className="text-2xs text-muted-foreground">
-          {help ?? "Drag onto music, or select a template to assign it."}
+          {help ?? "Drag onto music · Double-click to edit nodes · + to assign."}
         </p>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">

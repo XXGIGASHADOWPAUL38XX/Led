@@ -43,12 +43,17 @@ class ClusteringTests(unittest.IsolatedAsyncioTestCase):
         np.testing.assert_allclose(self.runtime.nodes['cluster'].data.value, [[5, .5]])
         self.assertEqual([e['source']['nodeId'] for e in self.runtime.graph['connections']], ['b'])
 
-    def test_invalid_intervals_and_vector_sources_are_rejected_atomically(self):
+    def test_invalid_intervals_and_matrix_sources_are_rejected_atomically(self):
         node = self.runtime.nodes['cluster']
         for interval in ([1, 1], [0, float('inf')]):
             with self.assertRaisesRegex(ValueError, 'interval'):
                 self.runtime.configure('cluster', {'inputs': [{'source': None, 'interval': interval}]})
             self.assertIs(self.runtime.nodes['cluster'], node)
-        self.runtime.configure('a', {'length': 3})
-        with self.assertRaisesRegex(ValueError, 'one finite numeric value'):
-            self.runtime.configure('cluster', {'inputs': [{'source': {'nodeId': 'a', 'element': 'data'}, 'interval': [0, 1]}]})
+        self.runtime.configure('a', {'length': 4})
+        graph = self.runtime.graph
+        self.runtime.load({**graph, 'nodes': [*graph['nodes'], {
+            'id': 'matrix', 'type': 'ArrayReshaper',
+            'parameters': {'input_data': {'nodeId': 'a', 'element': 'data'}, 'reshape': [2, 2]},
+        }]})
+        with self.assertRaisesRegex(ValueError, 'Clustering sources must have shape'):
+            self.runtime.configure('cluster', {'inputs': [{'source': {'nodeId': 'matrix', 'element': 'data'}, 'interval': [0, 1]}]})

@@ -1,5 +1,12 @@
 export type NumericArray = (number | NumericArray)[];
 
+export function parseIntegerList(text: string, min: number): number[] {
+  const values = JSON.parse(text);
+  if (!Array.isArray(values) || values.some((value) => !Number.isSafeInteger(value) || value < min))
+    throw Error(`Use a list of integers greater than or equal to ${min}.`);
+  return values;
+}
+
 export function parseArrayShape(text: string): number[] {
   const shape = JSON.parse(text);
   if (

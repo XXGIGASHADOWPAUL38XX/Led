@@ -9,6 +9,8 @@ from fastapi.responses import JSONResponse
 from pydantic import Field
 from .schemas import Model, TemplateEntry, TemplateMetadata
 from .protocol import MAX_BYTES, encode, decode, from_json, to_json, event
+from .patch import diff
+from .room_binding import RoomBinding
 from .sequencer.models import ShowRoom, ShowProject, ShowSnapshot
 
 
@@ -64,19 +66,23 @@ class AssetRepository(Generic[T]):
         return self.model.model_validate(saved['payload'])
 
     def save(self, asset: T):
+        asset_id = f'{uuid4().hex}{self.suffix}'
+        self.write(asset_id, asset)
+        return TemplateEntry(id=asset_id, metadata=TemplateMetadata.model_validate(asset.metadata.model_dump()))
+
+    def write(self, asset_id: str, asset: T):
         data = encode({'type': self.kind, 'payload': asset.model_dump()})
         if len(data) > MAX_BYTES:
             raise ValueError('Asset exceeds 64 MB')
         self.directory.mkdir(parents=True, exist_ok=True)
-        asset_id = f'{uuid4().hex}{self.suffix}'
-        with NamedTemporaryFile(dir=self.directory, delete=False) as temporary:
-            temporary.write(data)
-            temporary_path = temporary.name
+        temporary = NamedTemporaryFile(dir=self.directory, delete=False)
+        temporary_path = Path(temporary.name)
         try:
+            with temporary:
+                temporary.write(data)
             os.replace(temporary_path, self.directory / asset_id)
         finally:
-            Path(temporary_path).unlink(missing_ok=True)
-        return TemplateEntry(id=asset_id, metadata=TemplateMetadata.model_validate(asset.metadata.model_dump()))
+            temporary_path.unlink(missing_ok=True)
 
     def entries(self):
         return [TemplateEntry(id=key, metadata=TemplateMetadata.model_validate(self.read(key).metadata.model_dump()))
@@ -98,15 +104,38 @@ def routes(server):
     async def put_room(roomId: str, body: ShowRoom):
         if body.id != roomId:
             raise HTTPException(422, 'Room identity does not match')
-        current = server.room_players.instances.get(roomId)
-        if current is not None:
+        async with server.router.edit_lock:
+            runtime = server.runtime
+            before, base, previous = runtime.snapshot(), runtime.revision, runtime.room_binding
+            binding = RoomBinding.for_room(body)
+            current = server.room_players.active(roomId)
             try:
-                current.replace(current.project.model_copy(update={'rooms': [body]}), current.revision)
-            except ValueError as error:
+                if previous is None and roomId == 'default' and body.fixtures:
+                    runtime.load(runtime.graph, room_id=roomId, binding=binding)
+                elif previous is not None and previous.id == roomId and previous != binding:
+                    runtime.rebind_room(binding)
+                if current is not None:
+                    current.replace(current.project.model_copy(update={'rooms': [body]}), current.revision, record=False)
+                elif server.room_players.projects is not None:
+                    server.room_players.projects.save(ShowProject(roomId=roomId, rooms=[body]))
+            except (ValueError, TypeError, KeyError) as error:
+                if runtime.revision != base:
+                    runtime.room_binding = previous
+                    runtime.load(before['graph'])
+                    runtime.revision = base
                 raise HTTPException(422, str(error)) from None
-            await server.broadcast(event('show.snapshot', current.snapshot(), server.runtime.revision))
-        server.room_players.register(body)
-        await server.broadcast(event('templates.changed', {}, server.runtime.revision))
+            server.room_players.register(body)
+            if runtime.revision != base:
+                after = runtime.snapshot()
+                message = ('graph.snapshot', after) if previous is None else ('graph.patch', diff(before, after, base))
+                await server.broadcast(event(*message, runtime.revision))
+                if previous is not None and previous.groups != binding.groups:
+                    history = server.router.history
+                    if history.discard_incompatible_groups(binding):
+                        await server.broadcast(event('history.update', {'canUndo': bool(history.entries)}, runtime.revision))
+            if current is not None:
+                await server.broadcast(event('show.snapshot', current.snapshot(), runtime.revision))
+            await server.broadcast(event('templates.changed', {}, runtime.revision))
         return body
 
     def read(repository, asset_id):

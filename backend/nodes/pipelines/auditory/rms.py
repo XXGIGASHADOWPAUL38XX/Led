@@ -15,7 +15,7 @@ class RMSPipelineNode(CNode, AudioPipeline):
     ui = {
         "title": "RMS",
         "description": "Measure overall audio level with root mean square amplitude.",
-        "category": "auditory",
+        "category": "features",
         "fields": [{"name": "buffer_data", "control": "port"}],
         "views": [{"kind": "meter", "data": "data", "label": "RMS", "open": True}],
     }

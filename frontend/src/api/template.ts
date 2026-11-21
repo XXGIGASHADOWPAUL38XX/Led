@@ -13,6 +13,7 @@ export const metadataForFilename = (filename: string): TemplateMetadata => ({
 });
 
 export type DisplayColor = [number, number, number] | [number, number, number, number];
+export type SliceSelection = { axis: number; indices: number[] };
 export type ViewSettings = {
   open?: boolean;
   title?: string;
@@ -22,6 +23,7 @@ export type ViewSettings = {
   hiddenSeries?: string[];
   expanded?: boolean;
   axisRanges?: Record<string, [number, number]>;
+  slice?: SliceSelection;
 };
 export type DisplayState = Record<string, Record<string, ViewSettings>>;
 export type Template = {
@@ -40,6 +42,8 @@ const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 const nonempty = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const nonnegativeInteger = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 function endpoint(value: unknown) {
   return object(value) && nonempty(value.nodeId) && nonempty(value.element);
 }
@@ -54,6 +58,7 @@ function validSettings(value: unknown) {
     "hiddenSeries",
     "expanded",
     "axisRanges",
+    "slice",
   ]);
   if (Object.keys(value).some((key) => !allowed.has(key))) return false;
   if (
@@ -62,6 +67,17 @@ function validSettings(value: unknown) {
   )
     return false;
   if (value.title !== undefined && typeof value.title !== "string") return false;
+  if (value.slice !== undefined) {
+    const slice = value.slice;
+    if (
+      !object(slice) ||
+      Object.keys(slice).length !== 2 ||
+      !nonnegativeInteger(slice.axis) ||
+      !Array.isArray(slice.indices) ||
+      !slice.indices.every(nonnegativeInteger)
+    )
+      return false;
+  }
   if (
     value.range !== undefined &&
     value.range !== null &&

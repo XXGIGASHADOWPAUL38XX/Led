@@ -1,17 +1,60 @@
-"""Room ownership and migration of legacy template playlist outputs."""
+"""Project a room's audio source and physical fixture ports into its node graphs."""
 from copy import deepcopy
 from dataclasses import dataclass
+from backend.nodes.visual.fixture_group_node import FixtureGroupNode
 
 
 @dataclass(frozen=True)
 class RoomBinding:
     id: str
+    fixtures: tuple[tuple[str, str, str, dict], ...] | None = None
+    groups: tuple[tuple[str, str, str, dict], ...] = ()
+
+    @classmethod
+    def for_room(cls, room):
+        fixtures = {fixture.id: fixture for fixture in room.fixtures}
+        groups = tuple(
+            (group.id, group.name, FixtureGroupNode.nodeName,
+             {'members': list(group.fixtureIds),
+              'shapes': {name: list(shape) for name, shape in fixtures[group.fixtureIds[0]].signal_shapes().items()}})
+            for group in room.fixtureGroups
+        )
+        return cls(room.id, tuple((fixture.id, fixture.name, fixture.node_type, fixture.node_parameters())
+                                  for fixture in room.fixtures), groups)
 
     @property
     def node_id(self):
         return f'room-audio:{self.id}'
 
-    def normalize(self, graph):
+    def fixture_specs(self):
+        return self.specifications(self.fixtures or ())
+
+    @staticmethod
+    def specifications(elements):
+        return {
+            fixture_id: {'id': fixture_id, 'type': node_type, 'position': [0, 0], 'parameters': parameters.copy()}
+            for fixture_id, _, node_type, parameters in elements
+        }
+
+    def managed_specs(self):
+        return {**self.specifications(self.groups), **self.fixture_specs()}
+
+    def owns(self, node_id):
+        return node_id == self.node_id or self.fixture_name(node_id) is not None
+
+    def fixture_name(self, node_id):
+        return next((name for fixture_id, name, _, _ in (*self.groups, *(self.fixtures or ())) if fixture_id == node_id), None)
+
+    def changed_wired_group(self, graph):
+        if self.fixtures is None:
+            return None
+        wired = {edge['target']['nodeId'] for edge in graph['connections']}
+        groups = self.specifications(self.groups)
+        return next((node['id'] for node in graph['nodes']
+                     if node['type'] == FixtureGroupNode.nodeName and node['id'] in wired
+                     and node != groups.get(node['id'])), None)
+
+    def normalize(self, graph, *, retired=()):
         graph = deepcopy(graph)
         sources = [node for node in graph['nodes'] if node['type'] in ('SCPlaylistPlayer', 'RoomAudio')]
         if len(sources) > 1:
@@ -24,7 +67,7 @@ class RoomBinding:
             if type(value) is dict:
                 if set(value) in ({'nodeId'}, {'nodeId', 'element'}):
                     return {**value, 'nodeId': self.node_id if value['nodeId'] == previous else value['nodeId']}
-                return {key: references(child) for key, child in value.items()}
+                return {key: child if key == 'subgraph' else references(child) for key, child in value.items()}
             if type(value) is list:
                 return [references(child) for child in value]
             return value
@@ -33,9 +76,37 @@ class RoomBinding:
         graph['nodes'] = [node for node in graph['nodes'] if node['type'] not in ('SCPlaylistPlayer', 'RoomAudio')]
         graph['nodes'].insert(0, {'id': self.node_id, 'type': 'RoomAudio',
             'position': sources[0].get('position', [0, 0]) if sources else [0, 0], 'parameters': {}})
+        return self.project_fixtures(graph, retired)
+
+    def project_fixtures(self, graph, retired=()):
+        changed_group = self.changed_wired_group(graph)
+        if changed_group is not None:
+            name = self.fixture_name(changed_group) or changed_group
+            raise ValueError(f'Fixture group {name} has cables for a different member layout. Disconnect those cables or restore that layout.')
+        fixtures = self.managed_specs()
+        removed = set(retired) - fixtures.keys()
+        for node in graph['nodes']:
+            node_id = node['id']
+            if node_id in fixtures:
+                node_type = 'LedsNode' if node['type'] == 'BarGraphChart' else node['type']
+                if node_type != fixtures[node_id]['type']:
+                    raise ValueError(f'The room fixture ID conflicts with node {node_id}')
+            if self.fixtures is not None and node_id not in fixtures and (
+                node_id.startswith(('room-fixture:', 'room-group:')) or node['type'] == FixtureGroupNode.nodeName
+            ):
+                removed.add(node_id)
+        graph['nodes'] = [node for node in graph['nodes'] if node['id'] not in (fixtures.keys() | removed)]
+        graph['nodes'].extend(fixtures.values())
+        graph['connections'] = [edge for edge in graph['connections']
+                                if not removed.intersection((edge['source']['nodeId'], edge['target']['nodeId']))]
         return graph
 
     def validate(self, graph):
         sources = [node for node in graph['nodes'] if node['type'] in ('SCPlaylistPlayer', 'RoomAudio')]
         if len(sources) != 1 or sources[0]['id'] != self.node_id or sources[0]['type'] != 'RoomAudio' or sources[0].get('parameters'):
             raise ValueError('The room audio source cannot be removed, duplicated, or configured')
+        nodes = {node['id']: node for node in graph['nodes']}
+        for node_id, fixture in self.managed_specs().items():
+            node = nodes.get(node_id)
+            if node != fixture:
+                raise ValueError(f'Edit fixture {self.fixture_name(node_id)} in /room. Its connections must match its input shapes.')

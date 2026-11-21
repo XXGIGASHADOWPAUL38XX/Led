@@ -5,7 +5,7 @@ import { Slider } from "@/components/ui/slider";
 import { useSequencer, useShowStatus, useShowTransport } from "../sequencer-context";
 import { ShowSeekControl } from "./show-seek-control";
 
-export function TransportBar() {
+export function TransportBar({ compact = false }: { compact?: boolean }) {
   const store = useSequencer(),
     transport = useShowTransport(),
     status = useShowStatus();
@@ -14,7 +14,7 @@ export function TransportBar() {
   return (
     <section
       aria-label="Show transport"
-      className="flex flex-wrap items-center gap-2 border-t border-border bg-card px-3 py-2"
+      className={`flex flex-wrap items-center gap-2 ${compact ? "min-w-0 flex-1" : "border-t border-border bg-card px-3 py-2"}`}
     >
       <IconButton
         label={transport?.playing ? "Pause show" : "Play show"}
@@ -34,41 +34,47 @@ export function TransportBar() {
       >
         <Square />
       </IconButton>
-      <IconButton
-        label="Seek backward 5 seconds"
-        disabled={disabled}
-        onClick={() => {
-          void store.control("seek", { positionMs: Math.max(0, store.position() - 5000) });
-        }}
-      >
-        <SkipBack />
-      </IconButton>
-      <IconButton
-        label="Seek forward 5 seconds"
-        disabled={disabled}
-        onClick={() => {
-          void store.control("seek", { positionMs: Math.min(transport?.durationMs ?? 0, store.position() + 5000) });
-        }}
-      >
-        <SkipForward />
-      </IconButton>
-      <ShowSeekControl />
-      <div className="ml-2 w-28">
-        <Slider
-          thumbs={[{ "aria-label": "Show volume" }]}
-          min={0}
-          max={1}
-          step={0.01}
-          value={[volume ?? transport?.volume ?? 1]}
-          onValueChange={([value]) => setVolume(value)}
-          onValueCommit={async ([value]) => {
-            await store.control("volume", { volume: value });
-            setVolume(null);
+      {!compact && (
+        <IconButton
+          label="Seek backward 5 seconds"
+          disabled={disabled}
+          onClick={() => {
+            void store.control("seek", { positionMs: Math.max(0, store.position() - 5000) });
           }}
-          onPointerCancel={() => setVolume(null)}
-          disabled={status.disabled}
-        />
-      </div>
+        >
+          <SkipBack />
+        </IconButton>
+      )}
+      {!compact && (
+        <IconButton
+          label="Seek forward 5 seconds"
+          disabled={disabled}
+          onClick={() => {
+            void store.control("seek", { positionMs: Math.min(transport?.durationMs ?? 0, store.position() + 5000) });
+          }}
+        >
+          <SkipForward />
+        </IconButton>
+      )}
+      <ShowSeekControl />
+      {!compact && (
+        <div className="ml-2 w-28">
+          <Slider
+            thumbs={[{ "aria-label": "Show volume" }]}
+            min={0}
+            max={1}
+            step={0.01}
+            value={[volume ?? transport?.volume ?? 1]}
+            onValueChange={([value]) => setVolume(value)}
+            onValueCommit={async ([value]) => {
+              await store.control("volume", { volume: value });
+              setVolume(null);
+            }}
+            onPointerCancel={() => setVolume(null)}
+            disabled={status.disabled}
+          />
+        </div>
+      )}
       {transport?.error && (
         <p role="alert" className="text-destructive w-full text-xs">
           {transport.error}

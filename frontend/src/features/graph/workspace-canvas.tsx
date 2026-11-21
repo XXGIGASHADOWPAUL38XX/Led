@@ -1,3 +1,6 @@
+import { RoomDockNode } from "./room-dock-node";
+import { RoomDockPanel } from "./room-dock-panel";
+import { useRoomDocks, type WorkspaceNodeData } from "./use-room-docks";
 import { IconButton } from "@/components/ui/icon-button";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,50 +27,87 @@ import {
 import {
   type MouseEvent as ReactMouseEvent,
   type Ref,
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from "react";
-import type { Endpoint, Graph } from "@/api/protocol";
+import type { Endpoint, Graph, NodeDescriptor } from "@/api/protocol";
 import { useBackend } from "@/api/backend-context";
 import { useBackendStatus } from "@/api/hooks";
 import { compatiblePorts } from "@/features/nodes/configuration";
 import { LiveNode } from "../nodes/live-node";
+import { MapSubgraphCard, MappedNodeCard } from "../nodes/map-subgraph-card";
+import {
+  connectMap,
+  disconnectMap,
+  editMap,
+  mapOwner,
+  projectMapGroups,
+  sliceInput,
+  sliceOutput,
+  type MapProjection,
+} from "./map-groups";
 import { layoutGraph } from "./graph-layout";
 import { isDialogOpen, isTyping } from "./shortcuts";
 import { compatibleTerminals, terminalKey } from "./terminal-compatibility";
 import { useNodeClipboard } from "./use-node-clipboard";
 import { WorkspaceContext } from "./workspace-context";
 
-export type CanvasHandle = { insertionPosition: () => [number, number] };
+export type CanvasHandle = {
+  insertionPosition: () => [number, number];
+  focusedMapInsertion: () => { groupId: string; position: [number, number] } | null;
+};
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 2;
-const nodeTypes = { live: ({ id, selected }: NodeProps) => <LiveNode id={id} selected={selected} /> };
+const MapCanvas = createContext<{
+  maps: MapProjection;
+  sizes: Map<string, { width: number; height: number }>;
+  toggle: (id: string) => void;
+} | null>(null);
+
+function WorkspaceNode({ id, selected, data }: NodeProps<Node<WorkspaceNodeData>>) {
+  const map = useContext(MapCanvas);
+  const group = map?.maps.groups.get(id);
+  const child = map?.maps.children.get(id);
+  if (group) return <MapSubgraphCard group={group} {...map!.sizes.get(id)!} toggle={() => map!.toggle(id)} />;
+  if (child) return <MappedNodeCard child={child} selected={selected} />;
+  return data.dock ? <RoomDockNode id={id} dock={data.dock} /> : <LiveNode id={id} selected={selected} />;
+}
+
+const nodeTypes = { live: WorkspaceNode };
 
 /** Mirror the backend graph; keep React Flow's own state (selection, measures, active drag) per id. */
-function toNodes(graph: Graph, previous: Node[]): Node[] {
+function toNodes(maps: MapProjection, previous: Node[]): Node[] {
   const known = new Map(previous.map((node) => [node.id, node]));
-  return graph.nodes.map(({ id, position: [x, y] }) => {
+  return maps.graph.nodes.map(({ id, position: [x, y] }) => {
     const node = known.get(id);
     if (node?.dragging) return node;
-    return node
-      ? { ...node, position: { x, y } }
-      : { id, type: "live", position: { x, y }, dragHandle: ".node-drag-handle", data: {} };
+    return {
+      id,
+      type: "live",
+      dragHandle: ".node-drag-handle",
+      data: {},
+      ...node,
+      position: { x, y },
+      parentId: maps.children.get(id)?.group.id,
+    };
   });
 }
-function toEdges(graph: Graph, previous: Edge[]): Edge[] {
+function toEdges(maps: MapProjection, previous: Edge[]): Edge[] {
   const selected = new Set(previous.filter((edge) => edge.selected).map((edge) => edge.id));
-  return graph.connections.map(({ id, source, target }) => ({
+  return maps.graph.connections.map(({ id, source, target }) => ({
     id,
     source: source.nodeId,
     sourceHandle: source.element,
     target: target.nodeId,
     targetHandle: target.element,
-    reconnectable: "target",
+    reconnectable: maps.wires.has(id) ? false : "target",
     selected: selected.has(id),
     ariaLabel: `${source.nodeId}.${source.element} → ${target.nodeId}.${target.element}`,
   }));
@@ -77,20 +117,40 @@ const attached = (edge: Edge, key: string) =>
   terminalKey(endpoint(edge.source, edge.sourceHandle), "output") === key ||
   terminalKey(endpoint(edge.target, edge.targetHandle), "input") === key;
 
-export function WorkspaceCanvas({ graph, ref }: { graph: Graph; ref?: Ref<CanvasHandle> }) {
+export function WorkspaceCanvas({
+  graph,
+  descriptors,
+  ref,
+}: {
+  graph: Graph;
+  descriptors: readonly NodeDescriptor[];
+  ref?: Ref<CanvasHandle>;
+}) {
   const backend = useBackend();
   const status = useBackendStatus();
   const flow = useReactFlow();
-  const { zoom } = useViewport();
+  const viewport = useViewport();
+  const { zoom } = viewport;
   const initialized = useNodesInitialized();
-  const [source, setSource] = useState(graph);
-  const [nodes, setNodes] = useState(() => toNodes(graph, []));
-  const [edges, setEdges] = useState(() => toEdges(graph, []));
-  if (source !== graph) {
-    setSource(graph);
-    setNodes((previous) => toNodes(graph, previous));
-    setEdges((previous) => toEdges(graph, previous));
+  const [collapsedMaps, setCollapsedMaps] = useState<ReadonlySet<string>>(() => new Set());
+  const maps = useMemo(() => projectMapGroups(graph, collapsedMaps), [graph, collapsedMaps]);
+  const [source, setSource] = useState(maps);
+  const [nodes, setNodes] = useState(() => toNodes(maps, []));
+  const [edges, setEdges] = useState(() => toEdges(maps, []));
+  if (source !== maps) {
+    setSource(maps);
+    setNodes((previous) => toNodes(maps, previous));
+    setEdges((previous) => toEdges(maps, previous));
   }
+  const toggle = useCallback(
+    (id: string) =>
+      setCollapsedMaps((previous) => {
+        const next = new Set(previous);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    [],
+  );
 
   // React Flow drops a node's handle bounds when it re-adopts our nodes between measuring them and our applying that
   // measure (e.g. a paste selection landing meanwhile); the node keeps its size but never draws its wires again.
@@ -107,6 +167,47 @@ export function WorkspaceCanvas({ graph, ref }: { graph: Graph; ref?: Ref<Canvas
 
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const wrapper = useRef<HTMLDivElement>(null);
+  const sizes = useMemo(() => {
+    const result = new Map(
+      [...maps.groups].map(([id, group]) => [
+        id,
+        group.expanded ? { width: 580, height: 220 } : { width: 348, height: 112 },
+      ]),
+    );
+    for (const node of nodes) {
+      const size = node.parentId ? result.get(node.parentId) : undefined;
+      if (!size) continue;
+      size.width = Math.max(size.width, node.position.x + (node.measured?.width ?? 288) + 120);
+      size.height = Math.max(size.height, node.position.y + (node.measured?.height ?? 228) + 24);
+    }
+    return result;
+  }, [maps, nodes]);
+  const mapContext = useMemo(() => ({ maps, sizes, toggle }), [maps, sizes, toggle]);
+  const sizedNodes = nodes.map((node) => (sizes.has(node.id) ? { ...node, style: sizes.get(node.id) } : node));
+  const docks = useRoomDocks(wrapper, descriptors, sizedNodes, viewport);
+  const visibleEdges = useMemo(
+    () => edges.filter((edge) => !docks.hiddenIds.has(edge.source) && !docks.hiddenIds.has(edge.target)),
+    [edges, docks.hiddenIds],
+  );
+  const processingGraph = useMemo(() => {
+    const ids = new Set(descriptors.filter((node) => !node.workspaceSide).map((node) => node.id));
+    return {
+      nodes: graph.nodes.filter((node) => ids.has(node.id)),
+      connections: graph.connections.filter((edge) => ids.has(edge.source.nodeId) && ids.has(edge.target.nodeId)),
+    };
+  }, [graph, descriptors]);
+  const fitOptions = useMemo(
+    () => ({
+      nodes: processingGraph.nodes.map(({ id }) => ({ id })),
+      padding: {
+        left: `${docks.leftWidth + 40}px` as const,
+        right: `${docks.rightWidth + 40}px` as const,
+        top: "40px" as const,
+        bottom: "40px" as const,
+      },
+    }),
+    [processingGraph, docks.leftWidth, docks.rightWidth],
+  );
   const insertionPosition = useCallback((): [number, number] => {
     const rect = wrapper.current!.getBoundingClientRect();
     const { x, y } = flow.screenToFlowPosition(
@@ -114,12 +215,40 @@ export function WorkspaceCanvas({ graph, ref }: { graph: Graph; ref?: Ref<Canvas
     );
     return [x, y];
   }, [flow]);
-  useImperativeHandle(ref, () => ({ insertionPosition }), [insertionPosition]);
+  const groupAt = useCallback(
+    (target: EventTarget | null) => {
+      const id = target instanceof Element ? target.closest<HTMLElement>(".react-flow__node")?.dataset.id : undefined;
+      return id ? (maps.children.get(id)?.group ?? maps.groups.get(id)) : undefined;
+    },
+    [maps],
+  );
+  useImperativeHandle(
+    ref,
+    () => ({
+      insertionPosition,
+      focusedMapInsertion: () => {
+        const group = groupAt(document.activeElement);
+        if (!group) return null;
+        if (!group.expanded) toggle(group.id);
+        let x = 0;
+        for (const child of group.definition.graph.nodes) {
+          const id = group.children.get(child.id);
+          const rendered = id === undefined ? undefined : flow.getNode(id);
+          x = Math.max(x, child.position[0] + (rendered?.measured?.width ?? 288) + 48);
+        }
+        return { groupId: group.id, position: [x, 0] };
+      },
+    }),
+    [flow, groupAt, insertionPosition, toggle],
+  );
   const selectNodes = useCallback(
     (ids: string[]) => setNodes((items) => items.map((node) => ({ ...node, selected: ids.includes(node.id) }))),
     [],
   );
-  const selectedNodes = useCallback(() => nodes.filter((node) => node.selected).map((node) => node.id), [nodes]);
+  const selectedNodes = useCallback(
+    () => nodes.filter((node) => node.selected && !node.parentId && !docks.ids.has(node.id)).map((node) => node.id),
+    [nodes, docks.ids],
+  );
   useNodeClipboard(insertionPosition, selectedNodes, selectNodes);
 
   // A port has no selection of its own: clicking it selects its wires, which Delete then removes.
@@ -129,11 +258,19 @@ export function WorkspaceCanvas({ graph, ref }: { graph: Graph; ref?: Ref<Canvas
       items.map((edge) => ({ ...edge, selected: attached(edge, key) || (extend && Boolean(edge.selected)) })),
     );
   }, []);
-  const disconnect = useCallback(
-    (key: string) => {
-      for (const edge of edges) if (attached(edge, key)) void backend.graph.disconnect(edge.id);
+  const deleteWires = useCallback(
+    async (deleted: Edge[]) => {
+      for (const edge of deleted) {
+        const wire = maps.wires.get(edge.id);
+        if (wire) await disconnectMap(backend, wire);
+        else await backend.graph.disconnect(edge.id);
+      }
     },
-    [backend, edges],
+    [backend, maps],
+  );
+  const disconnect = useCallback(
+    (key: string) => void deleteWires(edges.filter((edge) => attached(edge, key))),
+    [deleteWires, edges],
   );
   const origin = useConnection((connection) =>
     connection.inProgress
@@ -146,36 +283,73 @@ export function WorkspaceCanvas({ graph, ref }: { graph: Graph; ref?: Ref<Canvas
   const compatible = useMemo(() => {
     if (!origin) return null;
     const [nodeId, element, direction] = JSON.parse(origin) as [string, string, "input" | "output"];
+    if (mapOwner(maps, { nodeId, element })) return null;
     const descriptors = graph.nodes.flatMap((node) => backend.node(node.id) ?? []);
     return compatibleTerminals(descriptors, { nodeId, element }, direction);
-  }, [backend, origin, graph]);
+  }, [backend, origin, graph, maps]);
   const linked = useMemo(
     () =>
       new Set(
-        graph.connections.flatMap((edge) => [terminalKey(edge.source, "output"), terminalKey(edge.target, "input")]),
+        maps.graph.connections.flatMap((edge) => [
+          terminalKey(edge.source, "output"),
+          terminalKey(edge.target, "input"),
+        ]),
       ),
-    [graph],
+    [maps],
   );
   const context = useMemo(
-    () => ({ compatible, origin, linked, selectPort, disconnect }),
-    [compatible, origin, linked, selectPort, disconnect],
+    () => ({
+      compatible,
+      origin,
+      linked,
+      selectPort,
+      disconnect,
+      resolveEndpoint: (port: Endpoint, flowId: string) =>
+        maps.children.get(flowId)?.id === port.nodeId ? { ...port, nodeId: flowId } : port,
+    }),
+    [compatible, origin, linked, selectPort, disconnect, maps],
   );
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
-      setNodes((items) => applyNodeChanges(changes, items));
+      const projected = changes.map((change) =>
+        change.type === "position" && change.position && maps.children.has(change.id)
+          ? { ...change, position: { x: Math.max(126, change.position.x), y: Math.max(98, change.position.y) } }
+          : change,
+      );
+      setNodes((items) => applyNodeChanges(projected, items));
       // Drag ends and arrow-key moves both report a settled position; one graph.move commits them.
-      const moved = changes.flatMap((change) =>
-        change.type === "position" && change.dragging === false && change.position
+      const moved = projected.flatMap((change) =>
+        change.type === "position" && !docks.ids.has(change.id) && change.dragging === false && change.position
           ? [[change.id, [change.position.x, change.position.y] as [number, number]] as const]
           : [],
       );
-      if (moved.length)
-        void backend.graph.move(Object.fromEntries(moved)).then((result) => {
-          if (result === undefined) setNodes((items) => toNodes(graph, items));
-        });
+      const outer = moved.filter(([id]) => !maps.children.has(id));
+      const inner = new Map<string, Map<string, [number, number]>>();
+      for (const [id, [x, y]] of moved) {
+        const child = maps.children.get(id);
+        if (!child) continue;
+        const positions = inner.get(child.group.id) ?? new Map();
+        const [left, top] = child.group.offset;
+        positions.set(child.id, [x - left, y - top]);
+        inner.set(child.group.id, positions);
+      }
+      const restore = (result: unknown) => {
+        if (result === undefined) setNodes((items) => toNodes(maps, items));
+      };
+      if (outer.length) void backend.graph.move(Object.fromEntries(outer)).then(restore);
+      for (const [id, positions] of inner)
+        void editMap(backend, id, (definition) => ({
+          ...definition,
+          graph: {
+            ...definition.graph,
+            nodes: definition.graph.nodes.map((node) =>
+              positions.has(node.id) ? { ...node, position: positions.get(node.id)! } : node,
+            ),
+          },
+        })).then(restore);
     },
-    [backend, graph],
+    [backend, maps, docks.ids],
   );
   const onEdgesChange = useCallback(
     (changes: EdgeChange[]) =>
@@ -189,6 +363,18 @@ export function WorkspaceCanvas({ graph, ref }: { graph: Graph; ref?: Ref<Canvas
   );
   const isValidConnection = useCallback(
     (connection: FlowConnection | Edge) => {
+      const source = endpoint(connection.source, connection.sourceHandle);
+      const target = endpoint(connection.target, connection.targetHandle);
+      const sourceOwner = mapOwner(maps, source);
+      const targetOwner = mapOwner(maps, target);
+      if (sourceOwner || targetOwner)
+        return Boolean(
+          sourceOwner &&
+          sourceOwner === targetOwner &&
+          source.nodeId !== target.nodeId &&
+          (maps.children.has(source.nodeId) || source.element === sliceInput) &&
+          (maps.children.has(target.nodeId) || target.element === sliceOutput),
+        );
       const output = backend
         .node(connection.source)
         ?.ports.find((port) => port.name === connection.sourceHandle && port.direction === "out");
@@ -197,16 +383,17 @@ export function WorkspaceCanvas({ graph, ref }: { graph: Graph; ref?: Ref<Canvas
         ?.ports.find((port) => port.name === connection.targetHandle && port.direction === "in");
       return Boolean(output && input && connection.source !== connection.target && compatiblePorts(output, input));
     },
-    [backend],
+    [backend, maps],
   );
   const onConnect = useCallback(
     (connection: FlowConnection) => {
-      void backend.graph.connect(
-        endpoint(connection.source, connection.sourceHandle),
-        endpoint(connection.target, connection.targetHandle),
-      );
+      const source = endpoint(connection.source, connection.sourceHandle);
+      const target = endpoint(connection.target, connection.targetHandle);
+      const owner = mapOwner(maps, source);
+      if (owner) void connectMap(backend, maps, owner, { source, target });
+      else void backend.graph.connect(source, target);
     },
-    [backend],
+    [backend, maps],
   );
   const onReconnect = useCallback(
     (edge: Edge, connection: FlowConnection) => {
@@ -245,12 +432,7 @@ export function WorkspaceCanvas({ graph, ref }: { graph: Graph; ref?: Ref<Canvas
     async ({ nodes, edges }) => !nodes.length && !isDialogOpen() && { nodes: [], edges },
     [],
   );
-  const onEdgesDelete = useCallback(
-    (deleted: Edge[]) => {
-      for (const edge of deleted) void backend.graph.disconnect(edge.id);
-    },
-    [backend],
-  );
+  const onEdgesDelete = useCallback((deleted: Edge[]) => void deleteWires(deleted), [deleteWires]);
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -275,8 +457,8 @@ export function WorkspaceCanvas({ graph, ref }: { graph: Graph; ref?: Ref<Canvas
         .getNodes()
         .map((node) => [node.id, { width: node.measured?.width ?? 0, height: node.measured?.height ?? 0 }]),
     );
-    return layoutGraph(graph, sizes);
-  }, [flow, graph]);
+    return layoutGraph(processingGraph, sizes);
+  }, [flow, processingGraph]);
   const [arranging, setArranging] = useState(false);
   const arrange = async () => {
     setArranging(true);
@@ -289,109 +471,163 @@ export function WorkspaceCanvas({ graph, ref }: { graph: Graph; ref?: Ref<Canvas
   // Graphs without positions (e.g. from the generator) are laid out once their nodes are measured.
   const arranged = useRef("");
   useEffect(() => {
-    const key = JSON.stringify([graph.nodes.map((node) => node.id), graph.connections]);
+    const key = JSON.stringify([processingGraph.nodes.map((node) => node.id), processingGraph.connections]);
     if (
       !initialized ||
       status.connection !== "connected" ||
-      graph.nodes.length < 2 ||
-      !graph.nodes.every((node) => node.position.every((coordinate) => coordinate === 0)) ||
+      processingGraph.nodes.length < 2 ||
+      !processingGraph.nodes.every((node) => node.position.every((coordinate) => coordinate === 0)) ||
       arranged.current === key
     )
       return;
     arranged.current = key;
-    void backend.graph.move(layout(), false).then(() => requestAnimationFrame(() => void flow.fitView()));
-  }, [backend, graph, initialized, status.connection, layout, flow]);
+    void backend.graph.move(layout(), false).then(() => requestAnimationFrame(() => void flow.fitView(fitOptions)));
+  }, [backend, processingGraph, initialized, status.connection, layout, flow, fitOptions]);
 
   return (
-    <WorkspaceContext value={context}>
-      <div className="flex items-center gap-3">
-        <Button
-          variant="outline"
-          loading={arranging}
-          disabled={!graph.nodes.length || status.connection !== "connected"}
-          onClick={() => {
-            void arrange();
-          }}
-        >
-          {arranging ? "Arranging…" : "Arrange nodes"}
-        </Button>
-        <div
-          role="group"
-          aria-label="Workspace zoom"
-          className="flex items-center rounded border border-border text-xs text-zinc-300"
-        >
-          <IconButton
-            size="default"
-            variant="ghost"
-            label="Zoom out"
-            disabled={zoom <= MIN_ZOOM}
-            onClick={() => void flow.zoomOut()}
-            className="rounded-none"
+    <MapCanvas value={mapContext}>
+      <WorkspaceContext value={context}>
+        <div className="flex items-center gap-3">
+          {nodes.some((node) => node.selected && !node.parentId && !docks.ids.has(node.id)) && (
+            <Button variant="outline" onClick={() => void backend.graph.groupNodes(selectedNodes())}>
+              Group into Map Subgraph
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            loading={arranging}
+            disabled={!graph.nodes.length || status.connection !== "connected"}
+            onClick={() => {
+              void arrange();
+            }}
           >
-            <Minus />
-          </IconButton>
-          <IconButton
-            size="default"
-            variant="ghost"
-            label="Reset zoom"
-            onClick={() => void flow.zoomTo(1)}
-            className="w-14 rounded-none font-mono text-2xs"
+            {arranging ? "Arranging…" : "Arrange nodes"}
+          </Button>
+          <div
+            role="group"
+            aria-label="Workspace zoom"
+            className="flex items-center rounded border border-border text-xs text-zinc-300"
           >
-            {Math.round(zoom * 100)}%
-          </IconButton>
-          <IconButton
-            size="default"
-            variant="ghost"
-            label="Zoom in"
-            disabled={zoom >= MAX_ZOOM}
-            onClick={() => void flow.zoomIn()}
-            className="rounded-none"
-          >
-            <Plus />
-          </IconButton>
+            <IconButton
+              size="default"
+              variant="ghost"
+              label="Zoom out"
+              disabled={zoom <= MIN_ZOOM}
+              onClick={() => void flow.zoomOut()}
+              className="rounded-none"
+            >
+              <Minus />
+            </IconButton>
+            <IconButton
+              size="default"
+              variant="ghost"
+              label="Reset zoom"
+              onClick={() => void flow.zoomTo(1)}
+              className="w-14 rounded-none font-mono text-2xs"
+            >
+              {Math.round(zoom * 100)}%
+            </IconButton>
+            <IconButton
+              size="default"
+              variant="ghost"
+              label="Zoom in"
+              disabled={zoom >= MAX_ZOOM}
+              onClick={() => void flow.zoomIn()}
+              className="rounded-none"
+            >
+              <Plus />
+            </IconButton>
+          </div>
         </div>
-      </div>
-      <p className="text-2xs text-muted-foreground">
-        Drag empty space to select nodes · Ctrl/Cmd-click to extend selection · Drag a node header to move the selection
-        · Drag terminals to connect · Click a terminal to select its wires
-      </p>
-      <div
-        ref={wrapper}
-        onPointerMove={(event) => {
-          pointer.current = { x: event.clientX, y: event.clientY };
-        }}
-        className="h-[75vh] min-h-48 overflow-hidden rounded-xl border border-white/5"
-      >
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={onConnect}
-          onReconnect={onReconnect}
-          onConnectStart={press}
-          onConnectEnd={onConnectEnd}
-          onReconnectStart={press}
-          onReconnectEnd={onReconnectEnd}
-          isValidConnection={isValidConnection}
-          onBeforeDelete={onBeforeDelete}
-          onEdgesDelete={onEdgesDelete}
-          connectOnClick={false}
-          deleteKeyCode={["Delete", "Backspace"]}
-          multiSelectionKeyCode={["Control", "Meta"]}
-          selectionOnDrag
-          panOnDrag={[1, 2]}
-          panOnScroll
-          zoomActivationKeyCode={["Control", "Meta"]}
-          minZoom={MIN_ZOOM}
-          maxZoom={MAX_ZOOM}
-          colorMode="dark"
-          fitView
+        <p className="text-2xs text-muted-foreground">
+          Drag empty space to select nodes · Ctrl/Cmd-click to extend selection · Drag a node header to move the
+          selection · Drag terminals to connect · Click a terminal to select its wires
+        </p>
+        <div
+          ref={wrapper}
+          onPointerDownCapture={(event) => {
+            if (
+              event.target instanceof Element &&
+              groupAt(event.target) &&
+              !event.target.closest("button, input, textarea, select, a, [role=button], [contenteditable]")
+            )
+              event.target.closest<HTMLElement>(".react-flow__node")?.focus({ preventScroll: true });
+          }}
+          onPointerMove={(event) => {
+            pointer.current = { x: event.clientX, y: event.clientY };
+          }}
+          className="relative h-[75vh] min-h-48 overflow-hidden rounded-xl border border-white/5"
         >
-          <Background variant={BackgroundVariant.Dots} color="var(--grid-dot)" gap={24} size={2} />
-        </ReactFlow>
-      </div>
-    </WorkspaceContext>
+          {!!docks.leftWidth && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 left-0 bg-card/50"
+              style={{ width: docks.leftWidth }}
+            />
+          )}
+          {!!docks.rightWidth && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 right-0 bg-card/50"
+              style={{ width: docks.rightWidth }}
+            />
+          )}
+          <ReactFlow
+            nodes={docks.nodes}
+            edges={visibleEdges}
+            nodeTypes={nodeTypes}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onReconnect={onReconnect}
+            onConnectStart={press}
+            onConnectEnd={onConnectEnd}
+            onReconnectStart={press}
+            onReconnectEnd={onReconnectEnd}
+            isValidConnection={isValidConnection}
+            onBeforeDelete={onBeforeDelete}
+            onEdgesDelete={onEdgesDelete}
+            connectOnClick={false}
+            deleteKeyCode={["Delete", "Backspace"]}
+            multiSelectionKeyCode={["Control", "Meta"]}
+            selectionOnDrag
+            panOnDrag={[1, 2]}
+            panOnScroll
+            zoomActivationKeyCode={["Control", "Meta"]}
+            minZoom={MIN_ZOOM}
+            maxZoom={MAX_ZOOM}
+            colorMode="dark"
+            fitView={processingGraph.nodes.length > 0}
+            fitViewOptions={fitOptions}
+          >
+            <Background
+              style={{ clipPath: `inset(0 ${docks.rightWidth}px 0 ${docks.leftWidth}px)` }}
+              variant={BackgroundVariant.Dots}
+              color="var(--grid-dot)"
+              gap={24}
+              size={2}
+            />
+          </ReactFlow>
+          {!!docks.leftWidth && (
+            <RoomDockPanel
+              side="left"
+              width={docks.leftWidth}
+              collapsed={docks.collapsed.left}
+              toggle={() => docks.toggle("left")}
+              scroll={(delta) => docks.scrollSide("left", delta)}
+            />
+          )}
+          {!!docks.rightWidth && (
+            <RoomDockPanel
+              side="right"
+              width={docks.rightWidth}
+              collapsed={docks.collapsed.right}
+              toggle={() => docks.toggle("right")}
+              scroll={(delta) => docks.scrollSide("right", delta)}
+            />
+          )}
+        </div>
+      </WorkspaceContext>
+    </MapCanvas>
   );
 }

@@ -13,13 +13,13 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { RoomTemplateControls } from "@/features/room/editor/room-template-controls";
 import { AngleField } from "@/features/room/editor/angle-field";
-import { useSequencer, useShowProject, useShowStatus } from "../sequencer-context";
+import { useShowProject, useShowStatus } from "../sequencer-context";
 
 function RoomSettings({ room, close }: { room: ShowRoom; close: () => void }) {
-  const project = useShowProject()!,
-    store = useSequencer(),
-    status = useShowStatus();
+  const status = useShowStatus();
+  const backend = useBackend();
   const [draft, setDraft] = useState(room);
+  const [error, setError] = useState("");
   return (
     <Dialog
       open
@@ -40,62 +40,72 @@ function RoomSettings({ room, close }: { room: ShowRoom; close: () => void }) {
           className="space-y-4"
           onSubmit={async (event) => {
             event.preventDefault();
-            if (
-              await store.save({
-                ...project,
-                rooms: project.rooms.map((room) => (room.id === draft.id ? draft : room)),
-              })
-            )
+            try {
+              await backend.assets.putRoom(draft);
               close();
+            } catch (error) {
+              setError(error instanceof Error ? error.message : "Could not save room");
+            }
           }}
         >
           <label className="block space-y-1 text-xs">
             Room name
             <Input required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
           </label>
-          {draft.fixtures.map((fixture) => (
-            <fieldset key={fixture.id} className="space-y-3 rounded-lg border border-border p-3">
-              <legend className="px-1 text-xs">
-                {fixture.name} · {fixture.numberPoints} LEDs
-              </legend>
-              <AngleField
-                value={fixture.angle}
-                onChange={(angle) =>
-                  setDraft({
-                    ...draft,
-                    fixtures: draft.fixtures.map((item) => (item.id === fixture.id ? { ...item, angle } : item)),
-                  })
-                }
-              />
-              <div className="grid grid-cols-3 gap-2">
-                {["X", "Y", "Z"].map((axis, index) => (
-                  <label key={axis} className="space-y-1 text-xs">
-                    {axis} (m)
-                    <Input
-                      type="number"
-                      required
-                      step=".01"
-                      defaultValue={fixture.position[index]}
-                      onBlur={(event) => {
-                        const value = event.currentTarget.valueAsNumber;
-                        if (!Number.isFinite(value)) return;
-                        const position: [number, number, number] = [...fixture.position];
-                        position[index] = value;
-                        setDraft({
-                          ...draft,
-                          fixtures: draft.fixtures.map((item) =>
-                            item.id === fixture.id ? { ...item, position } : item,
-                          ),
-                        });
-                      }}
-                    />
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          ))}
-          {!draft.fixtures.length && (
-            <p className="text-xs text-muted-foreground">Assign a template to create this room’s fixtures.</p>
+          {draft.fixtures.map((fixture) =>
+            fixture.kind !== "leds_band" ? (
+              <p key={fixture.id} className="text-xs text-muted-foreground">
+                {fixture.name}
+              </p>
+            ) : (
+              <fieldset key={fixture.id} className="space-y-3 rounded-lg border border-border p-3">
+                <legend className="px-1 text-xs">
+                  {fixture.name} · {fixture.numberPoints} LEDs
+                </legend>
+                <AngleField
+                  value={fixture.angle}
+                  onChange={(angle) =>
+                    setDraft({
+                      ...draft,
+                      fixtures: draft.fixtures.map((item) =>
+                        item.kind === "leds_band" && item.id === fixture.id ? { ...item, angle } : item,
+                      ),
+                    })
+                  }
+                />
+                <div className="grid grid-cols-3 gap-2">
+                  {["X", "Y", "Z"].map((axis, index) => (
+                    <label key={axis} className="space-y-1 text-xs">
+                      {axis} (m)
+                      <Input
+                        type="number"
+                        required
+                        step=".01"
+                        defaultValue={fixture.position[index]}
+                        onBlur={(event) => {
+                          const value = event.currentTarget.valueAsNumber;
+                          if (!Number.isFinite(value)) return;
+                          const position: [number, number, number] = [...fixture.position];
+                          position[index] = value;
+                          setDraft({
+                            ...draft,
+                            fixtures: draft.fixtures.map((item) =>
+                              item.id === fixture.id ? { ...item, position } : item,
+                            ),
+                          });
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ),
+          )}
+          {!draft.fixtures.length && <p className="text-xs text-muted-foreground">Add fixtures in /room.</p>}
+          {error && (
+            <p role="alert" className="text-destructive text-xs">
+              {error}
+            </p>
           )}
           <div className="flex gap-2">
             <Button type="submit" loading={status.busy}>
@@ -165,6 +175,9 @@ export function RoomTabs() {
                 author: metadata.author,
                 genre: metadata.genre,
                 fixtures: [],
+                fixtureGroups: [],
+                scenery: [],
+                previewLighting: false,
               });
               setAdding(false);
               navigate(`/player#${id}`);

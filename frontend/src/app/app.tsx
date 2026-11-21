@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Link, Route, Routes } from "react-router";
+import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router";
 
 const WorkspacePage = lazy(() => import("@/features/graph/workspace-page"));
 const SequencerPage = lazy(() => import("@/features/sequencer/sequencer-page"));
@@ -16,7 +16,8 @@ export default function App() {
         }
       >
         <Routes>
-          <Route path="/" element={<WorkspacePage />} />
+          <Route path="/" element={<Navigate to="/player" replace />} />
+          <Route path="/node" element={<WorkspacePage />} />
           <Route path="/player" element={<SequencerPage />} />
           <Route path="/sequencer" element={<SequencerPage />} />
           <Route path="/room" element={<RoomPage />} />
@@ -25,7 +26,7 @@ export default function App() {
             element={
               <main className="space-y-4 p-6">
                 <h1>Page not found</h1>
-                <Link to="/" className="text-primary">
+                <Link to="/player" className="text-primary">
                   Back to workspace
                 </Link>
               </main>

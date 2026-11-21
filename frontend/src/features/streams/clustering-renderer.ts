@@ -1,4 +1,4 @@
-import type { ClusteringInput } from "../nodes/clustering.ts";
+import { isArrayValue } from "../../api/protocol.ts";
 import { samples } from "./canvas-renderer.ts";
 
 /** Alternating parameter axes cross within one centered grid. */
@@ -7,9 +7,9 @@ export function drawClustering(
   width: number,
   height: number,
   value: unknown,
-  inputs: ClusteringInput[],
+  axes: number,
 ) {
-  drawAxisGrid(ctx, width, height, samples(value), inputs.length);
+  drawAxisGrid(ctx, width, height, samples(value), isArrayValue(value) ? value.shape[0] : axes);
 }
 
 /** Shared grid for linked parameters and higher-dimensional coordinates. */

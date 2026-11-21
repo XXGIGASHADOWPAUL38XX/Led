@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useEffectEvent, useRef } from "react";
 import { useBackend } from "@/api/backend-context";
 import type { ViewSettings } from "@/api/template";
 import type { ViewDefinition } from "../nodes/definition";
@@ -7,7 +7,7 @@ import { drawClustering } from "./clustering-renderer";
 import { drawScatter } from "./scatter-renderer";
 import { drawAngle } from "./angle-renderer";
 import { ScatterTrail } from "./scatter-trail";
-import type { ClusteringInput } from "../nodes/clustering";
+import { MapStreamScope } from "./map-stream-scope";
 
 /** Frame notifications only schedule a draw; React handles configuration changes. */
 export function StreamCanvas({
@@ -15,28 +15,82 @@ export function StreamCanvas({
   view,
   settings,
   title,
-  inputs,
+  clusteringAxes = 0,
   dimensions,
 }: {
   nodeId: string;
   view: ViewDefinition;
   settings: ViewSettings;
   title: string;
-  inputs?: ClusteringInput[];
+  clusteringAxes?: number;
   dimensions?: number;
 }) {
   const backend = useBackend();
+  const scope = useContext(MapStreamScope);
+  const streamNode = scope?.mapper ?? nodeId;
+  const port = (name: string | undefined) =>
+    name && scope ? `@map/${JSON.stringify([scope.slice, nodeId, name])}` : name;
   const canvas = useRef<HTMLCanvasElement>(null);
   const history = useRef<number[][]>([]);
   const previous = useRef<unknown>(null);
   const camera = useRef([-0.7, 0.45]);
   const trail = useRef(new ScatterTrail());
+  const redraw = useRef<(() => void) | null>(null);
+  const data = port(view.data);
+  const colors = port(view.colors);
+  const status = port(view.status);
+  const drawFrame = useEffectEvent((ctx: CanvasRenderingContext2D, width: number, height: number) => {
+    const value = backend.array(streamNode, data!);
+    if (view.kind === "clustering") drawClustering(ctx, width, height, value, clusteringAxes);
+    else if (view.kind === "angle") drawAngle(ctx, width, height, value);
+    else if (view.kind === "scatter")
+      drawScatter(
+        ctx,
+        width,
+        height,
+        value,
+        backend.array(streamNode, status!),
+        trail.current.points,
+        settings,
+        camera.current,
+      );
+    else
+      drawStream(
+        ctx,
+        width,
+        height,
+        value,
+        colors ? backend.array(streamNode, colors) : null,
+        view,
+        settings,
+        history.current,
+      );
+  });
+  const updateFrame = useEffectEvent(() => {
+    const value = backend.array(streamNode, data!);
+    if (view.kind === "scatter") {
+      const ready = backend.array(streamNode, status!);
+      trail.current.update(value, Number(ready?.data[1]) === 1, settings.historyLength ?? 100);
+    }
+    if (view.kind === "meter" && value !== null && value !== previous.current) {
+      const data = samples(value);
+      history.current = Array.from({ length: view.series?.length ?? 1 }, (_, row) => {
+        const values = history.current[row] ?? [];
+        values.push(Number(data[view.series ? row : data.length - 1] ?? 0));
+        return values;
+      });
+      previous.current = value;
+    }
+    if (view.kind === "meter")
+      for (const values of history.current)
+        values.splice(0, Math.max(0, values.length - (settings.historyLength ?? 100)));
+  });
   useEffect(() => {
     const element = canvas.current!;
     const ctx = element.getContext("2d");
     if (!ctx) return;
     let frame = 0,
-      visible = true;
+      visible = false;
     const draw = () => {
       frame = 0;
       const width = element.clientWidth,
@@ -48,59 +102,21 @@ export function StreamCanvas({
       if (element.width !== pixelsWide) element.width = pixelsWide;
       if (element.height !== pixelsHigh) element.height = pixelsHigh;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      if (view.kind === "clustering")
-        drawClustering(ctx, width, height, backend.array(nodeId, view.data!), inputs ?? []);
-      else if (view.kind === "angle") drawAngle(ctx, width, height, backend.array(nodeId, view.data!));
-      else if (view.kind === "scatter")
-        drawScatter(
-          ctx,
-          width,
-          height,
-          backend.array(nodeId, view.data!),
-          backend.array(nodeId, view.status!),
-          trail.current.points,
-          settings,
-          camera.current,
-        );
-      else
-        drawStream(
-          ctx,
-          width,
-          height,
-          backend.array(nodeId, view.data!),
-          view.colors ? backend.array(nodeId, view.colors) : null,
-          view,
-          settings,
-          history.current,
-        );
+      drawFrame(ctx, width, height);
     };
     const schedule = () => {
       if (visible && !frame) frame = requestAnimationFrame(draw);
     };
     const update = () => {
-      const value = backend.array(nodeId, view.data!);
-      if (view.kind === "scatter") {
-        const ready = backend.array(nodeId, view.status!);
-        trail.current.update(value, Number(ready?.data[1]) === 1, settings.historyLength ?? 100);
-      }
-      if (view.kind === "meter" && value !== null && value !== previous.current) {
-        const data = samples(value);
-        history.current = Array.from({ length: view.series?.length ?? 1 }, (_, row) => {
-          const values = history.current[row] ?? [];
-          values.push(Number(data[view.series ? row : data.length - 1] ?? 0));
-          return values;
-        });
-        previous.current = value;
-      }
-      if (view.kind === "meter")
-        for (const values of history.current)
-          values.splice(0, Math.max(0, values.length - (settings.historyLength ?? 100)));
+      if (!visible) return;
+      updateFrame();
       schedule();
     };
-    const unsubscribe = backend.watchArray(nodeId, view.data!, update);
-    const unsubscribeColors =
-      view.colors && view.colors !== view.data ? backend.watchArray(nodeId, view.colors, schedule) : undefined;
-    const unsubscribeStatus = view.status ? backend.watchArray(nodeId, view.status, update) : undefined;
+    let subscriptions: (() => void)[] = [];
+    const unsubscribe = () => {
+      for (const off of subscriptions) off();
+      subscriptions = [];
+    };
     let drag: { x: number; y: number; id: number } | null = null;
     const down = (event: PointerEvent) => {
       if (dimensions !== 3 || event.button !== 0) return;
@@ -129,19 +145,24 @@ export function StreamCanvas({
     const resize = new ResizeObserver(schedule);
     resize.observe(element);
     const visibility = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting === visible) return;
       visible = entry.isIntersecting;
-      if (visible) schedule();
-      else {
+      if (visible) {
+        subscriptions = [backend.watchArray(streamNode, data!, update)];
+        if (colors && colors !== data) subscriptions.push(backend.watchArray(streamNode, colors, schedule));
+        if (status && status !== data) subscriptions.push(backend.watchArray(streamNode, status, update));
+        update();
+      } else {
+        unsubscribe();
         cancelAnimationFrame(frame);
         frame = 0;
       }
     });
     visibility.observe(element);
-    update();
+    redraw.current = update;
     return () => {
+      redraw.current = null;
       unsubscribe();
-      unsubscribeColors?.();
-      unsubscribeStatus?.();
       resize.disconnect();
       visibility.disconnect();
       cancelAnimationFrame(frame);
@@ -152,7 +173,10 @@ export function StreamCanvas({
       element.removeEventListener("lostpointercapture", up);
       if (drag && element.hasPointerCapture(drag.id)) element.releasePointerCapture(drag.id);
     };
-  }, [backend, nodeId, view, settings, inputs, dimensions]);
+  }, [backend, streamNode, data, colors, status, dimensions]);
+  useEffect(() => {
+    redraw.current?.();
+  }, [view, settings, clusteringAxes]);
   return (
     <canvas
       ref={canvas}

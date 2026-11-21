@@ -2,7 +2,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useId, useState } from "react";
 import { CoreElement } from "./core-element";
 
-import { arrayShape, parseArrayShape, parseNumericArray, type NumericArray } from "../../../lib/arrays/array-values";
+import {
+  arrayShape,
+  parseArrayShape,
+  parseIntegerList,
+  parseNumericArray,
+  type NumericArray,
+} from "../../../lib/arrays/array-values";
 export type { NumericArray } from "../../../lib/arrays/array-values";
 
 export type ArrayElementProps = {
@@ -14,6 +20,7 @@ export type ArrayElementProps = {
   max?: number;
   disabled?: boolean;
   shape?: boolean;
+  integerList?: boolean;
 };
 
 export function ArrayElement({
@@ -25,6 +32,7 @@ export function ArrayElement({
   max = Infinity,
   disabled = false,
   shape = false,
+  integerList = false,
 }: ArrayElementProps) {
   const id = useId();
   const [editing, setEditing] = useState(false);
@@ -32,7 +40,12 @@ export function ArrayElement({
   const [error, setError] = useState("");
   function apply() {
     try {
-      onValueChange(shape ? parseArrayShape(draft) : parseNumericArray(draft, value, { integer, min, max }));
+      const next = integerList
+        ? parseIntegerList(draft, min)
+        : shape
+          ? parseArrayShape(draft)
+          : parseNumericArray(draft, value, { integer, min, max });
+      onValueChange(next);
       setEditing(false);
       setError("");
     } catch (reason) {
@@ -54,7 +67,7 @@ export function ArrayElement({
           aria-controls={`${id}-editor`}
           className="absolute inset-0 rounded-[inherit] pr-3 text-right font-mono text-2xs text-violet-300 outline-violet-400"
         >
-          {(shape ? value : arrayShape(value)).join(" × ")} · Edit
+          {integerList ? `${value.length} offsets` : (shape ? value : arrayShape(value)).join(" × ")} · Edit
         </button>
       </CoreElement>
       {editing && (

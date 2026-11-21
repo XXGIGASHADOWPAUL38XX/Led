@@ -1,10 +1,17 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 
-export function AngleField({ value, onChange }: { value: number; onChange: (angle: number) => void }) {
+export function AngleField({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: number;
+  onChange: (angle: number) => void;
+  disabled?: boolean;
+}) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
-  const original = useRef(value);
   const parsed = draft === null || draft.trim() === "" ? null : Number(draft);
   const valid = parsed !== null && Number.isFinite(parsed);
   const invalid = draft !== null && !valid;
@@ -17,20 +24,13 @@ export function AngleField({ value, onChange }: { value: number; onChange: (angl
         id={id}
         type="text"
         inputMode="decimal"
+        disabled={disabled}
         value={draft ?? String(value)}
         aria-invalid={invalid}
         aria-describedby={`${id}-help${invalid ? ` ${id}-error` : ""}`}
-        onFocus={() => {
-          original.current = value;
-        }}
-        onChange={(event) => {
-          const text = event.currentTarget.value;
-          setDraft(text);
-          const angle = Number(text);
-          if (text.trim() && Number.isFinite(angle)) onChange(angle);
-        }}
+        onChange={(event) => setDraft(event.currentTarget.value)}
         onBlur={() => {
-          if (invalid) onChange(original.current);
+          if (valid && parsed !== value) onChange(parsed);
           setDraft(null);
         }}
         onKeyDown={(event) => {
@@ -41,8 +41,7 @@ export function AngleField({ value, onChange }: { value: number; onChange: (angl
           if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            onChange(original.current);
-            setDraft(String(original.current));
+            setDraft(null);
           }
         }}
       />

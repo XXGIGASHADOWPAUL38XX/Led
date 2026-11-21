@@ -2,6 +2,7 @@ import { Handle, Position, useNodeId, useReactFlow, useUpdateNodeInternals } fro
 import { useContext, useEffect } from "react";
 import type { Endpoint } from "@/api/protocol";
 import { terminalKey } from "./terminal-compatibility";
+import { NodeTerminalsContext } from "./node-terminals-context";
 import { WorkspaceContext } from "./workspace-context";
 
 // The React Flow handle fills the terminal dot; the dot keeps its own placement and look.
@@ -55,11 +56,14 @@ export function Terminal({
   direction: "input" | "output";
   className?: string;
 }) {
+  const enabled = useContext(NodeTerminalsContext);
   const workspace = useContext(WorkspaceContext);
   const nodeId = useNodeId();
+  if (!enabled) return null;
+  const handle = endpoint && nodeId ? (workspace?.resolveEndpoint?.(endpoint, nodeId) ?? endpoint) : endpoint;
   // Terminals outside a canvas node (e.g. the add-node dialog) are display-only.
-  const connectable = Boolean(endpoint && workspace && nodeId === endpoint.nodeId);
-  const key = endpoint ? terminalKey(endpoint, direction) : undefined;
+  const connectable = Boolean(handle && workspace && nodeId === handle.nodeId);
+  const key = handle ? terminalKey(handle, direction) : undefined;
   // React Flow measures handles with their node; a handle mounting after that measure is re-measured or its wires
   // never draw. Before the first measure it is left alone, so the initial fitView still sees every node.
   const linked = Boolean(key && workspace?.linked.has(key));
@@ -88,7 +92,7 @@ export function Terminal({
         <span className="absolute -inset-2 rounded-full transition-colors group-focus/terminal:bg-violet-400/15 group-focus/terminal:ring-2 group-focus/terminal:ring-violet-300/60 hover:bg-violet-400/20" />
         {connectable && (
           <TerminalHandle
-            endpoint={endpoint!}
+            endpoint={handle!}
             direction={direction}
             onClick={(extend) => workspace!.selectPort(key!, extend)}
           />

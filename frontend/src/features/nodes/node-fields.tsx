@@ -6,7 +6,15 @@ import { completeConfiguration } from "./configuration";
 import { Terminal } from "../graph/terminal";
 import { FieldControl } from "./forms/field-control";
 
-export function NodeFields({ node, definition }: { node: NodeDescriptor; definition: NodeDefinition }) {
+export function NodeFields({
+  node,
+  definition,
+  save,
+}: {
+  node: NodeDescriptor;
+  definition: NodeDefinition;
+  save?: (parameters: Record<string, unknown>) => Promise<unknown>;
+}) {
   const backend = useBackend();
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [error, setError] = useState("");
@@ -36,11 +44,13 @@ export function NodeFields({ node, definition }: { node: NodeDescriptor; definit
             field.bounds ||
             ["sequence", "expression", "node-reference", "curve", "axis"].includes(field.control)),
       );
-      const result = structural
-        ? await backend.graph.configureNode(node.id, parameters)
-        : await Promise.all(
-            Object.entries(parameters).map(([name, value]) => backend.setElement(node.id, name, value)),
-          );
+      const result = save
+        ? await save(parameters)
+        : structural
+          ? await backend.graph.configureNode(node.id, parameters)
+          : await Promise.all(
+              Object.entries(parameters).map(([name, value]) => backend.setElement(node.id, name, value)),
+            );
       if (result !== undefined) {
         changes.current = {};
         setDraft({});

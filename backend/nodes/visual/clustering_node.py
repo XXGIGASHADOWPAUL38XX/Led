@@ -7,21 +7,20 @@ from backend.updatable.updatable import AudioUpdatable
 
 
 class ClusteringNode(CNode, AudioUpdatable):
-    """Display linked scalar parameters on crossing horizontal/vertical axes.
+    """Display linked values on crossing horizontal/vertical axes.
 
     `inputs` is an ordered list of {source: Element or None, interval: [start,
-    end]}. Each source must provide one numeric value in shape (1,). Each
+    end]}. A source may provide a vector or a single-column array. Its
+    interval applies to every value from that source. Each
     interval must have distinct finite endpoints; reversed ranges are allowed.
     `add_element` appends a source with interval [0, 1]. Output `data` has
-    shape (input count, 2): raw value and normalized position clamped to [0, 1].
-    The frontend draws a centered grid with one line and live dot per input,
-    alternating horizontal, vertical, horizontal in input order.
+    shape (value count, 2): raw value and normalized position clamped to [0, 1].
+    The frontend draws one line and live dot per value, alternating orientations.
     """
 
     nodeName = 'Clustering'
     ui = {'title': 'Clustering',
-     'description': 'Track scalar parameters on crossing horizontal and vertical grid lines, each with its own '
-                    'interval.',
+     'description': 'Track vectors and scalar values on crossing grid lines. Each source has its own interval.',
      'category': 'visual',
      'fields': [{'name': 'inputs',
                  'control': 'clustering',
@@ -29,10 +28,11 @@ class ClusteringNode(CNode, AudioUpdatable):
                  'rebuild': True,
                  'addPort': 'add_element'}],
      'views': [{'kind': 'clustering', 'data': 'data', 'label': 'Clustering', 'open': True}]}
-    input_shapes = {'add_element': (1,)}
+    source_shapes = ((0,), (0, 1))
 
     def __init__(self, inputs=None, alias=None):
-        super().__init__(self.nodeName, {'add_element': {'io': 'in', 'variadic': True}, 'data': {'io': 'out'}}, alias=alias)
+        source_terminal = {'io': 'in', 'acceptsShapes': self.source_shapes}
+        super().__init__(self.nodeName, {'add_element': {**source_terminal, 'variadic': True}, 'data': {'io': 'out'}}, alias=alias)
         self.inputs = SequenceElement(self, 'inputs', list(inputs or []), register_in_node=False)
         self.inputs.input_ports = [f'input_{i}' for i in range(len(self.inputs))]
         self.sources = []
@@ -40,26 +40,40 @@ class ClusteringNode(CNode, AudioUpdatable):
             element = DataElement(self, name, np.zeros(1) if item['source'] is None else item['source'])
             vars(self)[name] = element
             self.sources.append(element)
-            self.pending_terminals[name] = {'io': 'in'}
+            self.pending_terminals[name] = source_terminal
         self.add_element = DataElement(self, 'add_element', None, register_in_node=False)
-        self.data = AnalysableElement(self, 'data', np.zeros((len(self.inputs), 2)))
+        self.data = AnalysableElement(self, 'data', np.zeros((0, 2)))
         self.validate_parameters({})
         self.c_update()
 
     def validate_parameters(self, changes):
         for source, item in zip(self.sources, self.inputs):
-            values = np.asarray(source.value)
-            if values.shape != (1,) or values.dtype.kind not in 'biuf' or not np.isfinite(values).all():
-                raise ValueError('Clustering sources must provide one finite numeric value, shape (1,)')
+            values = self._vector(source.value)
+            if values.dtype.kind not in 'biuf' or not np.isfinite(values).all():
+                raise ValueError('Clustering sources must provide finite numeric values')
             interval = np.asarray(item['interval'])
             if interval.shape != (2,) or interval.dtype.kind not in 'iuf' or not np.isfinite(interval).all() or interval[0] == interval[1]:
                 raise ValueError('Each interval requires distinct finite start and end values')
 
+    @staticmethod
+    def _vector(value):
+        values = np.asarray(value)
+        if not values.size or (values.ndim != 1 and (values.ndim != 2 or values.shape[1] != 1)):
+            raise ValueError('Clustering sources must have shape (n,) or (n, 1)')
+        return values.reshape(-1)
+
     def c_update(self):
-        values = np.fromiter((source.value[0] for source in self.sources), dtype=float, count=len(self.sources))
-        start, end = np.asarray([item['interval'] for item in self.inputs], dtype=float).reshape(-1, 2).T
-        self.data.value[:, 0] = values
-        self.data.value[:, 1] = np.clip((values - start) / (end - start), 0, 1)
+        vectors = [self._vector(source.value) for source in self.sources]
+        shape = (sum(values.size for values in vectors), 2)
+        if self.data.value.shape != shape:
+            self.data.value = np.zeros(shape)
+        offset = 0
+        for values, item in zip(vectors, self.inputs):
+            rows = self.data.value[offset:offset + values.size]
+            start, end = item['interval']
+            rows[:, 0] = values
+            rows[:, 1] = np.clip((values - start) / (end - start), 0, 1)
+            offset += values.size
 
     def connect_input(self, name, source, parameters):
         inputs = parameters.setdefault('inputs', [])

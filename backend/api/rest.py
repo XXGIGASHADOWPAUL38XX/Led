@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse, Response
 from .protocol import from_json, to_json
 from .router import REFUSALS
 from .schemas import (Command, Connection, ConnectionAdd, Finite, GenerationState, Graph, GraphLoad, GraphMove, GraphPaste,
-                      GraphState, JevGenerate, Model, NodeAdd, NodeDescriptor, NodeIds, PlayerResults, PlayerState, TemplateEntry, NodeAsset)
+                      GraphState, JevGenerate, Model, NodeAdd, NodeDescriptor, NodeIds, PlayerResults, PlayerState, TemplateEntry, NodeAsset, SubgraphDefinition)
 
 
 class Revision(Model):
@@ -28,6 +28,14 @@ class Pasted(Model):
 
 class NodeParameters(Command):
     parameters: dict[str, Any]
+
+
+class SubgraphBody(Command):
+    previous: SubgraphDefinition | None = None
+    subgraph: SubgraphDefinition
+    configureChild: str | None = None
+    connect: ConnectionAdd | None = None
+    disconnect: str | None = None
 
 
 class TrackChoice(Command):
@@ -55,12 +63,11 @@ def routes(server):
 
     @api.post('/templates', response_model=TemplateEntry)
     async def save_template(body: NodeAsset):
-        from .room_binding import RoomBinding
         try:
             if body.metadata.roomId not in server.runtime.room_bindings:
                 raise ValueError('Choose a room before saving a node template')
             payload = from_json(body.model_dump())
-            payload['graph'] = RoomBinding(body.metadata.roomId).normalize(payload['graph'])
+            payload['graph'] = server.runtime.room_bindings[body.metadata.roomId].normalize(payload['graph'])
             ids = {node['id'] for node in payload['graph']['nodes']}
             payload['ui'] = {key: value for key, value in payload['ui'].items() if key in ids}
             entry = server.templates.save(NodeAsset.model_validate(payload))
@@ -69,6 +76,17 @@ def routes(server):
         from .protocol import event
         await server.broadcast(event('templates.changed', {}, server.runtime.revision))
         return entry
+
+    @api.get('/templates/by-name/{name}', response_class=Response,
+             responses={200: {'content': {'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}}}})
+    async def template_by_name(name: str):
+        matches = [entry for entry in server.templates.entries() if entry.metadata.name == name]
+        if not matches:
+            raise HTTPException(404, 'Unknown node template')
+        entry = next((item for item in matches if item.id == f'{name}.led'), None)
+        if entry is None and len(matches) != 1:
+            raise HTTPException(422, 'Several templates share this name; open the intended template from its player library')
+        return Response(server.templates.read((entry or matches[0]).id), media_type='application/octet-stream')
 
     @api.get('/templates/{templateId}', response_class=Response,
              responses={200: {'content': {'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}}}})
@@ -106,6 +124,10 @@ def routes(server):
     async def undo(request: Request) -> Any:
         return await command(request, "graph.undo")
 
+    @api.post("/graph/map-group", response_model=Revision)
+    async def group_nodes(request: Request, body: NodeIds):
+        return await command(request, "subgraph.group", body.model_dump())
+
     @api.post("/graph/copy", response_model=Copied)
     async def copy_nodes(request: Request, body: NodeIds):
         return await command(request, "graph.copy", body.model_dump())
@@ -133,6 +155,10 @@ def routes(server):
     @api.put("/nodes/{nodeId}/parameters", response_model=Revision)
     async def configure_node(request: Request, nodeId: str, body: NodeParameters):
         return await command(request, "node.configure", {**body.model_dump(), "nodeId": nodeId})
+
+    @api.put("/nodes/{nodeId}/subgraph", response_model=Revision)
+    async def update_subgraph(request: Request, nodeId: str, body: SubgraphBody):
+        return await command(request, "subgraph.update", {**body.model_dump(), "nodeId": nodeId})
 
     @api.post("/nodes/{nodeId}/start")
     async def start_node(request: Request, nodeId: str) -> None:

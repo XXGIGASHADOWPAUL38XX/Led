@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBackend } from "@/api/backend-context";
 import { useBackendStatus } from "@/api/hooks";
 
+export const roomCatalogKey = ["room-definitions"] as const;
+
 export function useRoomCatalog() {
   const backend = useBackend(),
     status = useBackendStatus(),
@@ -13,10 +15,10 @@ export function useRoomCatalog() {
     () => 0,
   );
   useEffect(() => {
-    void cache.invalidateQueries({ queryKey: ["room-definitions"] });
+    void cache.invalidateQueries({ queryKey: roomCatalogKey });
   }, [cache, revision]);
   return useQuery({
-    queryKey: ["room-definitions"],
+    queryKey: roomCatalogKey,
     queryFn: backend.assets.roomDefinitions,
     enabled: status.connection === "connected",
   });

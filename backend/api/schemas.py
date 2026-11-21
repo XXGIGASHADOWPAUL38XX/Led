@@ -30,6 +30,7 @@ class GraphNode(Model):
     type: str
     position: Position = [0, 0]
     parameters: dict[str, Any] = {}
+    subgraph: "SubgraphDefinition" = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Connection(Model):
@@ -41,6 +42,15 @@ class Connection(Model):
 class Graph(Model):
     nodes: list[GraphNode]
     connections: list[Connection]
+
+
+class SubgraphDefinition(Model):
+    graph: Graph
+    input: Endpoint | None = None
+    output: Endpoint | None = None
+
+
+GraphNode.model_rebuild()
 
 
 class TemplateMetadata(Model):
@@ -110,17 +120,21 @@ class PortDescriptor(Model):
     direction: Literal["in", "out"]
     shape: list[int]
     accepts: list[int] = None
+    acceptsShapes: list[list[int]] = None
     adaptiveShape: bool = None
     variadic: bool = None
 
 
 class NodeDescriptor(Model):
+    displayName: str = None
+    workspaceSide: Literal["left", "right"] = None
     managedBy: str = None
     managedRoute: str = None
     id: str
     type: str
     elements: list[ElementDescriptor]
     ports: list[PortDescriptor]
+    children: list["NodeDescriptor"] = None
 
 
 class Snapshot(Model):
@@ -136,7 +150,7 @@ class GraphState(Snapshot):
 
 # --- Catalog: how the editor presents each node type ----------------------------------------------------
 
-ControlKind = Literal["port", "slider", "switch", "select", "axis", "text", "color", "interval", "array", "shape",
+ControlKind = Literal["port", "slider", "switch", "select", "axis", "text", "color", "interval", "array", "shape", "number-list",
                       "curve", "reference", "node-reference", "sequence", "expression", "clustering", "blend", "managed"]
 Scale = Literal["linear", "logarithmic"]
 
@@ -203,6 +217,8 @@ class NodeUi(Model):
 
 class CatalogNode(NodeUi):
     type: str
+    mapEligible: bool
+    roomOnly: bool = False
 
 
 # --- Player and generation ---------------------------------------------------------------------------
@@ -378,6 +394,15 @@ class ConnectionRemove(Command):
     connectionId: str
 
 
+class SubgraphUpdate(Command):
+    nodeId: str
+    previous: SubgraphDefinition | None = None
+    subgraph: SubgraphDefinition
+    configureChild: str | None = None
+    connect: ConnectionAdd | None = None
+    disconnect: str | None = None
+
+
 class ElementSet(Command):
     nodeId: str
     element: str
@@ -425,6 +450,8 @@ COMMANDS = {
     "node.describe": NodeType, "node.add": NodeAdd, "node.remove": NodeRef,
     "node.configure": NodeConfigure, "node.start": NodeRef, "node.stop": NodeRef, "node.recalibrate": NodeRef,
     "connection.add": ConnectionAdd, "connection.remove": ConnectionRemove, "element.set": ElementSet,
+    "subgraph.update": SubgraphUpdate,
+    "subgraph.group": NodeIds,
     "streams.update": StreamsUpdate, "frame.ack": FrameAck,
     "player.play": PlayerPlay, "player.pause": NodeRef, "player.seek": PlayerSeek, "player.search": PlayerSearch,
     "playlist.add": PlaylistTrack, "playlist.remove": PlaylistTrack,

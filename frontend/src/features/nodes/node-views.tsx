@@ -1,21 +1,40 @@
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useBackend } from "@/api/backend-context";
 import { useQuery } from "@tanstack/react-query";
 import { usePlayer, useViewSettings } from "@/api/hooks";
 import { type NodeDescriptor } from "@/api/protocol";
 import type { ViewDefinition } from "./definition";
 import { viewKey, type ViewSettings } from "@/api/template";
-import { ColorElement, DataElement, IntervalElement, PlaylistPlayer, SliderElement, TextElement } from "./elements";
+import {
+  ColorElement,
+  DataElement,
+  IntervalElement,
+  PlaylistPlayer,
+  SelectElement,
+  SliderElement,
+  TextElement,
+} from "./elements";
 import { StreamCanvas } from "../streams/stream-canvas";
+import { arraySlice } from "../streams/array-slice";
 import { seriesColor } from "../streams/canvas-renderer";
-import type { ClusteringInput } from "./clustering";
+import { ArraySliceControls } from "./array-slice-controls";
+import { MapStreamScope } from "../streams/map-stream-scope";
+
+function useChartAddress(node: NodeDescriptor, view: ViewDefinition) {
+  const scope = useContext(MapStreamScope);
+  return {
+    owner: scope?.mapper ?? node.id,
+    key: scope ? JSON.stringify([node.id, view.kind, view.data]) : viewKey(view.kind, view.data),
+    slice: scope?.slice,
+  };
+}
 
 function StreamView({ node, view }: { node: NodeDescriptor; view: ViewDefinition }) {
   const backend = useBackend();
-  const settings = useViewSettings(node.id, viewKey(view.kind, view.data));
-  const setSettings = (changes: Partial<ViewSettings>) =>
-    backend.setViewSettings(node.id, viewKey(view.kind, view.data), changes);
+  const { owner, key, slice: activeSlice } = useChartAddress(node, view);
+  const settings = useViewSettings(owner, key);
+  const setSettings = (changes: Partial<ViewSettings>) => backend.setViewSettings(owner, key, changes);
   const title = settings.title ?? view.label ?? view.data!;
   const range: [number, number] = settings.range ?? [0, 1];
   const shape = node.ports.find((port) => port.name === view.data)!.shape;
@@ -23,6 +42,7 @@ function StreamView({ node, view }: { node: NodeDescriptor; view: ViewDefinition
   const rows = view.series?.length ?? (view.kind === "history" && shape.length > 1 ? Math.min(shape[0], 8) : 1);
   const legend = view.kind === "history" || rows > 1;
   const expanded = settings.expanded ?? true;
+  const slice = view.kind === "bars" ? arraySlice(shape, settings.slice) : null;
   return (
     <div className="space-y-2">
       <details
@@ -33,19 +53,23 @@ function StreamView({ node, view }: { node: NodeDescriptor; view: ViewDefinition
         className="overflow-hidden rounded-lg border border-border bg-black/20"
       >
         <summary className="cursor-pointer px-3 py-2 text-2xs text-zinc-400">{title}</summary>
+        {expanded && slice && shape.length > 1 && slice.length > 0 && (
+          <ArraySliceControls
+            shape={shape}
+            axis={slice.axis}
+            indices={slice.indices}
+            onChange={(slice) => setSettings({ slice })}
+          />
+        )}
         {expanded && (
           <StreamCanvas
-            key={JSON.stringify([node.id, view.kind, view.data, view.status, dimensions])}
+            key={JSON.stringify([node.id, view.kind, view.data, view.status, dimensions, activeSlice])}
             nodeId={node.id}
             view={view}
             settings={settings}
             title={title}
+            clusteringAxes={view.kind === "clustering" ? shape[0] : undefined}
             dimensions={dimensions}
-            inputs={
-              view.kind === "clustering"
-                ? (node.elements.find((element) => element.name === "inputs")?.value as ClusteringInput[])
-                : undefined
-            }
           />
         )}
         {view.kind === "bars" && (
@@ -57,7 +81,7 @@ function StreamView({ node, view }: { node: NodeDescriptor; view: ViewDefinition
             <span>
               {view.xMaxField
                 ? Number(node.elements.find((field) => field.name === view.xMaxField)?.value)
-                : Math.max(1, shape.reduce((a, b) => a * b, 1) - 1)}{" "}
+                : Math.max(0, (slice?.length ?? 0) - 1)}{" "}
               {view.unit}
             </span>
           </div>
@@ -148,6 +172,37 @@ function StreamView({ node, view }: { node: NodeDescriptor; view: ViewDefinition
   );
 }
 
+export function ArrayPortInspector({ node, views }: { node: NodeDescriptor; views: readonly ViewDefinition[] }) {
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState("");
+  const ports = node.ports.filter(
+    (port) => port.shape.length > 0 && !views.some((view) => view.kind === "bars" && view.data === port.name),
+  );
+  const port = ports.find((port) => port.name === selected) ?? ports[0];
+  if (!port) return null;
+  return (
+    <details
+      className="nodrag nopan space-y-2 border-t border-white/5 pt-2 text-2xs text-muted-foreground"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="cursor-pointer">Inspect array</summary>
+      {open && (
+        <>
+          {ports.length > 1 && (
+            <SelectElement
+              label="Array port"
+              value={port.name}
+              options={ports.map(({ name }) => ({ value: name, label: name }))}
+              onValueChange={setSelected}
+            />
+          )}
+          <StreamView key={port.name} node={node} view={{ kind: "bars", data: port.name }} />
+        </>
+      )}
+    </details>
+  );
+}
+
 function LivePlaylist({ nodeId }: { nodeId: string }) {
   const backend = useBackend();
   const player = usePlayer(nodeId);
@@ -210,7 +265,8 @@ export function NodeView({
   hidePort?: boolean;
 }) {
   const backend = useBackend();
-  const settings = useViewSettings(node.id, viewKey(view.kind, view.data));
+  const { owner, key } = useChartAddress(node, view);
+  const settings = useViewSettings(owner, key);
   const open = settings.open ?? view.open ?? false;
   if (view.kind === "playlist") return <LivePlaylist nodeId={node.id} />;
   const port = node.ports.find((port) => port.name === view.data);
@@ -230,7 +286,7 @@ export function NodeView({
         variant="link"
         size="inline"
         aria-expanded={open}
-        onClick={() => backend.setViewSettings(node.id, viewKey(view.kind, view.data), { open: !open })}
+        onClick={() => backend.setViewSettings(owner, key, { open: !open })}
         className="text-2xs"
       >
         {open ? "Hide view" : "Show view"}

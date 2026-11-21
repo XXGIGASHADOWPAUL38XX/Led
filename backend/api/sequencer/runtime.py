@@ -1,8 +1,27 @@
 from copy import deepcopy
 import numpy as np
+from pydantic import TypeAdapter
+from config import SEQUENCER_FRAME_MS
 from ..runtime import Runtime
+from .models import FixtureOutput
 
 HARDWARE = {'SCPlaylistPlayer', 'StreamPlayer', 'StreamMic', 'ESP32'}
+FIXTURE_OUTPUT = TypeAdapter(FixtureOutput)
+
+
+def fixture_outputs(runtime):
+    outputs = {}
+    for key, node in runtime.nodes.items():
+        kind = node.fixture_kind
+        if kind is None:
+            continue
+        spec = {'kind': kind}
+        if kind == 'leds_band':
+            spec['numberPoints'] = int(node.number_points.value)
+        elif kind == 'led_video_panel':
+            spec.update(rows=int(node.rows.value), columns=int(node.columns.value))
+        outputs[key] = FIXTURE_OUTPUT.validate_python(spec)
+    return outputs
 
 def feed_room_audio(runtime, source, position, changed_track):
     for node in runtime.nodes.values():
@@ -12,9 +31,7 @@ def feed_room_audio(runtime, source, position, changed_track):
                 node.audio.value = source.audio[int(position * source.rate):]
                 node.enqueue_token.value += 1
         elif node.nodeName == 'StreamPlayer':
-            block = source.block(position, int(node.sample_rate.value), node.chunk.value.shape[1])
-            node.chunk.value[:] = block.T
-            node.chunk_id.value[0] += 1
+            node.publish_audio(source.at_rate(int(node.sample_rate.value)), position)
         elif node.nodeName == 'StreamMic':
             block = source.block(position, int(node.sample_rate.value), node.chunk.value.shape[0])
             node.chunk.value[:] = block.mean(axis=1)
@@ -48,7 +65,7 @@ class RoomPlayback:
             self.error = str(error)
 
     def tick(self, source, position, occurrence):
-        key = (occurrence, int(position * 20))
+        key = (occurrence, int(position * 1000 / SEQUENCER_FRAME_MS))
         if key == self.last_block:
             return
         changed_track = self.last_block is None or self.last_block[0] != occurrence
@@ -66,12 +83,10 @@ class RoomPlayback:
         values = []
         for fixture in room.fixtures:
             node_id = by_fixture.get(fixture.id)
-            if node_id in self.runtime.nodes and not self.error:
-                node = self.runtime.nodes[node_id]
-                data, brushes = node.data.value, node.brushes.value
-            else:
-                data, brushes = np.zeros(fixture.numberPoints), np.zeros((fixture.numberPoints, 4))
-            values.append({'fixtureId': fixture.id, 'data': data, 'brushes': brushes})
+            node = self.runtime.nodes.get(node_id) if not self.error else None
+            signals = {name: node.stream_element(name).value if node is not None else np.zeros(shape)
+                       for name, shape in fixture.signal_shapes().items()}
+            values.append({'fixtureId': fixture.id, 'signals': signals})
         return {**self.status(room.id), 'values': values}
 
     def close(self):

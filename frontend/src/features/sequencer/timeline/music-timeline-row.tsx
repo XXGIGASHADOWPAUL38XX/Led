@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from "react";
+import { useState } from "react";
 import { draggedTemplate, isTemplateDrag } from "@/features/player/templates/template-drag";
 import { useTemplateAssignment } from "../editor/use-template-assignment";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
@@ -32,8 +32,6 @@ export function MusicTimelineRow({
     status = useShowStatus();
   const assign = useTemplateAssignment(report);
   const [dropTime, setDropTime] = useState<number | null>(null);
-  const dropPosition = (event: DragEvent<HTMLDivElement>) =>
-    scale.time(event.clientX - event.currentTarget.getBoundingClientRect().left) - offset;
   const ready = useReadyTracks().includes(track.id);
   const reorder = (delta: number) => {
     const tracks = [...project.tracks];
@@ -119,10 +117,8 @@ export function MusicTimelineRow({
         onDragOver={(event) => {
           if (!isTemplateDrag(event.dataTransfer) || status.disabled || !roomId) return;
           event.preventDefault();
-          const time = dropPosition(event);
-          const valid = time >= 0 && time < track.durationMs;
-          event.dataTransfer.dropEffect = valid ? "copy" : "none";
-          setDropTime(valid ? time : null);
+          event.dataTransfer.dropEffect = "copy";
+          setDropTime(0);
         }}
         onDragLeave={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTime(null);
@@ -132,7 +128,7 @@ export function MusicTimelineRow({
           event.preventDefault();
           setDropTime(null);
           const id = draggedTemplate(event.dataTransfer);
-          if (id && !status.disabled) void assign(id, track.id, roomId, dropPosition(event));
+          if (id && !status.disabled) void assign(id, track.id, roomId, 0, true);
         }}
         onDoubleClick={(event) => {
           if (event.target === event.currentTarget && project.templates.length)

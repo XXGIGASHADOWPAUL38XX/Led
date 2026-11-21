@@ -3,14 +3,15 @@ import json
 import time
 from sounddevice import PortAudioError
 from uuid import uuid4
+from config import SEQUENCER_FRAME_MS
 from ..protocol import decode, to_json
 from ..runtime import Runtime
 from .audio import ShowAudioOutput
 from .music import MusicLibrary, source_definition
 from .models import ShowProject, ShowTemplate, ShowControl
-from ..schemas import Graph
+from ..schemas import Graph, TemplateMetadata
 from ..room_binding import RoomBinding
-from .runtime import RoomPlayback, feed_room_audio
+from .runtime import RoomPlayback, feed_room_audio, fixture_outputs
 
 
 def graph_digest(graph):
@@ -26,6 +27,7 @@ class Sequencer:
         self.output = output if output is not None else ShowAudioOutput()
         self.music = MusicLibrary(workspace)
         self.room_id = room_id
+        self.save_project = None
         self.room_catalog = room_catalog if room_catalog is not None else {room.id: room for room in ShowProject().rooms}
         self.project = ShowProject(roomId=room_id, rooms=[self.room_catalog[room_id]])
         self.revision = 0
@@ -40,6 +42,7 @@ class Sequencer:
         self.prefetched = {}
         self.current_music = None
         self.workspace_block = None
+        self.workspace_graph = None
         self.validated = {}
         self._reconcile_rooms()
 
@@ -67,7 +70,7 @@ class Sequencer:
         for playback in self.prefetched.values():
             playback.close()
         self.prefetched.clear()
-        self.workspace.room_bindings.update({room.id: RoomBinding(room.id) for room in self.project.rooms})
+        self.workspace.room_bindings.update({room.id: RoomBinding.for_room(room) for room in self.project.rooms})
         wanted = {room.id for room in self.project.rooms}
         for room_id in list(self.rooms):
             if room_id not in wanted:
@@ -86,9 +89,9 @@ class Sequencer:
         runtime = Runtime(self.workspace.catalog, preview=True)
         try:
             runtime.load(template.graph.model_dump())
-            outputs = {key: int(node.number_points.value) for key, node in runtime.nodes.items() if node.nodeName == 'LedsNode'}
+            outputs = fixture_outputs(runtime)
             if template.outputs != outputs:
-                raise ValueError('Template LED output definitions do not match its graph')
+                raise ValueError('Template fixture output definitions do not match its graph')
             self.validated[template.id] = outputs
         finally:
             runtime.close()
@@ -127,7 +130,7 @@ class Sequencer:
                 if room_id not in room_ids:
                     raise ValueError('A template references an unknown room')
                 graph = Graph.model_validate(RoomBinding(room_id).normalize(template.graph.model_dump()))
-                asset = template.model_copy(update={'graph': graph, 'id': graph_digest(graph), 'roomId': room_id})
+                asset = template.model_copy(update={'graph': graph, 'id': graph_digest(graph), 'roomId': room_id, 'metadata': (template.metadata or TemplateMetadata(name=template.name)).model_copy(update={'roomId': room_id})})
                 renamed[(template.id, room_id)] = asset.id
                 templates[asset.id] = asset
         return ShowProject.model_validate(project.model_copy(update={'roomId': assigned_room, 'templates': list(templates.values()),
@@ -139,7 +142,6 @@ class Sequencer:
             raise ValueError("Playlist URL, browser, and profile are required")
         if self.project.playerInstanceId not in (None, source.id):
             raise ValueError("Edit the current player instance instead of replacing its identity")
-        self.pause()
         project = self.project.model_dump()
         project["playerInstanceId"] = source.id
         project["sources"] = [source.model_dump()]
@@ -151,11 +153,12 @@ class Sequencer:
         project = self._bound_project(project)
         for template in project.templates:
             self.validate_template(template)
+        if self.save_project is not None:
+            self.save_project(project)
         for previous, source in zip(previous_sources, project.sources):
             existing = self.music.owned.get(previous.id) or self.workspace.players.get(previous.id)
             if existing is not None and (existing.playlist_url.value, existing.browser.value, existing.profile.value) == (source.playlistUrl, source.browser, source.profile):
                 self.music.adopt(source, existing)
-        self.workspace.room_bindings.update({room.id: RoomBinding(room.id) for room in project.rooms})
         self.room_catalog.update({room.id: room for room in project.rooms})
         position = self.current_position()
         previous_track, previous_local = self.locate(position)
@@ -191,7 +194,7 @@ class Sequencer:
         self.check_revision(revision)
         if not self.history:
             raise ValueError('Nothing to undo')
-        project = self.history[-1]
+        project = self.history[-1].model_copy(update={'rooms': self.project.rooms})
         result = self.replace(project, revision, record=False)
         self.history.pop()
         result['canUndo'] = bool(self.history)
@@ -199,6 +202,7 @@ class Sequencer:
 
     def prepare_template(self, body):
         name, graph = body.name, body.graph
+        information = TemplateMetadata(name=name or "Template", roomId=body.roomId)
         if body.templateId is not None:
             saved = decode(self.templates.read(body.templateId))['payload']
             graph = saved['graph']
@@ -206,22 +210,23 @@ class Sequencer:
             if metadata is None or metadata.get('roomId') != self.room_id:
                 raise ValueError('This node template is not associated with the player room')
             name = metadata["name"]
+            information = TemplateMetadata.model_validate(metadata)
         if body.graph is not None:
             RoomBinding(self.room_id).validate(body.graph.model_dump())
         runtime = Runtime(self.workspace.catalog, preview=True)
         try:
             runtime.load(graph.model_dump() if body.graph is not None else graph)
             canonical = Graph.model_validate(runtime.graph)
-            outputs = {key: int(node.number_points.value) for key, node in runtime.nodes.items() if node.nodeName == 'LedsNode'}
+            outputs = fixture_outputs(runtime)
             if not outputs:
-                raise ValueError('The template has no LEDs node to assign to a room')
+                raise ValueError('The template has no fixture outputs to assign to a room')
             room_id = body.roomId
             if room_id != self.room_id:
                 raise ValueError("A player can only import templates associated with its room")
             if not any(room.id == room_id for room in self.project.rooms):
                 raise ValueError('Unknown room')
             canonical = Graph.model_validate(RoomBinding(room_id).normalize(canonical.model_dump()))
-            asset = ShowTemplate(id=graph_digest(canonical), name=name or 'Template', graph=canonical, outputs=outputs, roomId=room_id)
+            asset = ShowTemplate(id=graph_digest(canonical), name=name or 'Template', graph=canonical, outputs=outputs, roomId=room_id, metadata=information)
         finally:
             runtime.close()
         return asset
@@ -338,10 +343,15 @@ class Sequencer:
         except ValueError:
             source = self.music.silence
         if self.workspace.room_binding is not None and self.workspace.room_binding.id == self.room_id:
-            block = (track.id if track else None, int(local / 50))
-            if discontinuity or block != self.workspace_block:
-                feed_room_audio(self.workspace, source, local / 1000, discontinuity or self.workspace_block is None or block[0] != self.workspace_block[0])
+            block = (track.id if track else None, int(local / SEQUENCER_FRAME_MS))
+            new_graph = self.workspace_graph is not self.workspace.graph
+            if discontinuity or new_graph or block != self.workspace_block:
+                changed_track = self.workspace_block is None or block[0] != self.workspace_block[0]
+                feed_room_audio(self.workspace, source, local / 1000, discontinuity or new_graph or changed_track)
                 self.workspace_block = block
+                self.workspace_graph = self.workspace.graph
+        else:
+            self.workspace_block = self.workspace_graph = None
         assets = {template.id: template for template in self.project.templates}
         changed = False
         for room in self.project.rooms:

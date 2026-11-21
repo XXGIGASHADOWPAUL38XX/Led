@@ -1,4 +1,4 @@
-import { DataTexture, FloatType, Matrix4, RGBAFormat } from "three";
+import { DataTexture, Euler, FloatType, Matrix4, RGBAFormat } from "three";
 import type { LedsBandElement } from "../elements/main/leds-band-element.ts";
 import { ledPosition } from "../elements/sub/led-light-element.ts";
 
@@ -12,6 +12,7 @@ export class BandLighting {
   readonly matrix = new Matrix4();
   revision = 0;
   private changed = false;
+  private readonly rotation = new Euler();
 
   constructor(count: number, length: number) {
     this.count = count;
@@ -26,7 +27,7 @@ export class BandLighting {
   }
 
   setPlacement(element: LedsBandElement) {
-    this.matrix.makeRotationX(element.rotation[0]).setPosition(...element.position);
+    this.matrix.makeRotationFromEuler(this.rotation.set(...element.rotation)).setPosition(...element.position);
   }
 
   add(index: number, red: number, green: number, blue: number, brightness: number) {

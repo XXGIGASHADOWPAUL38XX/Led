@@ -1,3 +1,5 @@
+import { useNavigate } from "react-router";
+import { nodeTemplateUrl } from "@/api/node-document";
 import { createPortal } from "react-dom";
 import type { ShowProject, TemplateClip } from "@/api/sequencer";
 import { Button } from "@/components/ui/button";
@@ -38,7 +40,12 @@ export function TemplateClipItem({
   const displayed = preview && preview.mode !== "move" ? preview.clip : clip;
   const template = project.templates.find((asset) => asset.id === clip.templateId)!;
   const track = project.tracks.find((track) => track.id === clip.occurrenceId)!;
-  const open = () => editor.editClip({ clipId: clip.id, occurrenceId: clip.occurrenceId });
+  const navigate = useNavigate();
+  const open = () =>
+    navigate(nodeTemplateUrl(template.name), {
+      state: { nodeTemplate: { kind: "version", id: template.id, roomId: clip.roomId } },
+    });
+  const edit = () => editor.editClip({ clipId: clip.id, occurrenceId: clip.occurrenceId });
   const times = (value: TemplateClip) => `${clipTime(value.startMs)} – ${clipTime(value.endMs)}`;
   return (
     <>
@@ -65,14 +72,21 @@ export function TemplateClipItem({
           onFocus={() => editor.selectClip(clip.id)}
           onClick={() => editor.selectClip(clip.id)}
           onDoubleClick={open}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            edit();
+          }}
           className={cn(
             "h-full w-full cursor-grab touch-none flex-col items-start justify-center overflow-hidden text-left active:cursor-grabbing",
             scale.x(displayed.endMs - displayed.startMs) < 28 ? "px-0" : "px-3",
           )}
           onKeyUp={(event) => {
-            if (event.key === "Enter") open();
+            if (event.key === "Enter") {
+              if (event.shiftKey) edit();
+              else open();
+            }
           }}
-          title={`${template.name} · ${times(displayed)}`}
+          title={`${template.name} · ${times(displayed)} · Double-click to open nodes · Shift+Enter to edit timing`}
         >
           <span className="block max-w-full truncate">{template.name}</span>
           <span className="block max-w-full truncate font-mono text-[9px] text-muted-foreground">

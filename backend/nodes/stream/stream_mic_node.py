@@ -18,6 +18,7 @@ class StreamMicNode(CNode, AudioUpdatable):
     `user_callback`; call `start()` to capture and `stop()` to release the
     device. Changing chunk size restarts an active stream."""
 
+    workspace_side = 'left'
     nodeName = "StreamMic"
     ui = {
         "title": "Stream Mic",

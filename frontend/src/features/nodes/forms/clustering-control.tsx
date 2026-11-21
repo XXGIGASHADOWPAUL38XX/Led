@@ -5,26 +5,30 @@ import { useGraph } from "@/api/hooks";
 import type { ClusteringInput } from "@/features/nodes/clustering";
 import { IntervalElement, SelectElement } from "../elements";
 import { Terminal } from "../../graph/terminal";
+import type { NodeDescriptor } from "@/api/protocol";
+import { compatiblePorts } from "../configuration";
 
 export function ClusteringControl({
-  nodeId,
+  node,
   value,
   onChange,
   onCommit,
   disabled,
 }: {
-  nodeId: string;
+  node: NodeDescriptor;
   value: ClusteringInput[];
   onChange: (value: ClusteringInput[]) => void;
   onCommit?: () => void;
   disabled: boolean;
 }) {
   const snapshot = useGraph();
+  const { id: nodeId } = node;
+  const input = node.ports.find((port) => port.name === "add_element");
   const sources = (snapshot?.nodes ?? [])
     .filter((node) => node.id !== nodeId)
     .flatMap((node) =>
       node.ports
-        .filter((port) => port.direction === "out" && port.shape.length === 1 && port.shape[0] === 1)
+        .filter((port) => port.direction === "out" && input && compatiblePorts(port, input))
         .map((port) => ({
           value: JSON.stringify({ nodeId: node.id, element: port.name }),
           label: `${node.id} · ${port.name}`,
@@ -42,9 +46,7 @@ export function ClusteringControl({
             className="absolute top-4 -left-5"
           />
           <div className="flex items-center gap-2 text-2xs">
-            <span className={index % 2 ? "text-cyan-300" : "text-violet-300"}>
-              {index + 1} · {index % 2 ? "V" : "H"}
-            </span>
+            <span className="text-violet-300">{index + 1}</span>
             <span
               className="min-w-0 flex-1 truncate text-zinc-300"
               title={item.source ? `${item.source.nodeId}.${item.source.element}` : undefined}
@@ -72,7 +74,7 @@ export function ClusteringControl({
                 label="Source"
                 value={item.source ? JSON.stringify(item.source) : "none"}
                 disabled={disabled}
-                options={[{ value: "none", label: "Choose scalar source…" }, ...sources]}
+                options={[{ value: "none", label: "Choose source…" }, ...sources]}
                 onValueChange={(source) => {
                   update(index, { source: source === "none" ? null : JSON.parse(source) });
                   onCommit?.();
@@ -92,9 +94,7 @@ export function ClusteringControl({
           </details>
         </div>
       ))}
-      {!value.length && (
-        <p className="px-1 py-2 text-2xs text-muted-foreground">Add a parameter or drop a scalar wire below.</p>
-      )}
+      {!value.length && <p className="px-1 py-2 text-2xs text-muted-foreground">Drop a scalar or vector wire below.</p>}
       <div className="relative">
         <Terminal endpoint={{ nodeId, element: "add_element" }} direction="input" className="absolute top-2 -left-5" />
         <Button

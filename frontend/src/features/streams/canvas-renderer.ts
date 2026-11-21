@@ -1,6 +1,7 @@
 import { isArrayValue } from "../../api/protocol.ts";
 import type { ViewSettings } from "../../api/template.ts";
 import type { ViewDefinition } from "../nodes/definition.ts";
+import { arraySlice } from "./array-slice.ts";
 
 export const palette = ["#a78bfa", "#38bdf8", "#34d399", "#fb7185", "#fbbf24", "#f472b6"];
 export function rgba(channels: readonly number[]) {
@@ -26,18 +27,20 @@ export function drawStream(
   history: readonly (readonly number[])[],
 ) {
   const data = samples(value);
+  const slice = view.kind === "bars" && isArrayValue(value) ? arraySlice(value.shape, settings.slice) : null;
   const meter = view.kind === "meter";
   const count = meter
     ? (history[0]?.length ?? 0)
     : view.kind === "history" && isArrayValue(value)
       ? value.shape.at(-1)!
-      : data.length;
+      : (slice?.length ?? data.length);
   const rows = meter
     ? (view.series?.length ?? 1)
     : view.kind === "history" && isArrayValue(value) && value.shape.length > 1
       ? Math.min(value.shape[0], 8)
       : 1;
-  const sample = (row: number, index: number) => Number(meter ? history[row][index] : data[row * count + index]);
+  const sample = (row: number, index: number) =>
+    Number(meter ? history[row][index] : data[slice ? slice.offset + index * slice.stride : row * count + index]);
   ctx.clearRect(0, 0, width, height);
   ctx.font = "10px monospace";
   ctx.fillStyle = "#71717a";
@@ -135,7 +138,7 @@ export function drawStream(
     gradient.addColorStop(1, "#7c3aed73");
     for (let p = 0; p < points; p++) {
       const at = index(p),
-        n = Number(data[at]);
+        n = sample(0, at);
       if (!Number.isFinite(n)) continue;
       ctx.fillStyle =
         view.kind === "lights" && channels

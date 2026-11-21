@@ -42,7 +42,7 @@ export class Workspace {
     this.terminal(nodeId, element, direction).locator(".react-flow__handle");
 
   async open() {
-    await this.page.goto("/");
+    await this.page.goto("/node");
     await expect(this.nodes()).toHaveCount(2);
     // The default graph has no positions: wait for its automatic layout and the fitView that follows.
     await expect.poll(() => this.position("buffer-1")).not.toBe("translate(0px, 0px)");

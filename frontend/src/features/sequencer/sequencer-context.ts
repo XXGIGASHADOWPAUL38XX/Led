@@ -1,4 +1,4 @@
-import { createContext, useCallback, useSyncExternalStore } from "react";
+import { createContext, useCallback, useEffect, useSyncExternalStore } from "react";
 import { useRequiredContext } from "@/lib/react/use-required-context";
 import { useBackend } from "@/api/backend-context";
 import { useBackendStatus } from "@/api/hooks";
@@ -27,6 +27,15 @@ export type EditorState = {
 export const SequencerContext = createContext<EditorState | null>(null);
 export const useSequencerEditor = () => useRequiredContext(SequencerContext, "useSequencerEditor");
 export const useSequencer = () => useBackend().sequencer;
+export function useRoomPlayback(roomId: string) {
+  const store = useSequencer();
+  useEffect(() => {
+    const off = store.listen();
+    void store.activateRoom(roomId);
+    return off;
+  }, [store, roomId]);
+  return store;
+}
 export function useShowProject() {
   const store = useSequencer();
   return useSyncExternalStore(

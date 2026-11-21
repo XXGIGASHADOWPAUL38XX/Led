@@ -3,9 +3,11 @@ import asyncio
 from copy import deepcopy
 from uuid import uuid4
 
-from .protocol import event
+from .protocol import encode, event
 from .clipboard import copy_nodes, paste_nodes
 from .patch import diff
+from .subgraphs import group_selection
+from .schemas import SubgraphDefinition
 
 
 class Handlers:
@@ -41,6 +43,10 @@ class Handlers:
         return await self._apply(lambda: self.runtime.load(payload["graph"], replace=True, room_id=payload["roomId"]), replace=True)
 
     async def node_add(self, session, payload):
+        node_type = payload["nodeType"]
+        canonical_type = self.runtime.catalog.aliases.get(node_type, node_type)
+        if self.runtime.catalog.classes[canonical_type].room_only:
+            raise ValueError("Add this fixture in /room")
         graph = deepcopy(self.runtime.graph)
         node_id = payload["nodeId"] or payload["nodeType"]
         if payload["nodeId"] is None:
@@ -54,7 +60,11 @@ class Handlers:
         return {"nodeId": node_id}
 
     async def graph_restore(self, session, payload):
-        return await self._load(payload["graph"])
+        graph = payload["graph"]
+        binding = self.runtime.room_binding
+        if binding is not None:
+            graph = binding.normalize(graph)
+        return await self._load(graph)
 
     async def node_describe(self, session, payload):
         cls = self.runtime.catalog.classes[payload["nodeType"]]
@@ -80,8 +90,38 @@ class Handlers:
     async def node_configure(self, session, payload):
         return await self._apply(lambda: self.runtime.configure(payload["nodeId"], payload["parameters"]))
 
+    async def subgraph_update(self, session, payload):
+        graph = deepcopy(self.runtime.graph)
+        spec = next((node for node in graph["nodes"] if node["id"] == payload["nodeId"]), None)
+        if spec is None or spec["type"] != "MapSubgraph":
+            raise ValueError("Choose an existing map group.")
+        current = spec.get("subgraph")
+        if current is not None:
+            current = SubgraphDefinition.model_validate(current).model_dump()
+        if encode(current) != encode(payload["previous"]):
+            raise ValueError("The map group changed. Retry with its current graph.")
+        updated = payload["subgraph"]
+        child_graph = updated["graph"]
+        if payload["configureChild"] or payload["connect"] or payload["disconnect"]:
+            child_runtime = self.runtime.nodes[spec["id"]].editing_runtime()
+            if payload["configureChild"]:
+                node_id = payload["configureChild"]
+                child = next(node for node in child_graph["nodes"] if node["id"] == node_id)
+                child_runtime.nodes[node_id].configure_graph(child_graph, child["parameters"])
+            if payload["connect"]:
+                self._connect(child_runtime, child_graph, payload["connect"])
+            if payload["disconnect"]:
+                self._disconnect(child_graph, {payload["disconnect"]}, runtime=child_runtime)
+        spec["subgraph"] = updated
+        return await self._load(graph)
+
+    async def subgraph_group(self, session, payload):
+        return await self._load(group_selection(self.runtime.graph, payload["nodeIds"]))
+
     async def node_start(self, session, payload):
         node = self.runtime.nodes[payload["nodeId"]]
+        if self.runtime.room_stream(node):
+            raise ValueError("Use the room player's transport to play music")
         if node.nodeName not in {"StreamMic", "StreamPlayer"}:
             raise ValueError("This node has no manual stream lifecycle")
         node.start()
@@ -92,6 +132,8 @@ class Handlers:
 
     async def node_stop(self, session, payload):
         node = self.runtime.nodes[payload["nodeId"]]
+        if self.runtime.room_stream(node):
+            raise ValueError("Use the room player's transport to stop music")
         if node.nodeName not in {"StreamMic", "StreamPlayer"}:
             raise ValueError("This node has no manual stream lifecycle")
         node.stop()
@@ -101,6 +143,8 @@ class Handlers:
         nodes = {node["id"]: node for node in self.runtime.graph["nodes"]}
         if not positions.keys() <= nodes.keys():
             raise ValueError("Unknown node")
+        if any(self.runtime.room_owns(node_id) for node_id in positions):
+            raise ValueError("Room nodes have fixed positions")
         for node_id, position in positions.items():
             nodes[node_id]["position"] = position
         self.runtime.revision += 1
@@ -109,10 +153,15 @@ class Handlers:
 
     async def connection_add(self, session, payload):
         graph = deepcopy(self.runtime.graph)
+        edge = self._connect(self.runtime, graph, payload)
+        await self._load(graph)
+        return edge
+
+    def _connect(self, runtime, graph, payload):
         edge = {"id": payload["connectionId"] or str(uuid4()), "source": payload["source"], "target": payload["target"]}
-        self._disconnect(graph, {existing["id"] for existing in graph["connections"] if existing["id"] == edge["id"] or existing["target"] == edge["target"]}, edge["target"])
+        self._disconnect(graph, {existing["id"] for existing in graph["connections"] if existing["id"] == edge["id"] or existing["target"] == edge["target"]}, edge["target"], runtime=runtime)
         target = edge["target"]
-        node = self.runtime.nodes[target["nodeId"]]
+        node = runtime.nodes[target["nodeId"]]
         spec = next(item for item in graph["nodes"] if item["id"] == target["nodeId"])
         target["element"], renamed = node.connect_input(target["element"], edge["source"], spec.setdefault("parameters", {}))
         for existing in graph["connections"]:
@@ -121,7 +170,6 @@ class Handlers:
                 source["element"] = renamed[source["element"]]
         graph["connections"] = [existing for existing in graph["connections"] if existing["target"] != target]
         graph["connections"].append(edge)
-        await self._load(graph)
         return edge
 
     async def connection_remove(self, session, payload):
@@ -131,18 +179,19 @@ class Handlers:
         self._disconnect(graph, {payload["connectionId"]})
         return await self._load(graph)
 
-    def _disconnect(self, graph, connection_ids, keep_target=None):
+    def _disconnect(self, graph, connection_ids, keep_target=None, *, runtime=None):
+        runtime = self.runtime if runtime is None else runtime
         nodes = {node["id"]: node for node in graph["nodes"]}
         removed_outputs = set()
         for edge in graph["connections"]:
             if edge["id"] not in connection_ids or edge["target"] == keep_target:
                 continue
             parameters = nodes[edge["target"]["nodeId"]].setdefault("parameters", {})
-            node = self.runtime.nodes[edge["target"]["nodeId"]]
+            node = runtime.nodes[edge["target"]["nodeId"]]
             removed_outputs.update((node.name(), name) for name in node.disconnect_input(edge["target"]["element"], parameters))
         downstream = {edge["id"] for edge in graph["connections"] if (edge["source"]["nodeId"], edge["source"]["element"]) in removed_outputs}
         if downstream:
-            self._disconnect(graph, downstream, keep_target)
+            self._disconnect(graph, downstream, keep_target, runtime=runtime)
         graph["connections"] = [edge for edge in graph["connections"] if edge["id"] not in connection_ids]
 
     async def element_set(self, session, payload):
@@ -153,8 +202,7 @@ class Handlers:
     async def streams_update(self, session, payload):
         added = {(item["nodeId"], item["element"]) for item in payload["add"]}
         for node_id, name in added:
-            self.runtime.element(node_id, name)
-            if name not in self.runtime.nodes[node_id].pending_terminals:
+            if self.runtime.nodes[node_id].stream_element(name) is None:
                 raise ValueError("Only graph ports may be streamed")
         session.subscriptions = (session.subscriptions | added) - {(item["nodeId"], item["element"]) for item in payload["remove"]}
         return {"streams": len(session.subscriptions)}

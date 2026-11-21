@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { ShowFixture, ShowProject, ShowRoom, ShowTemplate, TemplateClip } from "@/api/sequencer";
-import { clipError } from "../models/schedule";
+import type { ShowProject, ShowRoom, ShowTemplate, TemplateClip } from "@/api/sequencer";
+import { assignTemplateClip, defaultClipBindings, matchesFixture, outputLabel } from "../models/clip-assignment";
 import { useSequencer, useSequencerEditor, useShowProject, useShowStatus } from "../sequencer-context";
 
 function ClipForm({
@@ -36,19 +36,10 @@ function ClipForm({
   const [assetId, setAsset] = useState(clip?.templateId ?? template?.id ?? project.templates[0]?.id ?? "");
   const [start, setStart] = useState(String((clip?.startMs ?? startMs) / 1000)),
     [end, setEnd] = useState(String((clip?.endMs ?? endMs ?? track.durationMs) / 1000));
-  const [bindings, setBindings] = useState<Record<string, string | null>>(() => {
-      if (clip) return clip.bindings;
-      const result: Record<string, string> = {};
-      const source = template ?? project.templates[0];
-      for (const [output, count] of Object.entries(source?.outputs ?? {})) {
-        const fixture = room.fixtures.find(
-          (fixture) => fixture.numberPoints === count && !Object.values(result).includes(fixture.id),
-        );
-        if (fixture) result[output] = fixture.id;
-      }
-      return result;
-    }),
-    [error, setError] = useState("");
+  const [bindings, setBindings] = useState<Record<string, string | null>>(
+    () => clip?.bindings ?? defaultClipBindings(room, template ?? project.templates[0]),
+  );
+  const [error, setError] = useState("");
   const bindingId = useId();
   const needsRemap = !!sourceRoomId && sourceRoomId !== room.id;
   const [remapped, setRemapped] = useState(false);
@@ -60,51 +51,26 @@ function ClipForm({
       onSubmit={async (event) => {
         event.preventDefault();
         if (!asset || (needsRemap && !remapped)) return;
-        const fixtures: ShowFixture[] = [...room.fixtures];
-        const mapped: Record<string, string> = {};
-        for (const [output, count] of Object.entries(asset.outputs)) {
-          let id = bindings[output];
-          if (!id) {
-            id = crypto.randomUUID();
-            fixtures.push({
-              id,
-              name: output,
-              numberPoints: count,
-              position: [0, 1.6 + fixtures.length * 0.6, -5],
-              angle: 0,
-            });
+        try {
+          const assigned = assignTemplateClip(
+            project,
+            asset,
+            {
+              id: clip?.id ?? crypto.randomUUID(),
+              roomId: room.id,
+              occurrenceId,
+              templateId: asset.id,
+              startMs: Math.round(Number(start) * 1000),
+              endMs: Math.round(Number(end) * 1000),
+            },
+            bindings,
+          );
+          if (await store.save(assigned.project)) {
+            editor.selectClip(assigned.clip.id);
+            editor.editClip(null);
           }
-          mapped[output] = id;
-        }
-        const next: TemplateClip = {
-          id: clip?.id ?? crypto.randomUUID(),
-          roomId: room.id,
-          occurrenceId,
-          templateId: asset.id,
-          startMs: Math.round(Number(start) * 1000),
-          endMs: Math.round(Number(end) * 1000),
-          bindings: mapped,
-        };
-        const problem = clipError(project, next);
-        if (problem) {
-          setError(problem);
-          return;
-        }
-        if (new Set(Object.values(mapped)).size !== Object.keys(mapped).length) {
-          setError("Use a distinct fixture for each output.");
-          return;
-        }
-        const updated = {
-          ...project,
-          templates: project.templates.some((item) => item.id === asset.id)
-            ? project.templates
-            : [...project.templates, asset],
-          rooms: project.rooms.map((item) => (item.id === room.id ? { ...room, fixtures } : item)),
-          clips: [...project.clips.filter((item) => item.id !== next.id), next],
-        };
-        if (await store.save(updated)) {
-          editor.selectClip(next.id);
-          editor.editClip(null);
+        } catch (error) {
+          setError(error instanceof Error ? error.message : "Could not assign template");
         }
       }}
     >
@@ -119,7 +85,12 @@ function ClipForm({
           value={assetId}
           onValueChange={(id) => {
             setAsset(id);
-            setBindings({});
+            setBindings(
+              defaultClipBindings(
+                room,
+                templates.find((asset) => asset.id === id),
+              ),
+            );
           }}
         >
           <SelectTrigger aria-labelledby="clip-template-label" className="w-full rounded border border-border p-2">
@@ -170,29 +141,26 @@ function ClipForm({
       {asset && (
         <fieldset className="space-y-2 rounded-lg border border-border p-3">
           <legend className="px-1 text-xs">Room fixture mapping</legend>
-          {Object.entries(asset.outputs).map(([output, count], index) => (
+          {Object.entries(asset.outputs).map(([output, spec], index) => (
             <div key={output} className="space-y-1 text-xs">
               <p id={`${bindingId}-${index}`}>
-                {output} · {count} LEDs
+                {room.fixtures.find((fixture) => fixture.id === output)?.name ?? output} · {outputLabel(spec)}
               </p>
               <Select
-                value={bindings[output] ? `fixture:${bindings[output]}` : "new"}
-                onValueChange={(value) =>
-                  setBindings({ ...bindings, [output]: value === "new" ? null : value.slice(8) })
-                }
+                value={bindings[output] ?? ""}
+                onValueChange={(value) => setBindings({ ...bindings, [output]: value })}
               >
                 <SelectTrigger
                   aria-labelledby={`${bindingId}-${index}`}
                   className="w-full rounded border border-border p-2"
                 >
-                  <SelectValue />
+                  <SelectValue placeholder="Choose a room fixture" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="new">Create a room fixture</SelectItem>
                   {room.fixtures
-                    .filter((fixture) => fixture.numberPoints === count)
+                    .filter((fixture) => matchesFixture(fixture, output, spec))
                     .map((fixture) => (
-                      <SelectItem key={fixture.id} value={`fixture:${fixture.id}`}>
+                      <SelectItem key={fixture.id} value={fixture.id}>
                         {fixture.name}
                       </SelectItem>
                     ))}

@@ -64,6 +64,7 @@ export function AssetControls({
       value?.toLowerCase().includes(search.trim().toLowerCase()),
     ),
   );
+  const needsRoom = kind === "nodes" && !rooms.some((room) => room.id === roomId);
   async function perform(operation: () => Promise<TemplateMetadata>, success: string) {
     setBusy(true);
     setError("");
@@ -87,6 +88,7 @@ export function AssetControls({
         disabled={disabled}
         onClick={() => {
           setOpen(true);
+          setMetadata(initial);
         }}
       >
         <FolderOpen />
@@ -181,12 +183,16 @@ export function AssetControls({
                 rooms={rooms}
                 entries={entries}
                 selectedId={selected}
-                onSelect={select}
+                onSelect={(id) => {
+                  select(id);
+                  if (kind === "nodes") setRoom(library.data?.find((entry) => entry.id === id)?.metadata.roomId ?? "");
+                  setError("");
+                }}
                 disabled={busy || disabled}
               />
               <div className="flex flex-wrap gap-2">
                 <Button
-                  disabled={!selected || busy || disabled || (kind === "nodes" && !roomId)}
+                  disabled={!selected || busy || disabled || needsRoom}
                   onClick={() => {
                     void perform(() => load(selected, roomId), "Loaded selected file");
                   }}
@@ -195,7 +201,7 @@ export function AssetControls({
                 </Button>
                 <Button
                   variant="outline"
-                  disabled={busy || disabled || (kind === "nodes" && !roomId)}
+                  disabled={busy || disabled || needsRoom}
                   onClick={() => input.current?.click()}
                 >
                   Open file…

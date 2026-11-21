@@ -1,6 +1,9 @@
 import { GripVertical, Plus } from "lucide-react";
 import type { TemplateEntry } from "@/api/template";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { useNavigate } from "react-router";
+import { nodeTemplateUrl } from "@/api/node-document";
 import { TEMPLATE_DRAG_TYPE } from "./template-drag";
 
 export function TemplateLibraryItem({
@@ -12,16 +15,23 @@ export function TemplateLibraryItem({
   disabled: boolean;
   onAssign: () => void;
 }) {
+  const navigate = useNavigate();
+  const open = () =>
+    navigate(nodeTemplateUrl(entry.metadata.name), {
+      state: { nodeTemplate: { kind: "library", id: entry.id, roomId: entry.metadata.roomId } },
+    });
   return (
-    <li>
+    <li className="flex items-center rounded-lg border border-border bg-card">
       <Button
         variant="ghost"
         draggable={!disabled}
-        disabled={disabled}
-        aria-label={`Assign ${entry.metadata.name}`}
-        title={entry.metadata.description ?? "Drag onto music or choose a music row"}
-        className="h-auto w-full cursor-grab justify-start gap-2 rounded-lg border border-border bg-card px-2 py-3 text-left active:cursor-grabbing"
-        onClick={onAssign}
+        aria-label={`Open ${entry.metadata.name}`}
+        title={entry.metadata.description ?? "Double-click to open the node template"}
+        className="h-auto min-w-0 flex-1 cursor-grab justify-start gap-2 px-2 py-3 text-left active:cursor-grabbing"
+        onClick={(event) => {
+          if (event.detail === 0) open();
+        }}
+        onDoubleClick={open}
         onDragStart={(event) => {
           event.dataTransfer.effectAllowed = "copy";
           event.dataTransfer.setData(TEMPLATE_DRAG_TYPE, entry.id);
@@ -34,8 +44,15 @@ export function TemplateLibraryItem({
             {[entry.metadata.genre, entry.metadata.author].filter(Boolean).join(" · ") || entry.id}
           </span>
         </span>
-        <Plus aria-hidden className="shrink-0 text-muted-foreground" />
       </Button>
+      <IconButton
+        label={`Assign ${entry.metadata.name}`}
+        disabled={disabled}
+        onClick={onAssign}
+        className="mr-1 shrink-0"
+      >
+        <Plus />
+      </IconButton>
     </li>
   );
 }

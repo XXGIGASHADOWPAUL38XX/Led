@@ -51,8 +51,9 @@ export function SliderElement({
   }
 
   function commit() {
-    const number = Number(draft);
-    if (!draft.trim() || !Number.isFinite(number)) {
+    const input = draft.trim();
+    const number = Number(/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(input) ? input.replaceAll(",", "") : input);
+    if (!input || !Number.isFinite(number)) {
       setError("Enter a valid number.");
       return;
     }
@@ -96,26 +97,31 @@ export function SliderElement({
           onChange={(event) => setDraft(event.target.value)}
           onFocus={(event) => event.target.select()}
           onBlur={commit}
+          onDoubleClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => {
-            if (event.key === "Enter") commit();
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.stopPropagation();
+              commit();
+            }
             if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
               setEditing(false);
               setError("");
             }
           }}
-          className="absolute inset-y-1 right-1 z-20 w-24 rounded bg-[#14141d] px-2 text-right font-mono text-xs text-white ring-1 ring-violet-400/60 outline-none"
+          className="nodrag nopan absolute inset-y-1 right-1 z-20 w-24 rounded bg-[#14141d] px-2 text-right font-mono text-xs text-white ring-1 ring-violet-400/60 outline-none"
         />
       ) : (
         <button
           type="button"
           disabled={disabled}
           aria-label={`Edit ${label} value`}
-          title="Double-click to type a value"
-          onDoubleClick={edit}
-          onClick={(event) => {
-            if (event.detail === 0) edit();
-          }}
-          className="absolute inset-y-0 right-0 z-20 min-w-20 rounded-r-md px-3 text-right font-mono text-xs text-zinc-100 tabular-nums transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-violet-300"
+          title="Click to type a value"
+          onClick={edit}
+          onDoubleClick={(event) => event.stopPropagation()}
+          className="nodrag nopan absolute inset-y-0 right-0 z-20 min-w-20 rounded-r-md px-3 text-right font-mono text-xs text-zinc-100 tabular-nums transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-violet-300"
         >
           {formatted}
           {unit && <span className="ml-1 text-zinc-400">{unit}</span>}

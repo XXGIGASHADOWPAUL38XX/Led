@@ -40,6 +40,7 @@ from backend.nodes.pipelines.transforms.correlate_node import CorrelateNode
 from backend.nodes.pipelines.transforms.dimensional_flattening_node import DimensionalFlatteningNode
 from backend.nodes.pipelines.transforms.cosine_angle_node import CosineAngleNode
 from backend.nodes.pipelines.transforms.array_reshaper_node import ArrayReshaperNode
+from backend.nodes.pipelines.transforms.map_subgraph_node import MapSubgraphNode
 from backend.nodes.pipelines.transforms.blend_node import BlendNode
 from backend.nodes.pipelines.transforms.clip_node import ClipNode
 from backend.nodes.pipelines.transforms.peakfilter_node import PeakFilterNode
@@ -57,6 +58,11 @@ from backend.nodes.broadcast.broadcast_addition import BroadcastAdditionNode
 from backend.nodes.routing_node import GatheringNode
 from backend.nodes.stream import StreamPlayerNode, StreamMicNode
 from backend.nodes.visual.leds_node import LedsNode
+from backend.nodes.visual.moving_head_beam_node import MovingHeadBeamNode
+from backend.nodes.visual.fixture_group_node import FixtureGroupNode
+from backend.nodes.visual.festival_fixture_nodes import (
+    MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, StrobeFixtureNode, HazerNode, LedVideoPanelNode,
+)
 from backend.nodes.visual.clustering_node import ClusteringNode
 from backend.nodes.visual.multi_line_chart import MultiLineChartNode
 from backend.nodes.visual.single_line_chart import SingleLineChartNode
@@ -114,6 +120,9 @@ nodes = [
     MaxWindowFct,
     SumWindowFct,
     LedsNode,
+    FixtureGroupNode,
+    MovingHeadBeamNode, MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode,
+    StrobeFixtureNode, HazerNode, LedVideoPanelNode,
     ClusteringNode,
     MultiLineChartNode,
     SingleLineChartNode,
@@ -127,6 +136,7 @@ nodes = [
     DimensionalFlatteningNode,
     CosineAngleNode,
     ArrayReshaperNode,
+    MapSubgraphNode,
     BlendNode,
     ClipNode,
     PeakFilterNode,

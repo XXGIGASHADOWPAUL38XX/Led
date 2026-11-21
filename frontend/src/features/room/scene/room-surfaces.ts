@@ -1,4 +1,4 @@
-import { BufferAttribute, PlaneGeometry } from "three";
+import { BufferAttribute, Euler, MathUtils, PlaneGeometry, Quaternion, Vector3 } from "three";
 
 export const LIGHT_TILE_SIZE = 96;
 export const LIGHT_GRID_SIZE = 3;
@@ -109,6 +109,39 @@ export const roomSurfaces: readonly RoomSurface[] = [
     color: "#181b23",
   },
 ];
+
+export function roomSurfaceLayout(stage?: {
+  position: Vector;
+  size: Vector;
+  rotation: Vector;
+}): readonly RoomSurface[] {
+  if (!stage) return roomSurfaces;
+  const orientation = new Quaternion().setFromEuler(new Euler(...(stage.rotation.map(MathUtils.degToRad) as Vector)));
+  const center = new Vector3(...stage.position);
+  const scale = new Vector3(stage.size[0] / 12, stage.size[1] / 0.7, stage.size[2] / 4);
+  return roomSurfaces.map((surface) => {
+    if (!surface.id.startsWith("stage-")) return surface;
+    const u = new Vector3(...surface.u).multiply(scale).applyQuaternion(orientation);
+    const v = new Vector3(...surface.v).multiply(scale).applyQuaternion(orientation);
+    const world = new Vector3(...surface.position)
+      .sub(new Vector3(0, 0.35, -7))
+      .multiply(scale)
+      .applyQuaternion(orientation)
+      .add(center);
+    const rotation = new Euler().setFromQuaternion(
+      orientation.clone().multiply(new Quaternion().setFromEuler(new Euler(...surface.rotation))),
+    );
+    return {
+      ...surface,
+      position: [world.x, world.y, world.z],
+      rotation: [rotation.x, rotation.y, rotation.z],
+      size: [u.length(), v.length()],
+      u: [u.x, u.y, u.z],
+      v: [v.x, v.y, v.z],
+      normal: new Vector3(...surface.normal).applyQuaternion(orientation).toArray(),
+    };
+  });
+}
 
 export function surfaceGeometry(surface: RoomSurface, index: number) {
   const geometry = new PlaneGeometry(...surface.size);

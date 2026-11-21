@@ -9,6 +9,14 @@ class CNode:
     _SERDE_TAG = '__cnode_serde__'
     input_shapes = {}
     legacy_names = ()
+    workspace_side = None
+    room_only = False
+    fixture_kind = None
+    map_compatible = True
+
+    @classmethod
+    def can_map(cls):
+        return cls.map_compatible and cls.workspace_side is None
 
     def __init__(self, node_name, terminals, parent=None, alias=None, **processing):
         super().__init__(**processing)
@@ -42,6 +50,22 @@ class CNode:
 
     def initialize(self):
         """Initialize real processing resources after graph validation."""
+
+    def prepare_graph(self, subgraph):
+        """Prepare graph-owned state and output ports before building downstream nodes."""
+        if subgraph is not None:
+            raise ValueError('This node cannot own a subgraph')
+
+    def child_descriptors(self):
+        return {}
+
+    def stream_element(self, name):
+        if name in self.pending_terminals:
+            return vars(self).get(self.terminal_element_name(name))
+
+    def stream_value(self, name, element):
+        """Return the browser preview of a terminal without changing the graph signal."""
+        return element.value
 
     def recalibrate(self):
         raise ValueError('This node does not support calibration')
@@ -143,6 +167,7 @@ class CNode:
 class OfflineCNode(CNode):
     """Analysis of full tracks, updated by playlist playback position."""
     is_offline = True
+    map_compatible = False
 
     def calculate_playlist(self, tracks):
         pass

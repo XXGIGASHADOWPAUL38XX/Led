@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
+import { createContext, useContext } from "react";
 import { useBackend } from "@/api/backend-context";
 import type { RoomRuntime } from "@/api/room-runtime";
 
@@ -7,16 +7,4 @@ export function useRoomBackend() {
   const backend = useBackend();
   const runtime = useContext(RoomRuntimeContext);
   return runtime ?? backend;
-}
-export function useRoomNode(id: string) {
-  const backend = useBackend();
-  const runtime = useContext(RoomRuntimeContext);
-  return useSyncExternalStore(
-    useCallback(
-      (listener) => (runtime ? runtime.watchNode(id, listener) : backend.subscribe(`node:${id}`, listener)),
-      [backend, runtime, id],
-    ),
-    () => (runtime ? runtime.node(id) : backend.node(id)),
-    () => null,
-  );
 }

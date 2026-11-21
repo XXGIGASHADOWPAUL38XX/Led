@@ -1,13 +1,11 @@
-from backend.components.elements.parameters import DataElement
 import numpy as np
 
 from backend.updatable.updatable import AudioUpdatable
-from config import FREQ_BINS, MAX_FREQUENCY
 from backend.components.elements import AnalysableElement
 from backend.components.elements.element_value import ElementValue
-from backend.overrides.CNode import CNode
+from backend.overrides.point_count_node import PointCountNode
 
-class AvgFrequenciesNode(CNode, AudioUpdatable):
+class AvgFrequenciesNode(PointCountNode, AudioUpdatable):
     """Compute the amplitude-weighted average frequency.
 
     Inputs `input_frequencies` (Hz) and `input_amplitudes` are matching vectors.
@@ -19,15 +17,20 @@ class AvgFrequenciesNode(CNode, AudioUpdatable):
         "title": "Avg Frequencies",
         "description": "Compute the amplitude-weighted average frequency.",
         "category": "amplitudes",
-        "fields": [{"name": "input_frequencies", "control": "port"}, {"name": "input_amplitudes", "control": "port"}],
+        "fields": [
+            {"name": "number_points", "control": "slider", "label": "Input length", "rebuild": True},
+            {"name": "input_frequencies", "control": "port"},
+            {"name": "input_amplitudes", "control": "port"},
+        ],
         "views": [{"kind": "meter", "data": "data", "label": "Data", "open": True}],
     }
 
     def __init__(
         self,
-        input_frequencies: np.ndarray = np.zeros(FREQ_BINS),
-        input_amplitudes: np.ndarray = np.zeros(FREQ_BINS),
+        input_frequencies: np.ndarray | None = None,
+        input_amplitudes: np.ndarray | None = None,
         alias: str | None = None,
+        number_points: int | None = None,
     ) -> None:
         terminals = {
             "input_frequencies": {"io": "in"},
@@ -36,9 +39,11 @@ class AvgFrequenciesNode(CNode, AudioUpdatable):
         }
         super().__init__(self.nodeName, terminals, alias=alias)
 
-        self.input_frequencies = DataElement(self, 'input_frequencies', ElementValue(input_frequencies))
-        self.input_amplitudes = DataElement(self, 'input_amplitudes', ElementValue(input_amplitudes))
+        self.init_points(number_points, input_frequencies=(input_frequencies, ()), input_amplitudes=(input_amplitudes, ()))
         self.data = AnalysableElement(self, "data", ElementValue(np.zeros(1)))
+
+    def resize_points(self):
+        """The weighted average always produces one value."""
 
     def c_update(self):
         self.data.value[...] = np.sum(

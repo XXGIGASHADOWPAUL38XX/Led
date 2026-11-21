@@ -16,6 +16,9 @@ uniform sampler2D leds;
 uniform int ledCount;
 uniform float bandLength;
 uniform mat4 bandMatrix;
+uniform bool beamPass;
+uniform sampler2D beams;
+uniform int beamCount;
 uniform vec3 centers[${roomSurfaces.length}];
 uniform vec3 axesU[${roomSurfaces.length}];
 uniform vec3 axesV[${roomSurfaces.length}];
@@ -27,6 +30,37 @@ void main() {
   vec2 uv = (fract(grid) * ${LIGHT_TILE_SIZE}.0 - 0.5) / ${LIGHT_TILE_SIZE - 1}.0 - 0.5;
   vec3 point = centers[surface] + uv.x * axesU[surface] + uv.y * axesV[surface];
   vec3 normal = normals[surface];
+  if (beamPass) {
+    vec3 total = vec3(0.0);
+    for (int i = 0; i < beamCount; i++) {
+      vec4 source = texelFetch(beams, ivec2(0, i), 0);
+      vec4 aim = texelFetch(beams, ivec2(1, i), 0);
+      vec4 light = texelFetch(beams, ivec2(2, i), 0);
+      vec3 delta = point - source.xyz;
+      float depth = dot(delta, aim.xyz);
+      if (depth <= 0.0 || depth > source.w) continue;
+      float distanceSquared = max(dot(delta, delta), 0.04);
+      vec3 direction = delta * inversesqrt(distanceSquared);
+      float cone = smoothstep(aim.w, light.w, dot(direction, aim.xyz));
+      float gobo = texelFetch(beams, ivec2(3, i), 0).x;
+      if (gobo > 0.0 && cone > 0.0) {
+        vec3 axis = abs(aim.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+        vec3 right = normalize(cross(aim.xyz, axis));
+        vec3 up = cross(right, aim.xyz);
+        float aperture = max(0.001, depth * sqrt(max(0.0, 1.0 - aim.w * aim.w)) / aim.w);
+        vec2 pattern = vec2(dot(delta, right), dot(delta, up)) / aperture;
+        if (gobo < 1.5) {
+          cone *= 1.0 - smoothstep(0.17, 0.38, length(fract(pattern * 1.35 + 0.5) - 0.5));
+        } else {
+          cone *= smoothstep(0.25, 0.65, abs(sin(pattern.x * 11.0)));
+        }
+      }
+      float diffuse = max(dot(normal, -direction), 0.0);
+      total += light.rgb * 120.0 * cone * diffuse / distanceSquared;
+    }
+    irradiance = vec4(total, 1.0);
+    return;
+  }
   vec3 forward = normalize((bandMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
   vec3 origin = (bandMatrix * vec4(0.0, 0.0, 0.15, 1.0)).xyz;
   // Every LED shares an emission plane; surfaces behind it receive no direct spill.

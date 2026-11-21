@@ -3,15 +3,14 @@ import { ArrowLeft } from "lucide-react";
 import { Link, Navigate, useLocation } from "react-router";
 import { RoomTemplateControls } from "./editor/room-template-controls";
 import { RoomElementsPanel } from "./editor/room-elements-panel";
-import { useRoom } from "./room-context";
+import { useRoom, useRoomEditor } from "./room-context";
 import { RoomProvider } from "./room-provider";
 import { RoomScene } from "./scene/room-scene";
-import { useRoomCatalog } from "./use-room-catalog";
 
 function RoomView({ roomId }: { roomId: string }) {
   const { elements } = useRoom();
-  const catalog = useRoomCatalog();
-  const name = catalog.data?.find((room) => room.id === roomId)?.name ?? roomId;
+  const { room } = useRoomEditor();
+  const name = room?.name ?? roomId;
   return (
     <main className="flex min-h-screen flex-col gap-5 p-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -19,14 +18,12 @@ function RoomView({ roomId }: { roomId: string }) {
           <h1 className="text-sm font-semibold">Festival room</h1>
           <p className="mt-1 text-xs text-muted-foreground">
             {name} ·{" "}
-            {elements.length
-              ? `${elements.length} LED band${elements.length === 1 ? "" : "s"}`
-              : "no LED fixtures placed"}
+            {elements.length ? `${elements.length} element${elements.length === 1 ? "" : "s"}` : "no elements placed"}
           </p>
         </div>
         <RoomTemplateControls key={roomId} roomId={roomId} workspace />
         <Link
-          to="/"
+          to="/node"
           className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
           <ArrowLeft className="size-3.5" />

@@ -1,11 +1,12 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { Color, SRGBColorSpace } from "three";
-import { useRoomBackend, useRoomNode } from "../room-runtime";
+import { useRoom } from "../room-context";
+import { useRoomBackend } from "../room-runtime";
 import type { ArrayValue } from "@/api/protocol";
 import { LedLight, LedLightBatch, type LedLightHandle } from "./led-light";
 import { visitLedOutputs } from "./led-output";
-import { ledPointCount, type LedsBandElement } from "../elements/main/leds-band-element";
+import type { LedsBandElement } from "../elements/main/leds-band-element";
 import { LedLightElement } from "../elements/sub/led-light-element";
 import { BandLighting } from "./band-lighting";
 import { useRoomLighting } from "./lighting-context";
@@ -13,13 +14,23 @@ import { useRoomLighting } from "./lighting-context";
 type BandProps = { element: LedsBandElement };
 
 function LiveBand({ element, count }: BandProps & { count: number }) {
-  const { nodeId, position } = element;
+  const { nodeId, position, length } = element;
+  const { previewLighting } = useRoom();
   const backend = useRoomBackend();
   const invalidate = useThree((state) => state.invalidate);
   const lights = useRef<(LedLightHandle | null)[]>([]);
   const previous = useRef<[ArrayValue | null, ArrayValue | null]>([null, null]);
   const color = useMemo(() => new Color(), []);
-  const lighting = useMemo(() => new BandLighting(count, 10), [count]);
+  const lighting = useMemo(() => new BandLighting(count, length), [count, length]);
+  const preview = useMemo<[ArrayValue, ArrayValue]>(() => {
+    const brightness = new Float32Array(count).fill(0.48);
+    const brushes = new Uint8Array(count * 4);
+    for (let index = 0; index < count; index++) brushes.set([255, 170, 85, 255], index * 4);
+    return [
+      { dtype: "<f4", shape: [count], data: brightness },
+      { dtype: "|u1", shape: [count, 4], data: brushes },
+    ];
+  }, [count]);
   const roomLighting = useRoomLighting();
   useEffect(() => {
     const unregister = roomLighting.register(lighting);
@@ -30,11 +41,10 @@ function LiveBand({ element, count }: BandProps & { count: number }) {
       invalidate();
     };
   }, [roomLighting, lighting, invalidate]);
-  const length = 10,
-    radius = Math.min(0.05, length / (count * 3));
+  const radius = Math.min(0.05, length / (count * 3));
   const children = useMemo(
     () => Array.from({ length: count }, (_, index) => new LedLightElement(index, count, length)),
-    [count],
+    [count, length],
   );
   useEffect(() => {
     const offData = backend.watchArray(nodeId, "data", invalidate);
@@ -45,11 +55,12 @@ function LiveBand({ element, count }: BandProps & { count: number }) {
       offBrushes();
     };
   }, [backend, nodeId, invalidate]);
+  useEffect(() => invalidate(), [element, previewLighting, invalidate]);
   // Update instance colors before Drei uploads their buffers; streaming never sets React state.
   useFrame(() => {
     lighting.setPlacement(element);
-    const data = backend.array(nodeId, "data"),
-      brushes = backend.array(nodeId, "brushes");
+    const data = previewLighting ? preview[0] : backend.array(nodeId, "data"),
+      brushes = previewLighting ? preview[1] : backend.array(nodeId, "brushes");
     if (data === previous.current[0] && brushes === previous.current[1]) return;
     visitLedOutputs(data, brushes, count, (index, red, green, blue, brightness) => {
       color.setRGB(red, green, blue, SRGBColorSpace);
@@ -83,8 +94,5 @@ function LiveBand({ element, count }: BandProps & { count: number }) {
 }
 
 export function LedsBandScene({ element }: BandProps) {
-  const node = useRoomNode(element.nodeId);
-  if (!node) return null;
-  const count = ledPointCount(node);
-  return <LiveBand key={count} element={element} count={count} />;
+  return <LiveBand key={`${element.count}:${element.length}`} element={element} count={element.count} />;
 }

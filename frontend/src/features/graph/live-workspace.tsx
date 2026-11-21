@@ -9,9 +9,11 @@ import { TemplateControls } from "../templates/template-controls";
 import { JevControls } from "../generation/jev-controls";
 import { WorkspaceCanvas, type CanvasHandle } from "./workspace-canvas";
 import { AddNodeDialog } from "../nodes/add-node-dialog";
+import { MappedAddNodeDialog } from "../nodes/map-subgraph-card";
 import { isDialogOpen, isTyping } from "./shortcuts";
 import { CatalogContext } from "../catalog/catalog-context";
 import { useCatalogQuery } from "../catalog/use-catalog-query";
+import { RoomStreamTransport } from "../sequencer/playback/room-stream-transport";
 
 export function LiveWorkspace() {
   const backend = useBackend();
@@ -20,20 +22,20 @@ export function LiveWorkspace() {
   const graphEpoch = useGraphEpoch();
   const catalog = useCatalogQuery();
   const canvas = useRef<CanvasHandle>(null);
-  const [adding, setAdding] = useState<[number, number] | null>(null);
+  const [adding, setAdding] = useState<{ groupId?: string; position: [number, number] } | null>(null);
   const [source, setSource] = useState("");
   const [target, setTarget] = useState("");
   useEffect(() => {
     const begin = () => backend.beginAction();
     const key = (event: KeyboardEvent) => {
       begin();
-      if (isDialogOpen()) return;
+      if (isDialogOpen() || isTyping()) return;
       if (event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "a") {
         event.preventDefault();
-        if (backend.status.connection === "connected") setAdding(canvas.current!.insertionPosition());
+        if (backend.status.connection === "connected" && canvas.current)
+          setAdding(canvas.current.focusedMapInsertion() ?? { position: canvas.current.insertionPosition() });
         return;
       }
-      if (isTyping()) return;
       if (event.metaKey && !event.shiftKey && event.key.toLowerCase() === "z") {
         event.preventDefault();
         if (backend.status.canUndo) void backend.graph.undo();
@@ -90,15 +92,24 @@ export function LiveWorkspace() {
             </Button>
             <Button
               disabled={status.connection !== "connected"}
-              onClick={() => setAdding(canvas.current!.insertionPosition())}
+              onClick={() => {
+                if (canvas.current) setAdding({ position: canvas.current.insertionPosition() });
+              }}
             >
               Add node ⌃A
             </Button>
           </div>
         </div>
         <TemplateControls />
+        {snapshot?.roomId && <RoomStreamTransport key={snapshot.roomId} roomId={snapshot.roomId} />}
         <JevControls />
-        {adding && catalog && <AddNodeDialog position={adding} onClose={() => setAdding(null)} />}
+        {adding &&
+          catalog &&
+          (adding.groupId ? (
+            <MappedAddNodeDialog groupId={adding.groupId} position={adding.position} onClose={() => setAdding(null)} />
+          ) : (
+            <AddNodeDialog position={adding.position} onClose={() => setAdding(null)} />
+          ))}
         {status.connection !== "connected" && (
           <p className="text-xs text-muted-foreground">
             Start Python with <code>.venv/bin/python -m backend.api.server</code>.
@@ -156,7 +167,7 @@ export function LiveWorkspace() {
           // A new graph (loaded template, generated graph, reconnection) starts a fresh canvas: node state,
           // selection, viewport and automatic layout.
           <ReactFlowProvider key={graphEpoch}>
-            <WorkspaceCanvas ref={canvas} graph={snapshot.graph} />
+            <WorkspaceCanvas ref={canvas} graph={snapshot.graph} descriptors={snapshot.nodes} />
           </ReactFlowProvider>
         )}
       </section>

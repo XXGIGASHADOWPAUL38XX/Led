@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import JSONResponse
+from ..schemas import NodeAsset, TemplateMetadata
 from ..protocol import from_json, to_json, event
 from .models import (ShowSnapshot, ShowProjectEdit, ShowTemplateImport, ShowPlaylistImport,
                      ShowControl, ShowUndo, ShowFrame, ShowProject, ShowPlayerEdit, ShowTemplate, PreparedTemplate)
@@ -35,6 +36,13 @@ def routes(server):
     async def replace_show(body: ShowProjectEdit, current=Depends(player)):
         return await execute(lambda: current.replace(
             ShowProject.model_validate(from_json(body.project.model_dump())), body.baseRevision, reset=body.resetTransport))
+
+    @api.get('/templates/versions/{templateId}', response_model=NodeAsset)
+    async def template_version(templateId: str, current=Depends(player)):
+        asset = next((asset for asset in current.project.templates if asset.id == templateId), None)
+        if asset is None:
+            raise HTTPException(404, 'This template version is no longer part of the player')
+        return JSONResponse(to_json(NodeAsset(graph=asset.graph, metadata=asset.metadata or TemplateMetadata(name=asset.name, roomId=asset.roomId)).model_dump()))
 
     @api.get('/templates/{templateId}', response_model=PreparedTemplate)
     async def prepare_template(templateId: str, roomId: str, current=Depends(player)):

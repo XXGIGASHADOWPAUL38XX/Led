@@ -18,6 +18,7 @@ class ESP32Node(ControllerNode):
     LEDs, pads or truncates to led_count, and transmits continuously.
     Alpha processing modifies the input; `close()` stops the worker/socket."""
 
+    workspace_side = 'right'
     nodeName = "ESP32"
     ui = {
         "title": "ESP32",

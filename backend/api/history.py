@@ -4,7 +4,7 @@ from copy import deepcopy
 
 
 class History:
-    structural = {"node.add", "node.remove", "node.configure", "connection.add", "connection.remove", "graph.load", "graph.restore", "graph.paste"}
+    structural = {"node.add", "node.remove", "node.configure", "connection.add", "connection.remove", "graph.load", "graph.restore", "graph.paste", "subgraph.update", "subgraph.group"}
     commands = structural | {"element.set", "graph.move"}
 
     def __init__(self, runtime):
@@ -33,3 +33,11 @@ class History:
         if not self.entries:
             raise ValueError("Nothing to undo")
         return self.entries[-1][0]
+
+    def discard_incompatible_groups(self, binding):
+        kept = [entry for entry in self.entries if entry[0][0] != "graph.restore"
+                or binding.changed_wired_group(entry[0][1]["graph"]) is None]
+        if len(kept) == len(self.entries):
+            return False
+        self.entries = deque(kept, maxlen=self.entries.maxlen)
+        return True

@@ -6,21 +6,44 @@ from ..room_binding import RoomBinding
 
 
 class RoomPlayers:
-    def __init__(self, runtime, templates):
+    def __init__(self, runtime, templates, projects=None):
         self.runtime, self.templates = runtime, templates
         self.rooms = {'default': ShowRoom(id='default', name='Default room')}
         self.instances = {}
+        self.projects = projects
+        self.saved = {}
 
     def register(self, room):
         self.rooms[room.id] = room
-        self.runtime.room_bindings[room.id] = RoomBinding(room.id)
+        self.runtime.room_bindings[room.id] = RoomBinding.for_room(room)
+
+    def load_projects(self):
+        if self.projects is None:
+            return
+        for project in self.projects.load():
+            self.register(project.rooms[0])
+            self.saved[project.roomId] = project
+
+    def active(self, room_id):
+        if room_id in self.saved:
+            return self.get(room_id)
+        return self.instances.get(room_id)
 
     def get(self, room_id):
         if room_id not in self.rooms:
             raise ValueError('Unknown room. Create or load the room first.')
         if room_id not in self.instances:
-            self.instances[room_id] = Sequencer(self.runtime, self.templates,
+            player = Sequencer(self.runtime, self.templates,
                 room_id=room_id, room_catalog=self.rooms)
+            project = self.saved.pop(room_id, None)
+            if project is not None:
+                try:
+                    player.replace(project, player.revision, record=False)
+                except (ValueError, TypeError, KeyError) as error:
+                    player.error = f'Could not restore room player: {error}'
+            if self.projects is not None:
+                player.save_project = self.projects.save
+            self.instances[room_id] = player
         return self.instances[room_id]
 
     def restore(self, saved):

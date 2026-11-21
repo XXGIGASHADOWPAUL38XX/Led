@@ -245,6 +245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/graph/map-group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Group Nodes */
+        post: operations["group_nodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/graph/paste": {
         parameters: {
             query?: never;
@@ -432,6 +449,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nodes/{nodeId}/subgraph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Subgraph */
+        put: operations["update_subgraph"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/players/{nodeId}/pause": {
         parameters: {
             query?: never;
@@ -604,6 +638,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sequencer/templates/versions/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Template Version */
+        get: operations["template_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sequencer/templates/{templateId}": {
         parameters: {
             query?: never;
@@ -673,6 +724,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/templates/by-name/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Template By Name */
+        get: operations["template_by_name"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/templates/{templateId}": {
         parameters: {
             query?: never;
@@ -723,6 +791,13 @@ export interface components {
             description: string;
             /** Fields */
             fields: components["schemas"]["FieldUi"][];
+            /** Mapeligible */
+            mapEligible: boolean;
+            /**
+             * Roomonly
+             * @default false
+             */
+            roomOnly?: boolean;
             /** Title */
             title: string;
             /** Type */
@@ -775,6 +850,100 @@ export interface components {
         /** Copied */
         Copied: {
             graph: components["schemas"]["Graph-Output"];
+        };
+        /** DeviceFixture */
+        "DeviceFixture-Input": {
+            /** Id */
+            id: string;
+            /**
+             * Intensity
+             * @default 1
+             */
+            intensity?: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "strobe" | "hazer";
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position?: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Rotation
+             * @default [
+             *       0,
+             *       0,
+             *       0
+             *     ]
+             */
+            rotation?: [
+                number,
+                number,
+                number
+            ];
+        };
+        /** DeviceFixture */
+        "DeviceFixture-Output": {
+            /** Id */
+            id: string;
+            /**
+             * Intensity
+             * @default 1
+             */
+            intensity: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "strobe" | "hazer";
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Rotation
+             * @default [
+             *       0,
+             *       0,
+             *       0
+             *     ]
+             */
+            rotation: [
+                number,
+                number,
+                number
+            ];
+        };
+        /** DeviceOutput */
+        DeviceOutput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "hazer" | "strobe";
         };
         /** ElementDescriptor */
         ElementDescriptor: {
@@ -904,7 +1073,7 @@ export interface components {
              * Control
              * @enum {string}
              */
-            control: "port" | "slider" | "switch" | "select" | "axis" | "text" | "color" | "interval" | "array" | "shape" | "curve" | "reference" | "node-reference" | "sequence" | "expression" | "clustering" | "blend" | "managed";
+            control: "port" | "slider" | "switch" | "select" | "axis" | "text" | "color" | "interval" | "array" | "shape" | "number-list" | "curve" | "reference" | "node-reference" | "sequence" | "expression" | "clustering" | "blend" | "managed";
             /** Hidden */
             hidden?: boolean;
             /**
@@ -941,6 +1110,15 @@ export interface components {
             step?: number;
             /** Unit */
             unit?: string;
+        };
+        /** FixtureGroup */
+        FixtureGroup: {
+            /** Fixtureids */
+            fixtureIds: string[];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** Frame */
         Frame: {
@@ -1065,6 +1243,8 @@ export interface components {
                 number,
                 number
             ];
+            /** @default null */
+            subgraph?: components["schemas"]["SubgraphDefinition-Input"];
             /** Type */
             type: string;
         };
@@ -1090,6 +1270,8 @@ export interface components {
                 number,
                 number
             ];
+            /** @default null */
+            subgraph?: components["schemas"]["SubgraphDefinition-Output"];
             /** Type */
             type: string;
         };
@@ -1195,6 +1377,112 @@ export interface components {
              */
             recordHistory?: boolean;
         };
+        /** LedsBandFixture */
+        "LedsBandFixture-Input": {
+            /**
+             * Angle
+             * @default 0
+             */
+            angle?: number;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @default leds_band
+             * @constant
+             */
+            kind?: "leds_band";
+            /**
+             * Length
+             * @default 10
+             */
+            length?: number;
+            /** Name */
+            name: string;
+            /** Numberpoints */
+            numberPoints: number;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position?: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Roll
+             * @default 0
+             */
+            roll?: number;
+        };
+        /** LedsBandFixture */
+        "LedsBandFixture-Output": {
+            /**
+             * Angle
+             * @default 0
+             */
+            angle: number;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @default leds_band
+             * @constant
+             */
+            kind: "leds_band";
+            /**
+             * Length
+             * @default 10
+             */
+            length: number;
+            /** Name */
+            name: string;
+            /** Numberpoints */
+            numberPoints: number;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Roll
+             * @default 0
+             */
+            roll: number;
+        };
+        /** LedsBandOutput */
+        "LedsBandOutput-Input": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "leds_band";
+            /** Numberpoints */
+            numberPoints: number;
+        };
+        /** LedsBandOutput */
+        "LedsBandOutput-Output": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "leds_band";
+            /** Numberpoints */
+            numberPoints: number;
+        };
         /**
          * LegacyTemplate
          * @description Jev's saved constructor values: nodes with `state` and `connects` tuples.
@@ -1222,6 +1510,118 @@ export interface components {
          * @description Fields typed `T = None` are omitted when they do not apply and never sent as null; `T | None` may be null.
          */
         Model: Record<string, never>;
+        /** MovingHeadFixture */
+        "MovingHeadFixture-Input": {
+            /**
+             * Beamwidth
+             * @default 5
+             */
+            beamWidth?: number;
+            /** Id */
+            id: string;
+            /**
+             * Intensity
+             * @default 1
+             */
+            intensity?: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "moving_head_beam" | "moving_head_spot" | "moving_head_wash" | "laser_projector";
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position?: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Rotation
+             * @default [
+             *       25,
+             *       0,
+             *       0
+             *     ]
+             */
+            rotation?: [
+                number,
+                number,
+                number
+            ];
+        };
+        /** MovingHeadFixture */
+        "MovingHeadFixture-Output": {
+            /**
+             * Beamwidth
+             * @default 5
+             */
+            beamWidth: number;
+            /** Id */
+            id: string;
+            /**
+             * Intensity
+             * @default 1
+             */
+            intensity: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "moving_head_beam" | "moving_head_spot" | "moving_head_wash" | "laser_projector";
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Rotation
+             * @default [
+             *       25,
+             *       0,
+             *       0
+             *     ]
+             */
+            rotation: [
+                number,
+                number,
+                number
+            ];
+        };
+        /** MovingHeadOutput */
+        "MovingHeadOutput-Input": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "laser_projector" | "moving_head_beam" | "moving_head_spot" | "moving_head_wash";
+        };
+        /** MovingHeadOutput */
+        "MovingHeadOutput-Output": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "laser_projector" | "moving_head_beam" | "moving_head_spot" | "moving_head_wash";
+        };
         /** NodeAdd */
         NodeAdd: {
             /**
@@ -1266,9 +1666,34 @@ export interface components {
             recordHistory?: boolean;
         };
         /** NodeAsset */
-        NodeAsset: {
+        "NodeAsset-Input": {
             graph: components["schemas"]["Graph-Input"];
             metadata: components["schemas"]["TemplateMetadata-Input"];
+            /**
+             * Rooms
+             * @default {}
+             */
+            rooms?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Ui
+             * @default {}
+             */
+            ui?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version?: 1;
+        };
+        /** NodeAsset */
+        "NodeAsset-Output": {
+            graph: components["schemas"]["Graph-Output"];
+            metadata: components["schemas"]["TemplateMetadata-Output"];
             /**
              * Rooms
              * @default {}
@@ -1316,6 +1741,16 @@ export interface components {
         };
         /** NodeDescriptor */
         NodeDescriptor: {
+            /**
+             * Children
+             * @default null
+             */
+            children?: components["schemas"]["NodeDescriptor"][];
+            /**
+             * Displayname
+             * @default null
+             */
+            displayName?: string;
             /** Elements */
             elements: components["schemas"]["ElementDescriptor"][];
             /** Id */
@@ -1334,6 +1769,12 @@ export interface components {
             ports: components["schemas"]["PortDescriptor"][];
             /** Type */
             type: string;
+            /**
+             * Workspaceside
+             * @default null
+             * @enum {string}
+             */
+            workspaceSide?: "left" | "right";
         };
         /** NodeIds */
         NodeIds: {
@@ -1403,6 +1844,30 @@ export interface components {
             label: string;
             /** Value */
             value: unknown;
+        };
+        /** PanelOutput */
+        "PanelOutput-Input": {
+            /** Columns */
+            columns: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "led_video_panel";
+            /** Rows */
+            rows: number;
+        };
+        /** PanelOutput */
+        "PanelOutput-Output": {
+            /** Columns */
+            columns: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "led_video_panel";
+            /** Rows */
+            rows: number;
         };
         /** Pasted */
         Pasted: {
@@ -1523,6 +1988,11 @@ export interface components {
              */
             accepts?: number[];
             /**
+             * Acceptsshapes
+             * @default null
+             */
+            acceptsShapes?: number[][];
+            /**
              * Adaptiveshape
              * @default null
              */
@@ -1615,6 +2085,94 @@ export interface components {
              */
             version?: 1;
         };
+        /** ScenicElement */
+        "ScenicElement-Input": {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tent" | "stage_deck" | "dj_booth" | "truss" | "pa_tower";
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position?: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Rotation
+             * @default [
+             *       0,
+             *       0,
+             *       0
+             *     ]
+             */
+            rotation?: [
+                number,
+                number,
+                number
+            ];
+            /** Size */
+            size: [
+                number,
+                number,
+                number
+            ];
+        };
+        /** ScenicElement */
+        "ScenicElement-Output": {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tent" | "stage_deck" | "dj_booth" | "truss" | "pa_tower";
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Rotation
+             * @default [
+             *       0,
+             *       0,
+             *       0
+             *     ]
+             */
+            rotation: [
+                number,
+                number,
+                number
+            ];
+            /** Size */
+            size: [
+                number,
+                number,
+                number
+            ];
+        };
         /** SearchTrack */
         SearchTrack: {
             /** Artist */
@@ -1650,60 +2208,6 @@ export interface components {
             /** Volume */
             volume?: number | null;
         };
-        /** ShowFixture */
-        "ShowFixture-Input": {
-            /**
-             * Angle
-             * @default 0
-             */
-            angle?: number;
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Numberpoints */
-            numberPoints: number;
-            /**
-             * Position
-             * @default [
-             *       0,
-             *       1.6,
-             *       -5
-             *     ]
-             */
-            position?: [
-                number,
-                number,
-                number
-            ];
-        };
-        /** ShowFixture */
-        "ShowFixture-Output": {
-            /**
-             * Angle
-             * @default 0
-             */
-            angle: number;
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Numberpoints */
-            numberPoints: number;
-            /**
-             * Position
-             * @default [
-             *       0,
-             *       1.6,
-             *       -5
-             *     ]
-             */
-            position: [
-                number,
-                number,
-                number
-            ];
-        };
         /** ShowFrame */
         ShowFrame: {
             /** Revision */
@@ -1716,12 +2220,12 @@ export interface components {
         };
         /** ShowOutput */
         ShowOutput: {
-            /** Brushes */
-            brushes: unknown;
-            /** Data */
-            data: unknown;
             /** Fixtureid */
             fixtureId: string;
+            /** Signals */
+            signals: {
+                [key: string]: unknown;
+            };
         };
         /** ShowPlayerEdit */
         ShowPlayerEdit: {
@@ -1758,9 +2262,12 @@ export interface components {
              * Rooms
              * @default [
              *       {
+             *         "fixtureGroups": [],
              *         "fixtures": [],
              *         "id": "default",
-             *         "name": "Default room"
+             *         "name": "Default room",
+             *         "previewLighting": false,
+             *         "scenery": []
              *       }
              *     ]
              */
@@ -1809,9 +2316,12 @@ export interface components {
              * Rooms
              * @default [
              *       {
+             *         "fixtureGroups": [],
              *         "fixtures": [],
              *         "id": "default",
-             *         "name": "Default room"
+             *         "name": "Default room",
+             *         "previewLighting": false,
+             *         "scenery": []
              *       }
              *     ]
              */
@@ -1854,32 +2364,62 @@ export interface components {
             /** Author */
             author?: string | null;
             /**
+             * Fixturegroups
+             * @default []
+             */
+            fixtureGroups?: components["schemas"]["FixtureGroup"][];
+            /**
              * Fixtures
              * @default []
              */
-            fixtures?: components["schemas"]["ShowFixture-Input"][];
+            fixtures?: (components["schemas"]["LedsBandFixture-Input"] | components["schemas"]["MovingHeadFixture-Input"] | components["schemas"]["DeviceFixture-Input"] | components["schemas"]["VideoPanelFixture-Input"])[];
             /** Genre */
             genre?: string | null;
             /** Id */
             id: string;
             /** Name */
             name: string;
+            /**
+             * Previewlighting
+             * @default false
+             */
+            previewLighting?: boolean;
+            /**
+             * Scenery
+             * @default []
+             */
+            scenery?: components["schemas"]["ScenicElement-Input"][];
         };
         /** ShowRoom */
         "ShowRoom-Output": {
             /** Author */
             author: string | null;
             /**
+             * Fixturegroups
+             * @default []
+             */
+            fixtureGroups: components["schemas"]["FixtureGroup"][];
+            /**
              * Fixtures
              * @default []
              */
-            fixtures: components["schemas"]["ShowFixture-Output"][];
+            fixtures: (components["schemas"]["LedsBandFixture-Output"] | components["schemas"]["MovingHeadFixture-Output"] | components["schemas"]["DeviceFixture-Output"] | components["schemas"]["VideoPanelFixture-Output"])[];
             /** Genre */
             genre: string | null;
             /** Id */
             id: string;
             /** Name */
             name: string;
+            /**
+             * Previewlighting
+             * @default false
+             */
+            previewLighting: boolean;
+            /**
+             * Scenery
+             * @default []
+             */
+            scenery: components["schemas"]["ScenicElement-Output"][];
         };
         /** ShowRoomFrame */
         ShowRoomFrame: {
@@ -1973,11 +2513,12 @@ export interface components {
             graph: components["schemas"]["Graph-Input"];
             /** Id */
             id: string;
+            metadata?: components["schemas"]["TemplateMetadata-Input"] | null;
             /** Name */
             name: string;
             /** Outputs */
             outputs: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["LedsBandOutput-Input"] | components["schemas"]["MovingHeadOutput-Input"] | components["schemas"]["DeviceOutput"] | components["schemas"]["PanelOutput-Input"];
             };
             /** Roomid */
             roomId?: string | null;
@@ -1987,11 +2528,12 @@ export interface components {
             graph: components["schemas"]["Graph-Output"];
             /** Id */
             id: string;
+            metadata: components["schemas"]["TemplateMetadata-Output"] | null;
             /** Name */
             name: string;
             /** Outputs */
             outputs: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["LedsBandOutput-Output"] | components["schemas"]["MovingHeadOutput-Output"] | components["schemas"]["DeviceOutput"] | components["schemas"]["PanelOutput-Output"];
             };
             /** Roomid */
             roomId: string | null;
@@ -2167,6 +2709,69 @@ export interface components {
              */
             remove?: components["schemas"]["Endpoint"][];
         };
+        /** SubgraphBody */
+        SubgraphBody: {
+            /** Configurechild */
+            configureChild?: string | null;
+            connect?: components["schemas"]["ConnectionAdd"] | null;
+            /** Disconnect */
+            disconnect?: string | null;
+            /** Historygroup */
+            historyGroup?: number | null;
+            previous?: components["schemas"]["SubgraphDefinition-Input"] | null;
+            /**
+             * Recordhistory
+             * @default true
+             */
+            recordHistory?: boolean;
+            subgraph: components["schemas"]["SubgraphDefinition-Input"];
+        };
+        /** SubgraphDefinition */
+        "SubgraphDefinition-Input": {
+            graph: components["schemas"]["Graph-Input"];
+            /** @default null */
+            input?: components["schemas"]["Endpoint"] | null;
+            /** @default null */
+            output?: components["schemas"]["Endpoint"] | null;
+        };
+        /** SubgraphDefinition */
+        "SubgraphDefinition-Output": {
+            graph: components["schemas"]["Graph-Output"];
+            /** @default null */
+            input?: components["schemas"]["Endpoint"] | null;
+            /** @default null */
+            output?: components["schemas"]["Endpoint"] | null;
+        };
+        /** SubgraphUpdate */
+        SubgraphUpdate: {
+            /**
+             * Configurechild
+             * @default null
+             */
+            configureChild?: string | null;
+            /** @default null */
+            connect?: components["schemas"]["ConnectionAdd"] | null;
+            /**
+             * Disconnect
+             * @default null
+             */
+            disconnect?: string | null;
+            /**
+             * Historygroup
+             * @default null
+             */
+            historyGroup?: number | null;
+            /** Nodeid */
+            nodeId: string;
+            /** @default null */
+            previous?: components["schemas"]["SubgraphDefinition-Input"] | null;
+            /**
+             * Recordhistory
+             * @default true
+             */
+            recordHistory?: boolean;
+            subgraph: components["schemas"]["SubgraphDefinition-Input"];
+        };
         /** TemplateClip */
         "TemplateClip-Input": {
             /**
@@ -2321,6 +2926,128 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VideoPanelFixture */
+        "VideoPanelFixture-Input": {
+            /**
+             * Columns
+             * @default 16
+             */
+            columns?: number;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "led_video_panel";
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position?: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Rotation
+             * @default [
+             *       0,
+             *       0,
+             *       0
+             *     ]
+             */
+            rotation?: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Rows
+             * @default 16
+             */
+            rows?: number;
+            /**
+             * Size
+             * @default [
+             *       2,
+             *       1,
+             *       0.08
+             *     ]
+             */
+            size?: [
+                number,
+                number,
+                number
+            ];
+        };
+        /** VideoPanelFixture */
+        "VideoPanelFixture-Output": {
+            /**
+             * Columns
+             * @default 16
+             */
+            columns: number;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "led_video_panel";
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Rotation
+             * @default [
+             *       0,
+             *       0,
+             *       0
+             *     ]
+             */
+            rotation: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Rows
+             * @default 16
+             */
+            rows: number;
+            /**
+             * Size
+             * @default [
+             *       2,
+             *       1,
+             *       0.08
+             *     ]
+             */
+            size: [
+                number,
+                number,
+                number
+            ];
         };
         /** ViewUi */
         ViewUi: {
@@ -2841,6 +3568,39 @@ export interface operations {
             };
         };
     };
+    group_nodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeIds"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     paste_nodes: {
         parameters: {
             query?: never;
@@ -3157,6 +3917,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_subgraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubgraphBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
                 };
             };
             /** @description Validation Error */
@@ -3574,6 +4369,39 @@ export interface operations {
             };
         };
     };
+    template_version: {
+        parameters: {
+            query?: {
+                roomId?: string;
+            };
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeAsset-Output"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     prepare_template: {
         parameters: {
             query: {
@@ -3706,7 +4534,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NodeAsset"];
+                "application/json": components["schemas"]["NodeAsset-Input"];
             };
         };
         responses: {
@@ -3717,6 +4545,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TemplateEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    template_by_name: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             /** @description Validation Error */

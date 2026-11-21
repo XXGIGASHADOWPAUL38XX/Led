@@ -38,6 +38,8 @@ def main():
             'metadata': {'name': name, 'genre': None, 'author': 'Expert', 'roomId': 'default', 'description': None}}})
 
     with TemporaryDirectory(prefix='led-player-templates-') as directory:
+        mapped = Path(__file__).resolve().parents[2] / 'templates' / 'mapped_rms.led'
+        Path(directory, mapped.name).write_bytes(mapped.read_bytes())
         for name, color in [('Green wash', [0, 255, 0, 255]), ('Blue wash', [0, 0, 255, 255]), ('legacy', [255, 0, 0, 255])]:
             Path(directory, f'{name}.led').write_bytes(saved_template(name, color, legacy=name == 'legacy'))
         server = Server(runtime, templates=TemplateLibrary(directory=directory))

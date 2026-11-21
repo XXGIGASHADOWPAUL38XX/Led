@@ -332,6 +332,10 @@ export function FieldControl({
           integer={element.dtype ? /[iu]/.test(element.dtype) : false}
         />
       );
+    case "number-list":
+      return (
+        <ArrayElement {...common} integerList value={value as number[]} onValueChange={commit} min={element.min ?? 0} />
+      );
     case "shape":
       return <ArrayElement {...common} shape value={value as number[]} onValueChange={commit} />;
     case "curve": {
@@ -393,7 +397,7 @@ export function FieldControl({
     case "clustering":
       return (
         <ClusteringControl
-          nodeId={node.id}
+          node={node}
           value={value as ClusteringInput[]}
           onChange={onChange}
           onCommit={onCommit}

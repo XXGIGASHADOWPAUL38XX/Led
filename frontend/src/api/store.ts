@@ -1,3 +1,4 @@
+import { NodeDocumentStore } from "./node-document";
 import { createHttpClient, refusal, unwrap } from "./client.ts";
 import { BackendConnection, type ConnectionStatus } from "./connection.ts";
 import { SequencerStore, type ShowFrame } from "./sequencer.ts";
@@ -15,6 +16,8 @@ import type {
   GraphNode,
   Connection,
   GraphPatch,
+  SubgraphDefinition,
+  SubgraphEdit,
 } from "./protocol.ts";
 import {
   encodeTemplate,
@@ -84,6 +87,7 @@ export class BackendStore {
   private streamReady = false;
   readonly connection: BackendConnection;
   readonly sequencer: SequencerStore;
+  readonly nodeDocuments: NodeDocumentStore;
   readonly http: ReturnType<typeof createHttpClient>;
 
   constructor(
@@ -117,6 +121,7 @@ export class BackendStore {
       },
     );
     this.sequencer = new SequencerStore(this.http, this.connection);
+    this.nodeDocuments = new NodeDocumentStore(this);
   }
 
   private headers() {
@@ -189,6 +194,8 @@ export class BackendStore {
 
   /** Graph edits over HTTP; their effects reach every tab, this one included, as WebSocket patches. */
   readonly graph = {
+    groupNodes: (nodeIds: string[]) =>
+      this.attempt(this.http.POST("/api/v1/graph/map-group", { body: { nodeIds }, headers: this.headers() })),
     undo: () => this.attempt(this.http.POST("/api/v1/graph/undo", { headers: this.headers() })),
     copy: (nodeIds: string[]) =>
       this.attempt(this.http.POST("/api/v1/graph/copy", { body: { nodeIds }, headers: this.headers() })),
@@ -214,6 +221,19 @@ export class BackendStore {
         this.http.PUT("/api/v1/nodes/{nodeId}/parameters", {
           params: { path: { nodeId } },
           body: { parameters },
+          headers: this.headers(),
+        }),
+      ),
+    updateSubgraph: (
+      nodeId: string,
+      previous: SubgraphDefinition | null,
+      subgraph: SubgraphDefinition,
+      edit?: SubgraphEdit,
+    ) =>
+      this.attempt(
+        this.http.PUT("/api/v1/nodes/{nodeId}/subgraph", {
+          params: { path: { nodeId } },
+          body: { previous, subgraph, ...edit },
           headers: this.headers(),
         }),
       ),
@@ -315,12 +335,13 @@ export class BackendStore {
           },
         }),
       );
-      return new Uint8Array(await this.templates.read(entry.id));
+      return { id: entry.id, bytes: new Uint8Array(await this.templates.read(entry.id)) };
     },
-    read: async (templateId: string) => {
+    read: async (templateId: string, signal?: AbortSignal) => {
       const { data, error } = await this.http.GET("/api/v1/templates/{templateId}", {
         params: { path: { templateId } },
         parseAs: "arrayBuffer",
+        signal,
       });
       if (error !== undefined) throw Error(refusal(error));
       return data!;
@@ -380,13 +401,7 @@ export class BackendStore {
     queueMicrotask(() => {
       this.subscriptionsScheduled = false;
       if (this.status.connection !== "connected" || !this.streamReady || !this.snapshot) return;
-      const wanted = new Set(
-        [...this.streams]
-          .flatMap(([key, item]) =>
-            this.nodes.get(item.nodeId)?.ports.some((port) => port.name === item.element) ? [key] : [],
-          )
-          .sort(),
-      );
+      const wanted = new Set([...this.streams].flatMap(([key, item]) => (this.canStream(item) ? [key] : [])).sort());
       const add = [...wanted].filter((key) => !this.subscribed.has(key));
       const remove = [...this.subscribed].filter((key) => !wanted.has(key)).sort();
       if (!add.length && !remove.length) return;
@@ -412,6 +427,21 @@ export class BackendStore {
         },
       );
     });
+  }
+
+  private canStream({ nodeId, element }: Endpoint) {
+    const node = this.nodes.get(nodeId);
+    if (!node) return false;
+    if (!element.startsWith("@map/")) return node.ports.some((port) => port.name === element);
+    const [slice, child, port] = JSON.parse(element.slice(5)) as [number, string, string];
+    const definition = this.snapshot?.graph.nodes.find((item) => item.id === nodeId)?.subgraph;
+    const count =
+      definition?.input && definition.output
+        ? (node.ports.find((item) => item.name === "input_data")?.shape[0] ?? 1)
+        : 1;
+    return (
+      slice < count && node.children?.some((item) => item.id === child && item.ports.some((item) => item.name === port))
+    );
   }
 
   private updateNode(node: NodeDescriptor) {
@@ -509,6 +539,7 @@ export class BackendStore {
     for (const id of [...this.originals.keys()]) if (!kept.has(id)) this.forgetNode(id);
     this.pruneDisplay(kept);
     this.snapshot = {
+      ...this.snapshot,
       graph: {
         nodes: merge<GraphNode>(this.snapshot.graph.nodes, patch.nodes, patch.nodeOrder),
         connections: merge<Connection>(this.snapshot.graph.connections, patch.connections, patch.connectionOrder),
@@ -560,8 +591,17 @@ export class BackendStore {
     this.emit("status");
   }
   private receiveState(message: Message) {
-    if (message.payload.node) this.updateNode(message.payload.node as NodeDescriptor);
-    if (message.payload.positions && this.snapshot) {
+    const node = message.payload.node as NodeDescriptor | undefined;
+    if (node) this.updateNode(node);
+    if (!this.snapshot) return;
+    if (node) {
+      this.snapshot = {
+        ...this.snapshot,
+        nodes: this.snapshot.nodes.map((item) => (item.id === node.id ? node : item)),
+      };
+      this.syncSubscriptions();
+    }
+    if (message.payload.positions) {
       const positions = message.payload.positions as Record<string, [number, number]>;
       this.snapshot = {
         ...this.snapshot,
@@ -572,8 +612,8 @@ export class BackendStore {
           ),
         },
       };
-      this.emit("graph");
     }
+    if (node || message.payload.positions) this.emit("graph");
   }
   private receiveHistory(message: Message) {
     this.status = { ...this.status, canUndo: Boolean(message.payload.canUndo) };

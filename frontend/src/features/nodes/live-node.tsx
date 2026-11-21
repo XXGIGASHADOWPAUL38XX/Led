@@ -1,16 +1,45 @@
 import { Button } from "@/components/ui/button";
 import { useBackend } from "@/api/backend-context";
-import { useBackendNode } from "@/api/hooks";
+import { useBackendNode, useGraph } from "@/api/hooks";
 import { Node } from "./node";
 import { NodeFields } from "./node-fields";
-import { NodeView } from "./node-views";
+import { ArrayPortInspector, NodeView } from "./node-views";
 import { useCatalog } from "../catalog/catalog-context";
+import type { NodeDescriptor } from "@/api/protocol";
 
-export function LiveNode({ id, selected }: { id: string; selected: boolean }) {
-  const backend = useBackend();
+export function LiveNode({ id, selected, fixed = false }: { id: string; selected: boolean; fixed?: boolean }) {
   const node = useBackendNode(id);
-  const catalog = useCatalog();
   if (!node) return null;
+  return node.type === "StreamPlayer" ? (
+    <StreamPlayerCard node={node} selected={selected} fixed={fixed} />
+  ) : (
+    <NodeCard node={node} selected={selected} fixed={fixed} />
+  );
+}
+
+function StreamPlayerCard({ node, selected, fixed }: { node: NodeDescriptor; selected: boolean; fixed: boolean }) {
+  const roomId = useGraph()?.roomId;
+  return <NodeCard node={node} selected={selected} fixed={fixed} roomManaged={Boolean(roomId)} />;
+}
+
+export function NodeCard({
+  node,
+  selected,
+  fixed = false,
+  save,
+  remove,
+  roomManaged,
+}: {
+  node: NodeDescriptor;
+  selected: boolean;
+  fixed?: boolean;
+  save?: (parameters: Record<string, unknown>) => Promise<unknown>;
+  remove?: () => void;
+  roomManaged?: boolean;
+}) {
+  const backend = useBackend();
+  const catalog = useCatalog();
+  const id = node.id;
   const definition = catalog[node.type];
   if (!definition) return <p role="alert">Missing UI definition for {node.type}</p>;
   // Dynamic stems and argument ports follow the live processing schema.
@@ -57,7 +86,8 @@ export function LiveNode({ id, selected }: { id: string; selected: boolean }) {
     <Node
       id={id}
       selected={selected}
-      title={definition.title}
+      fixed={fixed}
+      title={node.displayName ?? definition.title}
       description={definition.description}
       inputs={node.ports
         .filter(
@@ -66,12 +96,10 @@ export function LiveNode({ id, selected }: { id: string; selected: boolean }) {
             !shown.has(port.name) &&
             !definition.fields.some((field) => field.portsPrefix && port.name.startsWith(field.portsPrefix)),
         )
-        .map((port) => port.name)}
+        .map((port) => ({ name: port.name, shape: port.accepts ?? port.shape }))}
     >
       <div className="flex items-center justify-between text-2xs text-muted-foreground">
-        <span>
-          {definition.category} · {id}
-        </span>
+        <span>{node.displayName ? definition.title : `${definition.category} · ${id}`}</span>
         {node.managedBy ? (
           <a href={node.managedRoute} className="underline">
             Managed by room
@@ -81,7 +109,8 @@ export function LiveNode({ id, selected }: { id: string; selected: boolean }) {
             variant="destructive"
             size="sm"
             onClick={() => {
-              void backend.graph.removeNode(id);
+              if (remove) remove();
+              else void backend.graph.removeNode(id);
             }}
             aria-label={`Remove ${id}`}
           >
@@ -89,8 +118,8 @@ export function LiveNode({ id, selected }: { id: string; selected: boolean }) {
           </Button>
         )}
       </div>
-      <NodeFields key={node.id} node={node} definition={definition} />
-      {definition.actions && (
+      <NodeFields key={node.id} node={node} definition={definition} save={save} />
+      {!save && !roomManaged && definition.actions && (
         <div className="flex gap-2">
           {definition.actions.map((action) => (
             <Button
@@ -113,6 +142,7 @@ export function LiveNode({ id, selected }: { id: string; selected: boolean }) {
           hidePort={inlineOutputs.has(view.data ?? "")}
         />
       ))}
+      <ArrayPortInspector node={node} views={views} />
     </Node>
   );
 }

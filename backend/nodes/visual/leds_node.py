@@ -5,11 +5,13 @@ class LedsNode(PointCountNode):
 
     Inputs `data` and `brushes` provide arrays; `number_points` records the
     light count. The node performs no rendering or signal transformation."""
+    workspace_side = 'right'
+    fixture_kind = 'leds_band'
     nodeName = 'LedsNode'
     legacy_names = ('BarGraphChart',)
     ui = {
         "title": "LEDs",
-        "description": "Display LED brightness and RGBA colors in the workspace and default festival room.",
+        "description": "Display LED brightness and RGBA colors.",
         "category": "visual",
         "fields": [
             {"name": "data", "control": "port"},

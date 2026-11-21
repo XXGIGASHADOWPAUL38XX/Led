@@ -8,7 +8,7 @@ export type ShowProject = components["schemas"]["ShowProject-Output"];
 export type PlayerInstance = components["schemas"]["ShowSource-Output"];
 export type ShowTrack = components["schemas"]["ShowTrack-Output"];
 export type ShowRoom = components["schemas"]["ShowRoom-Output"];
-export type ShowFixture = components["schemas"]["ShowFixture-Output"];
+export type ShowFixture = ShowRoom["fixtures"][number];
 export type ShowTemplate = components["schemas"]["ShowTemplate-Output"];
 export type TemplateClip = components["schemas"]["TemplateClip-Output"];
 export type ShowSnapshot = components["schemas"]["ShowSnapshot"];
@@ -180,9 +180,9 @@ export class SequencerStore {
     for (const room of frame.rooms) {
       this.receiveRoom(room);
       for (const value of room.values)
-        for (const element of ["data", "brushes"] as const) {
+        for (const [element, signal] of Object.entries(value.signals)) {
           const name = key(room.roomId, value.fixtureId, element);
-          this.arrays.set(name, value[element] as ArrayValue);
+          this.arrays.set(name, signal as ArrayValue);
           this.emit(`array:${name}`);
         }
     }

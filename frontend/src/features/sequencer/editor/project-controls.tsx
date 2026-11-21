@@ -12,7 +12,7 @@ export function ProjectControls() {
   return (
     <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2">
       <Link
-        to="/"
+        to="/node"
         className="mr-1 rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
         Workspace

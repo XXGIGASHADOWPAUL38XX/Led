@@ -27,6 +27,8 @@ class Router:
             "node.configure": handlers.node_configure, "node.start": handlers.node_start, "node.stop": handlers.node_stop,
             "node.recalibrate": handlers.node_recalibrate,
             "connection.add": handlers.connection_add, "connection.remove": handlers.connection_remove,
+            "subgraph.update": handlers.subgraph_update,
+            "subgraph.group": handlers.subgraph_group,
             "element.set": handlers.element_set, "streams.update": handlers.streams_update, "frame.ack": handlers.frame_ack,
             "player.play": handlers.player_play, "player.pause": handlers.player_pause,
             "player.seek": handlers.player_seek, "player.search": handlers.player_search,

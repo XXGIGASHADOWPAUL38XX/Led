@@ -28,16 +28,12 @@ function context() {
 
 test("alternating axes cross in one grid and retain independent live dots", () => {
   const ctx = context();
-  const inputs = ["RMS", "Frequency", "Entropy", "Flux"].map((nodeId) => ({
-    source: { nodeId, element: "data" },
-    interval: [0, 1],
-  }));
   drawClustering(
     ctx,
     300,
     300,
     { dtype: "<f4", shape: [4, 2], data: new Float32Array([0.5, 0.5, 2, 0.75, -1, 0, 1, 1]) },
-    inputs,
+    4,
   );
   assert.deepEqual(ctx.lines, [
     [24, 108, 276, 108],
@@ -56,6 +52,6 @@ test("alternating axes cross in one grid and retain independent live dots", () =
 
 test("waiting data draws no invalid dots", () => {
   const ctx = context();
-  drawClustering(ctx, 300, 72, null, [{ source: null, interval: [0, 1] }]);
+  drawClustering(ctx, 300, 72, null, 1);
   assert.equal(ctx.dots.length, 0);
 });

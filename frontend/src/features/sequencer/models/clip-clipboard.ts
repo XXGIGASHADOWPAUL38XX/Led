@@ -1,4 +1,5 @@
 import type { ShowProject, TemplateClip } from "@/api/sequencer";
+import { matchesFixture } from "./clip-assignment";
 
 export const CLIP_MIME = "application/x-led-timeline-clip";
 export type ClipClipboard = { version: 1; roomId: string; clip: TemplateClip };
@@ -27,8 +28,8 @@ export function readClipClipboard(text: string, project: ShowProject): TemplateC
     const asset = project.templates.find((asset) => asset.id === clip.templateId)!;
     if (
       Object.keys(clip.bindings).length !== Object.keys(asset.outputs).length ||
-      !Object.entries(asset.outputs).every(([output, count]) =>
-        room.fixtures.some((fixture) => fixture.id === clip.bindings[output] && fixture.numberPoints === count),
+      !Object.entries(asset.outputs).every(([output, spec]) =>
+        room.fixtures.some((fixture) => fixture.id === clip.bindings[output] && matchesFixture(fixture, output, spec)),
       )
     )
       return null;

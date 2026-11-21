@@ -1,12 +1,19 @@
-from typing import Annotated, Any, Literal
-from pydantic import ConfigDict, Field, model_validator
-from ..schemas import Model, Graph, Finite
+from typing import Annotated, Any, ClassVar, Literal
+from pydantic import ConfigDict, Field, field_validator, model_validator
+from backend.nodes.visual.moving_head_beam_node import MovingHeadBeamNode
+from backend.nodes.visual.fixture_group_node import GROUP_MEMBER_LIMIT
+from backend.components.elements.parameters import validate_shape
+from backend.nodes.visual.festival_fixture_nodes import (
+    MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, StrobeFixtureNode, HazerNode, LedVideoPanelNode,
+)
+from ..schemas import Model, Graph, Finite, TemplateMetadata
 
 class ShowModel(Model):
     model_config = ConfigDict(extra='forbid', json_schema_serialization_defaults_required=True)
 
 Id = Annotated[str, Field(min_length=1, max_length=200)]
 Point = Annotated[list[Finite], Field(min_length=3, max_length=3)]
+Size = Annotated[list[Annotated[Finite, Field(gt=0, le=60)]], Field(min_length=3, max_length=3)]
 
 class ShowSource(ShowModel):
     id: Id
@@ -33,12 +40,133 @@ class ShowTrack(ShowModel):
     artist: str = ''
     durationMs: Annotated[int, Field(gt=0)]
 
-class ShowFixture(ShowModel):
+LedCount = Annotated[int, Field(ge=1, le=4096)]
+
+
+class LedsBandOutput(ShowModel):
+    kind: Literal['leds_band'] = 'leds_band'
+    numberPoints: LedCount
+
+
+class MovingHeadOutput(ShowModel):
+    kind: Literal['moving_head_beam', 'moving_head_spot', 'moving_head_wash', 'laser_projector'] = 'moving_head_beam'
+
+
+class DeviceOutput(ShowModel):
+    kind: Literal['strobe', 'hazer']
+
+
+PanelResolution = Annotated[int, Field(ge=1, le=128)]
+
+
+class PanelOutput(ShowModel):
+    kind: Literal['led_video_panel'] = 'led_video_panel'
+    rows: PanelResolution
+    columns: PanelResolution
+
+
+FixtureOutput = Annotated[LedsBandOutput | MovingHeadOutput | DeviceOutput | PanelOutput, Field(discriminator='kind')]
+
+OPTICAL_NODES = {node.fixture_kind: node for node in
+                 (MovingHeadBeamNode, MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode)}
+DEVICE_NODES = {node.fixture_kind: node for node in (StrobeFixtureNode, HazerNode)}
+
+
+class RoomFixture(ShowModel):
     id: Id
     name: str
-    numberPoints: Annotated[int, Field(ge=1, le=4096)]
     position: Point = [0, 1.6, -5]
+
+
+class LedsBandFixture(RoomFixture):
+    kind: Literal['leds_band'] = 'leds_band'
+    node_type: ClassVar[str] = 'LedsNode'
+    numberPoints: LedCount
     angle: Finite = 0
+    length: Annotated[Finite, Field(gt=0, le=30)] = 10
+    roll: Finite = 0
+
+    def node_parameters(self):
+        return {'number_points': self.numberPoints}
+
+    def signal_shapes(self):
+        return {'data': (self.numberPoints,), 'brushes': (self.numberPoints, 4)}
+
+    def output(self):
+        return LedsBandOutput(numberPoints=self.numberPoints)
+
+
+class MovingHeadFixture(RoomFixture):
+    kind: Literal['moving_head_beam', 'moving_head_spot', 'moving_head_wash', 'laser_projector']
+    rotation: Point = [25, 0, 0]
+    beamWidth: Annotated[Finite, Field(ge=0.25, le=75)] = 5
+    intensity: Annotated[Finite, Field(ge=0, le=10)] = 1
+
+    @property
+    def node_type(self):
+        return OPTICAL_NODES[self.kind].nodeName
+
+    def node_parameters(self):
+        return {}
+
+    def signal_shapes(self):
+        return OPTICAL_NODES[self.kind].input_shapes
+
+    def output(self):
+        return MovingHeadOutput(kind=self.kind)
+
+
+class DeviceFixture(RoomFixture):
+    kind: Literal['strobe', 'hazer']
+    rotation: Point = [0, 0, 0]
+    intensity: Annotated[Finite, Field(ge=0, le=10)] = 1
+
+    @property
+    def node_type(self):
+        return DEVICE_NODES[self.kind].nodeName
+
+    def node_parameters(self):
+        return {}
+
+    def signal_shapes(self):
+        return DEVICE_NODES[self.kind].input_shapes
+
+    def output(self):
+        return DeviceOutput(kind=self.kind)
+
+
+class VideoPanelFixture(RoomFixture):
+    kind: Literal['led_video_panel']
+    node_type: ClassVar[str] = LedVideoPanelNode.nodeName
+    rotation: Point = [0, 0, 0]
+    size: Size = [2, 1, 0.08]
+    rows: PanelResolution = 16
+    columns: PanelResolution = 16
+
+    def node_parameters(self):
+        return {'rows': self.rows, 'columns': self.columns}
+
+    def signal_shapes(self):
+        return {'pixels': (self.rows, self.columns, 3)}
+
+    def output(self):
+        return PanelOutput(rows=self.rows, columns=self.columns)
+
+
+ShowFixture = LedsBandFixture | MovingHeadFixture | DeviceFixture | VideoPanelFixture
+
+
+class ScenicElement(RoomFixture):
+    kind: Literal['tent', 'stage_deck', 'dj_booth', 'truss', 'pa_tower']
+    size: Size
+    rotation: Point = [0, 0, 0]
+
+
+class FixtureGroup(ShowModel):
+    id: Id
+    name: Annotated[str, Field(min_length=1)]
+    fixtureIds: Annotated[list[Id], Field(min_length=2, max_length=GROUP_MEMBER_LIMIT)]
+
 
 class ShowRoom(ShowModel):
     author: str | None = None
@@ -46,8 +174,35 @@ class ShowRoom(ShowModel):
     id: Id
     name: Annotated[str, Field(min_length=1)]
     fixtures: list[ShowFixture] = []
+    fixtureGroups: list[FixtureGroup] = []
+    scenery: list[ScenicElement] = []
+    previewLighting: bool = False
+
+    @model_validator(mode='after')
+    def validate_fixtures(self):
+        elements = [*self.fixtures, *self.scenery, *self.fixtureGroups]
+        ids = {element.id for element in elements}
+        if len(ids) != len(elements) or f'room-audio:{self.id}' in ids:
+            raise ValueError('Room elements require unique IDs distinct from the audio source')
+        fixtures = {fixture.id: fixture for fixture in self.fixtures}
+        assigned = set()
+        for group in self.fixtureGroups:
+            ids = set(group.fixtureIds)
+            if not ids <= fixtures.keys():
+                raise ValueError(f'{group.name} contains an unknown fixture')
+            if len(ids) != len(group.fixtureIds) or ids & assigned:
+                raise ValueError('A fixture can only belong to one group')
+            first = fixtures[group.fixtureIds[0]]
+            shapes = first.signal_shapes()
+            if any(fixtures[member].kind != first.kind or fixtures[member].signal_shapes() != shapes for member in ids):
+                raise ValueError(f'{group.name} requires fixtures of the same type and input shape')
+            for shape in shapes.values():
+                validate_shape((*shape, len(ids)))
+            assigned.update(ids)
+        return self
 
 class ShowTemplate(ShowModel):
+    metadata: TemplateMetadata | None = None
     roomId: str | None = None
 
     @model_validator(mode="before")
@@ -59,7 +214,15 @@ class ShowTemplate(ShowModel):
     id: Id
     name: str
     graph: Graph
-    outputs: dict[str, int]
+    outputs: dict[str, FixtureOutput]
+
+    @field_validator('outputs', mode='before')
+    @classmethod
+    def migrate_led_outputs(cls, outputs):
+        if type(outputs) is dict:
+            return {key: {'kind': 'leds_band', 'numberPoints': value} if type(value) is int else value
+                    for key, value in outputs.items()}
+        return outputs
 
 class TemplateClip(ShowModel):
     id: Id
@@ -117,10 +280,13 @@ class ShowProject(ShowModel):
             outputs = templates[clip.templateId].outputs
             fixtures = {fixture.id: fixture for fixture in rooms[clip.roomId].fixtures}
             if set(clip.bindings) != set(outputs) or len(set(clip.bindings.values())) != len(clip.bindings):
-                raise ValueError('Bind each LED output to a distinct room fixture')
+                raise ValueError('Bind each output to a distinct room fixture')
             for output, fixture_id in clip.bindings.items():
-                if fixture_id not in fixtures or fixtures[fixture_id].numberPoints != outputs[output]:
-                    raise ValueError('LED output and room fixture point counts must match')
+                spec = outputs[output]
+                if fixture_id not in fixtures or fixtures[fixture_id].output() != spec:
+                    raise ValueError('Fixture kind and signal dimensions must match the template output')
+                if spec.kind != 'leds_band' and fixture_id != output:
+                    raise ValueError('Bind the output to its room fixture ID')
             lanes.setdefault((clip.roomId, clip.occurrenceId), []).append(clip)
         for clips in lanes.values():
             ordered = sorted(clips, key=lambda clip: (clip.startMs, clip.id))
@@ -154,8 +320,7 @@ class ShowSnapshot(ShowModel):
 
 class ShowOutput(ShowModel):
     fixtureId: str
-    data: Any
-    brushes: Any
+    signals: dict[str, Any]
 
 class ShowRoomFrame(ShowRoomStatus):
     values: list[ShowOutput]

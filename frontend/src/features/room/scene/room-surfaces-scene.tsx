@@ -2,7 +2,7 @@ import { MeshReflectorMaterial } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import { DoubleSide } from "three";
 import { useRoomLighting } from "./lighting-context";
-import { roomSurfaces, surfaceGeometry, type RoomSurface } from "./room-surfaces";
+import { surfaceGeometry, type RoomSurface } from "./room-surfaces";
 
 function Surface({ surface, index }: { surface: RoomSurface; index: number }) {
   const lighting = useRoomLighting();
@@ -34,6 +34,6 @@ function Surface({ surface, index }: { surface: RoomSurface; index: number }) {
   );
 }
 
-export function RoomSurfacesScene() {
-  return roomSurfaces.map((surface, index) => <Surface key={surface.id} surface={surface} index={index} />);
+export function RoomSurfacesScene({ surfaces }: { surfaces: readonly RoomSurface[] }) {
+  return surfaces.map((surface, index) => <Surface key={surface.id} surface={surface} index={index} />);
 }
