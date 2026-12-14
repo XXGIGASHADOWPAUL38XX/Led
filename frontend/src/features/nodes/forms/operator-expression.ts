@@ -1,4 +1,4 @@
-import { isArrayValue } from "../../../api/protocol.ts";
+import { isArrayValue, toJson } from "../../../api/protocol.ts";
 
 export const expressionFunctions = [
   "abs",
@@ -22,8 +22,20 @@ export const expressionFunctions = [
   "array",
 ];
 export type ExpressionInput = { name: string; value: unknown; port?: string };
+export type BinaryOperation = { a: string; operator: string; b: string };
+const numberPattern = "[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?";
+export const arithmeticNumber = new RegExp(`^${numberPattern}$`);
+const operand = `(?:${numberPattern}|[A-Za-z_]\\w*)`;
+export const arithmeticOperand = new RegExp(`^${operand}$`);
+const binary = new RegExp(`^(${operand})\\s*([+*/-])\\s*(${operand})$`);
+
+export function readBinaryOperation(expression: string): BinaryOperation | null {
+  const match = binary.exec(expression.trim());
+  return match ? { a: match[1], operator: match[2], b: match[3] } : null;
+}
+
 const isInput = (value: unknown) => isArrayValue(value) || (typeof value === "object" && value !== null);
-const inputKey = (value: unknown) => JSON.stringify(value);
+const inputKey = (value: unknown) => JSON.stringify(toJson(value));
 export const nextInputName = (inputs: ExpressionInput[]) => {
   let index = inputs.length;
   while (inputs.some((input) => input.name === `v${index}`)) index++;
@@ -104,7 +116,21 @@ export function writeExpressions(outputs: ExpressionOutput[], inputs: Expression
   if (new Set(names).size !== names.length || names.some((name) => !/^[A-Za-z_]\w*$/.test(name))) {
     throw Error("Output names must be unique identifiers.");
   }
-  const groups = outputs.map((output) => ({ name: output.name, ...writeExpression(output.expression, inputs) }));
+  const resolveOperand = (token: string) => {
+    const input = inputs.find(({ name }) => name === token);
+    if (input) return input.value;
+    const value = Number(token);
+    if (!arithmeticNumber.test(token) || !Number.isFinite(value)) throw Error(`Invalid operand ${token}`);
+    return value;
+  };
+  const groups = outputs.map(({ name, expression }) => {
+    const parsed = readBinaryOperation(expression);
+    const { arguments: original } = writeExpression(expression, inputs);
+    return {
+      name,
+      arguments: parsed ? [resolveOperand(parsed.a), parsed.operator, resolveOperand(parsed.b)] : original,
+    };
+  });
   const ordered: ExpressionInput[] = [];
   for (const group of groups)
     for (const value of group.arguments) {

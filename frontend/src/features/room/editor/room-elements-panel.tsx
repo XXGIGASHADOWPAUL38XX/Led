@@ -7,6 +7,7 @@ import { AddRoomElement } from "./add-room-element";
 export function RoomElementsPanel() {
   const { elements } = useRoom();
   const { room, save, saving } = useRoomEditor();
+  const grouped = new Set(room?.fixtureGroups.flatMap((group) => group.fixtureIds));
   return (
     <aside
       aria-label="Room elements"
@@ -15,14 +16,21 @@ export function RoomElementsPanel() {
       <h2 className="text-sm font-semibold">Room elements</h2>
       <AddRoomElement />
       <FixtureGroupsEditor />
-      {room && room.fixtures.length > 0 && room.fixtureGroups.length === 0 && (
+      {room?.fixtures.some((fixture) => !grouped.has(fixture.id)) && (
         <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          Lighting preview
+          {grouped.size ? "Show ungrouped lighting" : "Show lighting"}
           <Switch
             checked={room.previewLighting}
             disabled={saving}
             onCheckedChange={(previewLighting) => {
-              void save((current) => ({ ...current, previewLighting })).catch(() => {});
+              void save((current) => ({
+                ...current,
+                previewLighting,
+                fixtureGroups: current.fixtureGroups.map((group) => ({
+                  ...group,
+                  previewLighting: group.previewLighting ?? current.previewLighting,
+                })),
+              })).catch(() => {});
             }}
           />
         </label>

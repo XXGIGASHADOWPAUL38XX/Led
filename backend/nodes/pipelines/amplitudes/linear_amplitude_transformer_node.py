@@ -17,6 +17,7 @@ class LinearAmplitudesTransformerNode(PointCountNode, AmplitudesTransformer):
 
     # Point count follows newly connected spectra and remains editable.
     nodeName = "LinearAmplitudesTransformer"
+    output_sizes = {'data': ('number_points', ())}
     ui = {'title': 'Linear Amplitudes Transformer',
      'description': 'Apply an exponent to a spectrum without changing its source.',
      'category': 'amplitudes',

@@ -1,17 +1,18 @@
 import { RoomDockNode } from "./room-dock-node";
 import { RoomDockPanel } from "./room-dock-panel";
 import { useRoomDocks, type WorkspaceNodeData } from "./use-room-docks";
-import { IconButton } from "@/components/ui/icon-button";
-import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Background,
   BackgroundVariant,
+  Panel,
   ReactFlow,
+  ViewportPortal,
   applyEdgeChanges,
   applyNodeChanges,
   useConnection,
   useNodesInitialized,
+  useOnViewportChange,
   useReactFlow,
   useStore,
   useUpdateNodeInternals,
@@ -28,6 +29,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type Ref,
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -39,7 +41,7 @@ import {
 import type { Endpoint, Graph, NodeDescriptor } from "@/api/protocol";
 import { useBackend } from "@/api/backend-context";
 import { useBackendStatus } from "@/api/hooks";
-import { compatiblePorts } from "@/features/nodes/configuration";
+import { compatiblePorts, scalarBroadcast } from "@/features/nodes/configuration";
 import { LiveNode } from "../nodes/live-node";
 import { MapSubgraphCard, MappedNodeCard } from "../nodes/map-subgraph-card";
 import {
@@ -57,30 +59,35 @@ import { isDialogOpen, isTyping } from "./shortcuts";
 import { compatibleTerminals, terminalKey } from "./terminal-compatibility";
 import { useNodeClipboard } from "./use-node-clipboard";
 import { WorkspaceContext } from "./workspace-context";
+import { WireBundleEdge, type WireBundle } from "./wire-bundle-edge";
 
 export type CanvasHandle = {
   insertionPosition: () => [number, number];
   focusedMapInsertion: () => { groupId: string; position: [number, number] } | null;
+  arrange: () => Promise<unknown>;
 };
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 2;
+const MODIFIER_KEYS = ["Control", "Meta"];
+const DELETE_KEYS = ["Delete", "Backspace"];
+const PAN_BUTTONS = [1, 2];
 const MapCanvas = createContext<{
   maps: MapProjection;
-  sizes: Map<string, { width: number; height: number }>;
   toggle: (id: string) => void;
 } | null>(null);
 
-function WorkspaceNode({ id, selected, data }: NodeProps<Node<WorkspaceNodeData>>) {
+const WorkspaceNode = memo(function WorkspaceNode({ id, selected, data }: NodeProps<Node<WorkspaceNodeData>>) {
   const map = useContext(MapCanvas);
   const group = map?.maps.groups.get(id);
   const child = map?.maps.children.get(id);
-  if (group) return <MapSubgraphCard group={group} {...map!.sizes.get(id)!} toggle={() => map!.toggle(id)} />;
+  if (group && data.mapSize) return <MapSubgraphCard group={group} {...data.mapSize} toggle={() => map!.toggle(id)} />;
   if (child) return <MappedNodeCard child={child} selected={selected} />;
   return data.dock ? <RoomDockNode id={id} dock={data.dock} /> : <LiveNode id={id} selected={selected} />;
-}
+});
 
 const nodeTypes = { live: WorkspaceNode };
+const edgeTypes = { wireBundle: WireBundleEdge };
 
 /** Mirror the backend graph; keep React Flow's own state (selection, measures, active drag) per id. */
 function toNodes(maps: MapProjection, previous: Node[]): Node[] {
@@ -116,6 +123,7 @@ const endpoint = (nodeId: string, element: string | null | undefined): Endpoint 
 const attached = (edge: Edge, key: string) =>
   terminalKey(endpoint(edge.source, edge.sourceHandle), "output") === key ||
   terminalKey(endpoint(edge.target, edge.targetHandle), "input") === key;
+const wirePair = (edge: Edge) => JSON.stringify([edge.source, edge.target]);
 
 export function WorkspaceCanvas({
   graph,
@@ -130,13 +138,14 @@ export function WorkspaceCanvas({
   const status = useBackendStatus();
   const flow = useReactFlow();
   const viewport = useViewport();
-  const { zoom } = viewport;
   const initialized = useNodesInitialized();
   const [collapsedMaps, setCollapsedMaps] = useState<ReadonlySet<string>>(() => new Set());
   const maps = useMemo(() => projectMapGroups(graph, collapsedMaps), [graph, collapsedMaps]);
   const [source, setSource] = useState(maps);
   const [nodes, setNodes] = useState(() => toNodes(maps, []));
   const [edges, setEdges] = useState(() => toEdges(maps, []));
+  const [showAllWires, setShowAllWires] = useState(false);
+  const [expandedBundle, setExpandedBundle] = useState<string | null>(null);
   if (source !== maps) {
     setSource(maps);
     setNodes((previous) => toNodes(maps, previous));
@@ -182,13 +191,50 @@ export function WorkspaceCanvas({
     }
     return result;
   }, [maps, nodes]);
-  const mapContext = useMemo(() => ({ maps, sizes, toggle }), [maps, sizes, toggle]);
-  const sizedNodes = nodes.map((node) => (sizes.has(node.id) ? { ...node, style: sizes.get(node.id) } : node));
-  const docks = useRoomDocks(wrapper, descriptors, sizedNodes, viewport);
-  const visibleEdges = useMemo(
-    () => edges.filter((edge) => !docks.hiddenIds.has(edge.source) && !docks.hiddenIds.has(edge.target)),
-    [edges, docks.hiddenIds],
+  const mapContext = useMemo(() => ({ maps, toggle }), [maps, toggle]);
+  const sizedNodes = useMemo(
+    () =>
+      sizes.size
+        ? nodes.map((node) => {
+            const mapSize = sizes.get(node.id);
+            return mapSize ? { ...node, data: { mapSize }, style: mapSize } : node;
+          })
+        : nodes,
+    [nodes, sizes],
   );
+  const docks = useRoomDocks(wrapper, descriptors, graph.nodes, sizedNodes, viewport);
+  const dockZoom = useRef(viewport.zoom);
+  const onViewportEnd = useCallback(
+    ({ zoom }: { zoom: number }) => {
+      if (zoom === dockZoom.current) return;
+      dockZoom.current = zoom;
+      updateNodeInternals([...docks.ids]);
+    },
+    [docks.ids, updateNodeInternals],
+  );
+  useOnViewportChange({ onEnd: onViewportEnd });
+  const visibleEdges = useMemo(() => {
+    const byId = new Map(descriptors.map((node) => [node.id, node]));
+    return edges.flatMap((edge) => {
+      if (docks.hiddenIds.has(edge.source) || docks.hiddenIds.has(edge.target)) return [];
+      const source = byId.get(edge.source)?.ports.find((port) => port.name === edge.sourceHandle);
+      const target = byId.get(edge.target);
+      const input = target?.ports.find((port) => port.name === edge.targetHandle);
+      const ariaLabel = `${edge.source}.${source?.displayName ?? edge.sourceHandle} → ${edge.target}.${input?.displayName ?? edge.targetHandle}`;
+      const count = source && input && scalarBroadcast(source, input);
+      if (!count) return [{ ...edge, ariaLabel }];
+      const label = `1 → ${count} ${target?.type === "FixtureGroup" ? "fixtures" : "values"}`;
+      return [
+        {
+          ...edge,
+          label,
+          ariaLabel: `${ariaLabel} · ${label}`,
+          labelStyle: { fill: "var(--foreground)", fontSize: 11 },
+          labelBgStyle: { fill: "var(--background)" },
+        },
+      ];
+    });
+  }, [edges, docks.hiddenIds, descriptors]);
   const processingGraph = useMemo(() => {
     const ids = new Set(descriptors.filter((node) => !node.workspaceSide).map((node) => node.id));
     return {
@@ -222,10 +268,19 @@ export function WorkspaceCanvas({
     },
     [maps],
   );
+  const layout = useCallback(() => {
+    const sizes = new Map(
+      flow
+        .getNodes()
+        .map((node) => [node.id, { width: node.measured?.width ?? 0, height: node.measured?.height ?? 0 }]),
+    );
+    return layoutGraph(processingGraph, sizes);
+  }, [flow, processingGraph]);
   useImperativeHandle(
     ref,
     () => ({
       insertionPosition,
+      arrange: () => backend.graph.move(layout()),
       focusedMapInsertion: () => {
         const group = groupAt(document.activeElement);
         if (!group) return null;
@@ -239,7 +294,7 @@ export function WorkspaceCanvas({
         return { groupId: group.id, position: [x, 0] };
       },
     }),
-    [flow, groupAt, insertionPosition, toggle],
+    [backend, flow, groupAt, insertionPosition, layout, toggle],
   );
   const selectNodes = useCallback(
     (ids: string[]) => setNodes((items) => items.map((node) => ({ ...node, selected: ids.includes(node.id) }))),
@@ -261,6 +316,7 @@ export function WorkspaceCanvas({
   const deleteWires = useCallback(
     async (deleted: Edge[]) => {
       for (const edge of deleted) {
+        if (edge.type === "wireBundle") continue;
         const wire = maps.wires.get(edge.id);
         if (wire) await disconnectMap(backend, wire);
         else await backend.graph.disconnect(edge.id);
@@ -280,6 +336,59 @@ export function WorkspaceCanvas({
         )
       : null,
   );
+  const selectionKey = useMemo(
+    () => JSON.stringify(nodes.filter(({ selected }) => selected).map(({ id }) => id)),
+    [nodes],
+  );
+  const displayedEdges = useMemo(() => {
+    const selectedNodes = new Set<string>(JSON.parse(selectionKey));
+    const selectedWire = visibleEdges.some(({ selected }) => selected);
+    const realIds = new Set(visibleEdges.map(({ id }) => id));
+    const originNode: string | undefined = origin ? JSON.parse(origin)[0] : undefined;
+    const pairs = new Map<string, Edge[]>();
+    for (const edge of visibleEdges) {
+      const key = wirePair(edge);
+      const wires = pairs.get(key);
+      if (wires) wires.push(edge);
+      else pairs.set(key, [edge]);
+    }
+    return [...pairs].flatMap(([key, wires]): Edge[] => {
+      const example = wires[Math.floor(wires.length / 2)];
+      const incident = selectedNodes.has(example.source) || selectedNodes.has(example.target);
+      const focus = selectedNodes.size > 0 || selectedWire;
+      const dim = (edge: Edge) =>
+        focus && !incident && !edge.selected ? { ...edge, style: { ...edge.style, opacity: 0.22 } } : edge;
+      if (
+        showAllWires ||
+        wires.length === 1 ||
+        key === expandedBundle ||
+        originNode === example.source ||
+        originNode === example.target ||
+        wires.some(({ selected }) => selected)
+      ) {
+        return wires.map(dim);
+      }
+      let id = `wireBundle:${key}`;
+      while (realIds.has(id)) id += "_";
+      const bundle: WireBundle = {
+        id,
+        type: "wireBundle",
+        source: example.source,
+        sourceHandle: example.sourceHandle,
+        target: example.target,
+        targetHandle: example.targetHandle,
+        selectable: false,
+        deletable: false,
+        reconnectable: false,
+        focusable: false,
+        data: {
+          signals: wires.map(({ ariaLabel }) => ariaLabel!),
+          expand: () => setExpandedBundle(key),
+        },
+      };
+      return [dim(bundle)];
+    });
+  }, [visibleEdges, selectionKey, origin, showAllWires, expandedBundle]);
   const compatible = useMemo(() => {
     if (!origin) return null;
     const [nodeId, element, direction] = JSON.parse(origin) as [string, string, "input" | "output"];
@@ -438,6 +547,7 @@ export function WorkspaceCanvas({
     const key = (event: KeyboardEvent) => {
       if (isTyping() || isDialogOpen()) return;
       if (event.key === "Escape") {
+        setExpandedBundle(null);
         setNodes((items) => items.map((node) => (node.selected ? { ...node, selected: false } : node)));
         setEdges((items) => items.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)));
       }
@@ -451,23 +561,6 @@ export function WorkspaceCanvas({
     return () => window.removeEventListener("keydown", key);
   }, [flow]);
 
-  const layout = useCallback(() => {
-    const sizes = new Map(
-      flow
-        .getNodes()
-        .map((node) => [node.id, { width: node.measured?.width ?? 0, height: node.measured?.height ?? 0 }]),
-    );
-    return layoutGraph(processingGraph, sizes);
-  }, [flow, processingGraph]);
-  const [arranging, setArranging] = useState(false);
-  const arrange = async () => {
-    setArranging(true);
-    try {
-      await backend.graph.move(layout());
-    } finally {
-      setArranging(false);
-    }
-  };
   // Graphs without positions (e.g. from the generator) are laid out once their nodes are measured.
   const arranged = useRef("");
   useEffect(() => {
@@ -487,62 +580,6 @@ export function WorkspaceCanvas({
   return (
     <MapCanvas value={mapContext}>
       <WorkspaceContext value={context}>
-        <div className="flex items-center gap-3">
-          {nodes.some((node) => node.selected && !node.parentId && !docks.ids.has(node.id)) && (
-            <Button variant="outline" onClick={() => void backend.graph.groupNodes(selectedNodes())}>
-              Group into Map Subgraph
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            loading={arranging}
-            disabled={!graph.nodes.length || status.connection !== "connected"}
-            onClick={() => {
-              void arrange();
-            }}
-          >
-            {arranging ? "Arranging…" : "Arrange nodes"}
-          </Button>
-          <div
-            role="group"
-            aria-label="Workspace zoom"
-            className="flex items-center rounded border border-border text-xs text-zinc-300"
-          >
-            <IconButton
-              size="default"
-              variant="ghost"
-              label="Zoom out"
-              disabled={zoom <= MIN_ZOOM}
-              onClick={() => void flow.zoomOut()}
-              className="rounded-none"
-            >
-              <Minus />
-            </IconButton>
-            <IconButton
-              size="default"
-              variant="ghost"
-              label="Reset zoom"
-              onClick={() => void flow.zoomTo(1)}
-              className="w-14 rounded-none font-mono text-2xs"
-            >
-              {Math.round(zoom * 100)}%
-            </IconButton>
-            <IconButton
-              size="default"
-              variant="ghost"
-              label="Zoom in"
-              disabled={zoom >= MAX_ZOOM}
-              onClick={() => void flow.zoomIn()}
-              className="rounded-none"
-            >
-              <Plus />
-            </IconButton>
-          </div>
-        </div>
-        <p className="text-2xs text-muted-foreground">
-          Drag empty space to select nodes · Ctrl/Cmd-click to extend selection · Drag a node header to move the
-          selection · Drag terminals to connect · Click a terminal to select its wires
-        </p>
         <div
           ref={wrapper}
           onPointerDownCapture={(event) => {
@@ -556,26 +593,17 @@ export function WorkspaceCanvas({
           onPointerMove={(event) => {
             pointer.current = { x: event.clientX, y: event.clientY };
           }}
-          className="relative h-[75vh] min-h-48 overflow-hidden rounded-xl border border-white/5"
+          className="relative min-h-0 flex-1 overflow-hidden border-y border-border"
         >
-          {!!docks.leftWidth && (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 left-0 bg-card/50"
-              style={{ width: docks.leftWidth }}
-            />
-          )}
-          {!!docks.rightWidth && (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 right-0 bg-card/50"
-              style={{ width: docks.rightWidth }}
-            />
-          )}
           <ReactFlow
             nodes={docks.nodes}
-            edges={visibleEdges}
+            edges={displayedEdges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onEdgeClick={(_, edge) => {
+              if (edge.type === "wireBundle") (edge as WireBundle).data?.expand();
+            }}
+            onPaneClick={() => setExpandedBundle(null)}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
@@ -588,18 +616,63 @@ export function WorkspaceCanvas({
             onBeforeDelete={onBeforeDelete}
             onEdgesDelete={onEdgesDelete}
             connectOnClick={false}
-            deleteKeyCode={["Delete", "Backspace"]}
-            multiSelectionKeyCode={["Control", "Meta"]}
+            deleteKeyCode={DELETE_KEYS}
+            multiSelectionKeyCode={MODIFIER_KEYS}
             selectionOnDrag
-            panOnDrag={[1, 2]}
+            panOnDrag={PAN_BUTTONS}
             panOnScroll
-            zoomActivationKeyCode={["Control", "Meta"]}
+            zoomActivationKeyCode={MODIFIER_KEYS}
+            elevateNodesOnSelect={false}
+            zoomOnDoubleClick={false}
+            onlyRenderVisibleElements={initialized}
             minZoom={MIN_ZOOM}
             maxZoom={MAX_ZOOM}
             colorMode="dark"
             fitView={processingGraph.nodes.length > 0}
             fitViewOptions={fitOptions}
           >
+            <ViewportPortal>
+              {[
+                { key: "left", x: 0, width: docks.leftWidth },
+                { key: "right", x: docks.size.width - docks.rightWidth, width: docks.rightWidth },
+              ]
+                .filter(({ width }) => width > 0)
+                .map(({ key, x, width }) => (
+                  <div
+                    key={key}
+                    aria-hidden
+                    className="pointer-events-auto absolute z-10 bg-background"
+                    style={{
+                      left: (x - viewport.x) / viewport.zoom,
+                      top: -viewport.y / viewport.zoom,
+                      width: width / viewport.zoom,
+                      height: docks.size.height / viewport.zoom,
+                    }}
+                  />
+                ))}
+            </ViewportPortal>
+            {nodes.some((node) => node.selected && !node.parentId && !docks.ids.has(node.id)) && (
+              <Panel position="top-center">
+                <Button
+                  variant="outline"
+                  className="bg-card"
+                  onClick={() => void backend.graph.groupNodes(selectedNodes())}
+                >
+                  Group into Map Subgraph
+                </Button>
+              </Panel>
+            )}
+            <Panel position="top-right" style={{ right: docks.rightWidth }}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="bg-card"
+                aria-pressed={showAllWires}
+                onClick={() => setShowAllWires(!showAllWires)}
+              >
+                Show all wires
+              </Button>
+            </Panel>
             <Background
               style={{ clipPath: `inset(0 ${docks.rightWidth}px 0 ${docks.leftWidth}px)` }}
               variant={BackgroundVariant.Dots}

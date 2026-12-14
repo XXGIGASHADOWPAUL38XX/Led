@@ -51,10 +51,12 @@ export function Terminal({
   endpoint,
   direction,
   className = "",
+  displayName,
 }: {
   endpoint?: Endpoint;
   direction: "input" | "output";
   className?: string;
+  displayName?: string;
 }) {
   const enabled = useContext(NodeTerminalsContext);
   const workspace = useContext(WorkspaceContext);
@@ -69,7 +71,7 @@ export function Terminal({
   const linked = Boolean(key && workspace?.linked.has(key));
   const compatible =
     key && workspace?.compatible && workspace.origin !== key ? workspace.compatible.has(key) : undefined;
-  const label = `${endpoint ? `${endpoint.nodeId}.${endpoint.element} ` : ""}${direction}${linked ? " · connected" : ""}`;
+  const label = `${endpoint ? `${endpoint.nodeId}.${displayName ?? endpoint.element} ` : ""}${direction}${linked ? " · connected" : ""}`;
   return (
     <span
       data-terminal={key}

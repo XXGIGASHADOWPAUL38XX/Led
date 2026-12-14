@@ -2,7 +2,7 @@ import type { components } from "./schema";
 import type { createHttpClient } from "./client.ts";
 import { unwrap } from "./client.ts";
 import type { BackendConnection, ConnectionStatus } from "./connection.ts";
-import type { ArrayValue, Message } from "./protocol.ts";
+import type { ArrayValue, Endpoint, Message } from "./protocol.ts";
 
 export type ShowProject = components["schemas"]["ShowProject-Output"];
 export type PlayerInstance = components["schemas"]["ShowSource-Output"];
@@ -259,7 +259,7 @@ export class SequencerStore {
   }
   control(
     action: components["schemas"]["ShowControl"]["action"],
-    options: { positionMs?: number; volume?: number } = {},
+    options: { positionMs?: number; volume?: number; monitor?: Endpoint } = {},
   ) {
     return this.run(() =>
       showResponse(

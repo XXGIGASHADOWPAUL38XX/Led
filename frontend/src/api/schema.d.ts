@@ -793,6 +793,10 @@ export interface components {
             fields: components["schemas"]["FieldUi"][];
             /** Mapeligible */
             mapEligible: boolean;
+            /** Monitoroutputs */
+            monitorOutputs?: {
+                [key: string]: string;
+            } | null;
             /**
              * Roomonly
              * @default false
@@ -804,6 +808,18 @@ export interface components {
             type: string;
             /** Views */
             views: components["schemas"]["ViewUi"][];
+        };
+        /** ClipTransform */
+        ClipTransform: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "clip";
+            /** Max */
+            max: number;
+            /** Min */
+            min: number;
         };
         /** Connection */
         Connection: {
@@ -1005,6 +1021,12 @@ export interface components {
              * @default null
              */
             shape?: number[];
+            /**
+             * Shapemode
+             * @default null
+             * @enum {string}
+             */
+            shapeMode?: "auto" | "default" | "manual";
             /** Value */
             value: unknown;
         };
@@ -1062,6 +1084,13 @@ export interface components {
              */
             processing?: boolean;
         };
+        /** FieldCondition */
+        FieldCondition: {
+            /** Field */
+            field: string;
+            /** Value */
+            value: string | boolean | number;
+        };
         /** FieldUi */
         FieldUi: {
             /** Addport */
@@ -1073,7 +1102,7 @@ export interface components {
              * Control
              * @enum {string}
              */
-            control: "port" | "slider" | "switch" | "select" | "axis" | "text" | "color" | "interval" | "array" | "shape" | "number-list" | "curve" | "reference" | "node-reference" | "sequence" | "expression" | "clustering" | "blend" | "managed";
+            control: "port" | "slider" | "switch" | "select" | "segmented" | "axis" | "text" | "color" | "interval" | "array" | "shape" | "number-list" | "curve" | "reference" | "node-reference" | "sequence" | "expression" | "clustering" | "blend" | "stack" | "managed";
             /** Hidden */
             hidden?: boolean;
             /**
@@ -1110,6 +1139,7 @@ export interface components {
             step?: number;
             /** Unit */
             unit?: string;
+            visibleWhen?: components["schemas"]["FieldCondition"];
         };
         /** FixtureGroup */
         "FixtureGroup-Input": {
@@ -1258,6 +1288,18 @@ export interface components {
             ];
             /** @default null */
             subgraph?: components["schemas"]["SubgraphDefinition-Input"];
+            /**
+             * Transformgroups
+             * @default null
+             */
+            transformGroups?: components["schemas"]["TransformGroup"][];
+            /**
+             * Transforms
+             * @default null
+             */
+            transforms?: {
+                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+            };
             /** Type */
             type: string;
         };
@@ -1285,6 +1327,18 @@ export interface components {
             ];
             /** @default null */
             subgraph?: components["schemas"]["SubgraphDefinition-Output"];
+            /**
+             * Transformgroups
+             * @default null
+             */
+            transformGroups?: components["schemas"]["TransformGroup"][];
+            /**
+             * Transforms
+             * @default null
+             */
+            transforms?: {
+                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+            };
             /** Type */
             type: string;
         };
@@ -1746,6 +1800,18 @@ export interface components {
              * @default true
              */
             recordHistory?: boolean;
+            /**
+             * Transformgroups
+             * @default null
+             */
+            transformGroups?: components["schemas"]["TransformGroup"][] | null;
+            /**
+             * Transforms
+             * @default null
+             */
+            transforms?: {
+                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+            } | null;
         };
         /** NodeCreated */
         NodeCreated: {
@@ -1769,6 +1835,11 @@ export interface components {
             /** Id */
             id: string;
             /**
+             * Lookaheadframes
+             * @default null
+             */
+            lookaheadFrames?: number;
+            /**
              * Managedby
              * @default null
              */
@@ -1778,10 +1849,29 @@ export interface components {
              * @default null
              */
             managedRoute?: string;
+            /**
+             * Microphoneinput
+             * @default null
+             */
+            microphoneInput?: boolean | null;
             /** Ports */
             ports: components["schemas"]["PortDescriptor"][];
+            /**
+             * Transformgroups
+             * @default null
+             */
+            transformGroups?: components["schemas"]["TransformGroup"][];
+            /** Transforms */
+            transforms?: {
+                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+            };
             /** Type */
             type: string;
+            /**
+             * Warning
+             * @default null
+             */
+            warning?: string;
             /**
              * Workspaceside
              * @default null
@@ -1820,6 +1910,12 @@ export interface components {
              * @default true
              */
             recordHistory?: boolean;
+            /** Transformgroups */
+            transformGroups?: components["schemas"]["TransformGroup"][] | null;
+            /** Transforms */
+            transforms?: {
+                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+            } | null;
         };
         /** NodeRef */
         NodeRef: {
@@ -2015,15 +2111,40 @@ export interface components {
              * @enum {string}
              */
             direction: "in" | "out";
+            /**
+             * Displayname
+             * @default null
+             */
+            displayName?: string;
             /** Name */
             name: string;
+            /**
+             * Scalarbroadcast
+             * @default null
+             */
+            scalarBroadcast?: number;
             /** Shape */
             shape: number[];
+            /**
+             * Transformable
+             * @default null
+             */
+            transformable?: boolean;
             /**
              * Variadic
              * @default null
              */
             variadic?: boolean;
+        };
+        /** PowerTransform */
+        PowerTransform: {
+            /** Exponent */
+            exponent: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "power";
         };
         /** PreparedTemplate */
         PreparedTemplate: {
@@ -2039,6 +2160,57 @@ export interface components {
             ports: components["schemas"]["PortDescriptor"][];
             /** Type */
             type: string;
+        };
+        /** ReductionTransform */
+        ReductionTransform: {
+            /**
+             * Axes
+             * @default null
+             */
+            axes?: number[] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "average" | "max" | "median" | "min" | "sum";
+        };
+        /** RemapTransform */
+        RemapTransform: {
+            /** Inputrange */
+            inputRange: [
+                number,
+                number
+            ];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "remap";
+            /** Outputrange */
+            outputRange: [
+                number,
+                number
+            ];
+        };
+        /** ReshapeTransform */
+        ReshapeTransform: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "reshape";
+            /** Shape */
+            shape: number[];
+        };
+        /** ReverseTransform */
+        ReverseTransform: {
+            /** Axis */
+            axis: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "reverse";
         };
         /** Revision */
         Revision: {
@@ -2209,13 +2381,26 @@ export interface components {
              */
             recordHistory?: boolean;
         };
+        /** SelectTransform */
+        SelectTransform: {
+            /** Axis */
+            axis: number;
+            /** Index */
+            index: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "select";
+        };
         /** ShowControl */
         ShowControl: {
             /**
              * Action
              * @enum {string}
              */
-            action: "play" | "pause" | "stop" | "seek" | "volume";
+            action: "play" | "pause" | "stop" | "seek" | "volume" | "monitor";
+            monitor?: components["schemas"]["Endpoint"] | null;
             /** Positionms */
             positionMs?: number | null;
             /** Volume */
@@ -2230,6 +2415,15 @@ export interface components {
             /** Rooms */
             rooms: components["schemas"]["ShowRoomFrame"][];
             transport: components["schemas"]["ShowTransport"];
+        };
+        /** ShowMonitor */
+        ShowMonitor: {
+            /** Element */
+            element: string;
+            /** Nodeid */
+            nodeId: string;
+            /** Ready */
+            ready: boolean;
         };
         /** ShowOutput */
         ShowOutput: {
@@ -2610,6 +2804,7 @@ export interface components {
             epoch: number;
             /** Error */
             error: string;
+            monitor: components["schemas"]["ShowMonitor"] | null;
             /** Occurrenceid */
             occurrenceId: string | null;
             /** Playing */
@@ -2643,6 +2838,26 @@ export interface components {
              */
             roomIds?: string[];
         };
+        /** SliceTransform */
+        SliceTransform: {
+            /** Axis */
+            axis: number;
+            /**
+             * End
+             * @default null
+             */
+            end?: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "slice";
+            /**
+             * Start
+             * @default null
+             */
+            start?: number | null;
+        };
         /** Snapshot */
         Snapshot: {
             graph: components["schemas"]["Graph-Output"];
@@ -2653,6 +2868,14 @@ export interface components {
              * @default null
              */
             roomId?: string;
+        };
+        /** SpectrumTransform */
+        SpectrumTransform: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "log1p" | "nonzero_count" | "standard_deviation" | "unit_sum";
         };
         /**
          * StateUpdate
@@ -2867,6 +3090,16 @@ export interface components {
             /** Roomid */
             roomId: string | null;
         };
+        /** ThresholdTransform */
+        ThresholdTransform: {
+            /** Cutoff */
+            cutoff: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "threshold";
+        };
         /** Track */
         Track: {
             /** Artist */
@@ -2926,6 +3159,30 @@ export interface components {
             recordHistory?: boolean;
             /** Trackid */
             trackId?: string | null;
+        };
+        /** TransformGroup */
+        TransformGroup: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Source */
+            source: string;
+            /** Steps */
+            steps: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+        };
+        /** TransposeTransform */
+        TransposeTransform: {
+            /**
+             * Axes
+             * @default null
+             */
+            axes?: number[] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "transpose";
         };
         /** ValidationError */
         ValidationError: {
@@ -3072,7 +3329,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "bars" | "history" | "color" | "lights" | "trigger" | "meter" | "playlist" | "clustering" | "scatter" | "angle";
+            kind: "bars" | "history" | "waveform" | "color" | "lights" | "trigger" | "meter" | "playlist" | "clustering" | "scatter" | "angle" | "segment-groups" | "note-circle";
             /** Label */
             label?: string;
             /** Open */
@@ -3083,6 +3340,7 @@ export interface components {
             status?: string;
             /** Unit */
             unit?: string;
+            visibleWhen?: components["schemas"]["FieldCondition"];
             /** Xmaxfield */
             xMaxField?: string;
             /** Xminfield */
@@ -3092,6 +3350,31 @@ export interface components {
              * @enum {string}
              */
             xScale?: "linear" | "logarithmic";
+        };
+        /** WindowTransform */
+        WindowTransform: {
+            /**
+             * End
+             * @default 0
+             */
+            end?: number;
+            /** @default null */
+            frameSource?: components["schemas"]["Endpoint"];
+            /**
+             * Initial
+             * @default 0
+             */
+            initial?: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "window";
+            /**
+             * Start
+             * @default 0
+             */
+            start?: number;
         };
     };
     responses: never;

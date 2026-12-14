@@ -15,32 +15,35 @@ export function RoomStreamTransport({ roomId }: { roomId: string }) {
       trackOffsets(project?.tracks ?? []).map(({ track, offset }) => ({
         value: track.id,
         label: track.artist ? `${track.title} · ${track.artist}` : track.title,
-        positionMs: offset,
+        startMs: offset,
+        durationMs: track.durationMs,
       })),
     [project],
   );
   const active = store.roomId === roomId && project !== null;
+  const selected =
+    tracks.find((track) => track.value === transport?.occurrenceId) ??
+    (transport && transport.positionMs >= transport.durationMs ? tracks.at(-1) : tracks[0]);
   return (
-    <section aria-label="Room playback" className="rounded-lg border border-border bg-card px-3 py-2">
-      <div className="flex flex-wrap items-center gap-3">
-        <h3 className="text-xs font-medium">Room playback</h3>
+    <section aria-label="Room playback" className="w-full min-w-0 lg:w-auto lg:min-w-[28rem] lg:flex-1">
+      <div className="flex flex-wrap items-center gap-2">
         {active && tracks.length > 0 && (
           <div className="w-full min-w-0 sm:w-64">
             <SelectElement
               label="Music"
-              value={transport?.occurrenceId ?? ""}
+              value={selected?.value ?? ""}
               options={tracks}
               disabled={status.disabled}
               onValueChange={(value) => {
                 const track = tracks.find((track) => track.value === value);
-                if (track) void store.control("seek", { positionMs: track.positionMs });
+                if (track) void store.control("seek", { positionMs: track.startMs });
               }}
             />
           </div>
         )}
-        {active && <TransportBar compact />}
+        {active && selected && <TransportBar compact seekRange={selected} />}
         <Link
-          className="text-xs text-violet-300 hover:underline sm:ml-auto"
+          className="shrink-0 rounded text-xs text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           to={`/player#${encodeURIComponent(roomId)}`}
         >
           Open player

@@ -21,25 +21,37 @@ import {
 import type { BandLighting } from "./band-lighting.ts";
 import type { BeamLighting } from "./beam-lighting";
 import { LIGHT_ATLAS_SIZE, roomSurfaces, type RoomSurface } from "./room-surfaces.ts";
-import { lightingFragment, lightingVertex } from "./room-lighting-shader.ts";
+import { combineLightingFragment, lightingFragment, lightingVertex } from "./room-lighting-shader.ts";
 
-/** Bake diffuse surface illumination only when fixture output or placement changes. */
-export class RoomLighting {
-  readonly target = new WebGLRenderTarget(LIGHT_ATLAS_SIZE, LIGHT_ATLAS_SIZE, {
+const clearRoomExtinction = 0.03;
+// One optical depth over 12 m at full output keeps the far side of the room visible.
+const fullHazeExtinction = 1 / 12;
+
+function lightAtlas() {
+  return new WebGLRenderTarget(LIGHT_ATLAS_SIZE, LIGHT_ATLAS_SIZE, {
     type: HalfFloatType,
     minFilter: LinearFilter,
     magFilter: LinearFilter,
     depthBuffer: false,
     stencilBuffer: false,
   });
+}
+
+/** Keep independent diffuse lightmaps for LED bands and moving fixtures. */
+export class RoomLighting {
+  readonly target = lightAtlas();
+  private readonly bandTarget = lightAtlas();
+  private readonly beamTarget = lightAtlas();
   private readonly bands = new Map<BandLighting, { revision: number; matrix: Matrix4 }>();
   private readonly beams = new Map<BeamLighting, number>();
   private beamTexture = new DataTexture(new Float32Array(16), 4, 1, RGBAFormat, FloatType);
-  private dirty = true;
+  private bandsDirty = true;
+  private beamsDirty = true;
   private readonly hazers = new Map<string, number>();
   surfaces: readonly RoomSurface[] = roomSurfaces;
   get hazeDensity() {
-    return this.hazers.size ? 0.03 + Math.min(1, Math.max(...this.hazers.values())) * 0.26 : 0.23;
+    const output = Math.min(1, Math.max(0, ...this.hazers.values()));
+    return clearRoomExtinction + output * (fullHazeExtinction - clearRoomExtinction);
   }
   setHaze(id: string, density: number) {
     this.hazers.set(id, density);
@@ -73,6 +85,19 @@ export class RoomLighting {
       normals: { value: roomSurfaces.map((surface) => new Vector3(...surface.normal)) },
     },
   });
+  private readonly combineMaterial = new ShaderMaterial({
+    glslVersion: GLSL3,
+    vertexShader: lightingVertex,
+    fragmentShader: combineLightingFragment,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+    uniforms: {
+      bandLighting: { value: this.bandTarget.texture },
+      beamLighting: { value: this.beamTarget.texture },
+    },
+  });
+  private readonly quad = new Mesh(this.geometry, this.material);
   private readonly clearColor = new Color();
   private readonly viewport = new Vector4();
   private readonly scissor = new Vector4();
@@ -80,7 +105,7 @@ export class RoomLighting {
   constructor(surfaces: readonly RoomSurface[] = roomSurfaces) {
     this.setSurfaces(surfaces);
     this.target.texture.channel = 1;
-    this.scene.add(new Mesh(this.geometry, this.material));
+    this.scene.add(this.quad);
   }
 
   setSurfaces(surfaces: readonly RoomSurface[]) {
@@ -91,25 +116,26 @@ export class RoomLighting {
     uniforms.axesU.value = surfaces.map((surface) => new Vector3(...surface.u));
     uniforms.axesV.value = surfaces.map((surface) => new Vector3(...surface.v));
     uniforms.normals.value = surfaces.map((surface) => new Vector3(...surface.normal));
-    this.dirty = true;
+    this.bandsDirty = true;
+    this.beamsDirty = true;
   }
 
   register(band: BandLighting) {
     this.bands.set(band, { revision: -1, matrix: new Matrix4() });
-    this.dirty = true;
+    this.bandsDirty = true;
     return () => {
       this.bands.delete(band);
       if (this.material.uniforms.leds.value === band.texture) this.material.uniforms.leds.value = null;
-      this.dirty = true;
+      this.bandsDirty = true;
     };
   }
 
   registerBeam(beam: BeamLighting) {
     this.beams.set(beam, -1);
-    this.dirty = true;
+    this.beamsDirty = true;
     return () => {
       this.beams.delete(beam);
-      this.dirty = true;
+      this.beamsDirty = true;
     };
   }
 
@@ -134,6 +160,8 @@ export class RoomLighting {
       beam.energy.toArray(data, offset + 8);
       data[offset + 11] = beam.inner;
       data[offset + 12] = beam.gobo;
+      data[offset + 13] = beam.intensity;
+      data[offset + 14] = beam.extinction;
     }
     if (!count) return;
     const uniforms = this.material.uniforms;
@@ -144,21 +172,34 @@ export class RoomLighting {
     renderer.render(this.scene, this.camera);
   }
 
+  private renderBands(renderer: WebGLRenderer) {
+    const uniforms = this.material.uniforms;
+    uniforms.beamPass.value = false;
+    for (const [band, previous] of this.bands) {
+      uniforms.leds.value = band.texture;
+      uniforms.ledCount.value = band.count;
+      uniforms.bandLength.value = band.length;
+      uniforms.bandMatrix.value = band.matrix;
+      renderer.render(this.scene, this.camera);
+      previous.revision = band.revision;
+      previous.matrix.copy(band.matrix);
+    }
+  }
+
   render(renderer: WebGLRenderer) {
-    let changed = this.dirty;
     for (const [beam, revision] of this.beams) {
       if (beam.revision !== revision) {
-        changed = true;
+        this.beamsDirty = true;
         break;
       }
     }
     for (const [band, previous] of this.bands) {
       if (band.revision !== previous.revision || !band.matrix.equals(previous.matrix)) {
-        changed = true;
+        this.bandsDirty = true;
         break;
       }
     }
-    if (!changed) return;
+    if (!this.bandsDirty && !this.beamsDirty) return;
     const previousTarget = renderer.getRenderTarget();
     const autoClear = renderer.autoClear;
     const alpha = renderer.getClearAlpha();
@@ -167,24 +208,25 @@ export class RoomLighting {
     renderer.getViewport(this.viewport);
     renderer.getScissor(this.scissor);
     try {
-      renderer.setRenderTarget(this.target);
       renderer.setScissorTest(false);
       renderer.autoClear = false;
       renderer.setClearColor(0, 0);
-      renderer.clear();
-      this.material.uniforms.beamPass.value = false;
-      for (const [band, previous] of this.bands) {
-        const uniforms = this.material.uniforms;
-        uniforms.leds.value = band.texture;
-        uniforms.ledCount.value = band.count;
-        uniforms.bandLength.value = band.length;
-        uniforms.bandMatrix.value = band.matrix;
-        renderer.render(this.scene, this.camera);
-        previous.revision = band.revision;
-        previous.matrix.copy(band.matrix);
+      this.quad.material = this.material;
+      if (this.bandsDirty) {
+        renderer.setRenderTarget(this.bandTarget);
+        renderer.clear();
+        this.renderBands(renderer);
       }
-      this.renderBeams(renderer);
-      this.dirty = false;
+      if (this.beamsDirty) {
+        renderer.setRenderTarget(this.beamTarget);
+        renderer.clear();
+        this.renderBeams(renderer);
+      }
+      renderer.setRenderTarget(this.target);
+      this.quad.material = this.combineMaterial;
+      renderer.render(this.scene, this.camera);
+      this.bandsDirty = false;
+      this.beamsDirty = false;
     } finally {
       renderer.autoClear = autoClear;
       renderer.setRenderTarget(previousTarget);
@@ -197,12 +239,16 @@ export class RoomLighting {
 
   dispose() {
     this.target.dispose();
+    this.bandTarget.dispose();
+    this.beamTarget.dispose();
     this.geometry.dispose();
     this.material.dispose();
+    this.combineMaterial.dispose();
     this.beamTexture.dispose();
     this.bands.clear();
     this.beams.clear();
     this.hazers.clear();
-    this.dirty = true;
+    this.bandsDirty = true;
+    this.beamsDirty = true;
   }
 }

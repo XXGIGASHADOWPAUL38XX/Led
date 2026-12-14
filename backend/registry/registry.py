@@ -8,6 +8,8 @@ from backend.nodes.pipelines.difference_node import DifferenceNode
 from backend.nodes.broadcast.broadcast_indexes import BroadcastIndexesNode
 from backend.nodes.broadcast.broadcast_rescaler import BroadcastRescalerNode
 from backend.nodes.controllers import ESP32Node
+from backend.nodes.features.onset_gate import OnsetGateNode
+from backend.nodes.features.segment_clustering import SegmentClusteringNode
 from backend.nodes.features import (
     CrestFactorNode,
     EntropyNode,
@@ -28,6 +30,7 @@ from backend.group_nodes import (
 )
 from backend.nodes.pipelines.amplitudes.amplitude_level_function import AmplitudesLevelFunction
 from backend.nodes.pipelines.amplitudes.avg_frequencies import AvgFrequenciesNode
+from backend.nodes.pipelines.amplitudes.avg_amplitudes import AvgAmplitudesNode
 from backend.nodes.pipelines.amplitudes.linear_amplitude_transformer_node import LinearAmplitudesTransformerNode
 from backend.nodes.pipelines.amplitudes.freqscaled_amplitude_transformer_node import FreqScaledAmplitudesTransformerNode
 from backend.nodes.pipelines.amplitudes.fct_amplitude_transformer_node import FctAmplitudesTransformerNode
@@ -38,6 +41,8 @@ from backend.nodes.pipelines.auditory.rms import RMSPipelineNode
 from backend.nodes.pipelines.transforms.operator_node import OperatorPipelineNode
 from backend.nodes.pipelines.transforms.correlate_node import CorrelateNode
 from backend.nodes.pipelines.transforms.dimensional_flattening_node import DimensionalFlatteningNode
+from backend.nodes.pipelines.transforms.last_axis_split_node import LastAxisSplitNode
+from backend.nodes.pipelines.transforms.stack_node import StackNode
 from backend.nodes.pipelines.transforms.cosine_angle_node import CosineAngleNode
 from backend.nodes.pipelines.transforms.array_reshaper_node import ArrayReshaperNode
 from backend.nodes.pipelines.transforms.map_subgraph_node import MapSubgraphNode
@@ -48,7 +53,6 @@ from backend.nodes.pipelines.transforms.threshold_filter_node import ThresholdFi
 from backend.nodes.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
 from backend.nodes.pipelines.visual import RGBAPipelineNode, RollingNode
 from backend.nodes.playlist_player import SCPlaylistPlayer
-from backend.nodes.offline.stems_recognition import StemsRecognitionNode
 from backend.nodes.rainbow import GradiantNode, RainbowNode
 from backend.nodes.buffer import BufferNode
 from backend.nodes.group_node import GroupNode
@@ -57,6 +61,9 @@ from backend.nodes.pipelines import AmplitudesNode, SmoothingNode
 from backend.nodes.broadcast.broadcast_addition import BroadcastAdditionNode
 from backend.nodes.routing_node import GatheringNode
 from backend.nodes.stream import StreamPlayerNode, StreamMicNode
+from backend.nodes.stream.hs_tasnet_stem_node import HSTasNetStemNode
+from backend.nodes.stream.music_stems_node import MusicStemsNode
+from backend.nodes.stream.voice_isolator_node import VoiceIsolatorNode
 from backend.nodes.visual.leds_node import LedsNode
 from backend.nodes.visual.moving_head_beam_node import MovingHeadBeamNode
 from backend.nodes.visual.fixture_group_node import FixtureGroupNode
@@ -112,6 +119,8 @@ nodes = [
     EntropyNode,
     SpectralFluxNode,
     OnsetStrengthNode,
+    OnsetGateNode,
+    SegmentClusteringNode,
     SpectralCentroidNode,
     WindowNode,
     AveragedWindowFct,
@@ -134,6 +143,8 @@ nodes = [
     OperatorPipelineNode,
     CorrelateNode,
     DimensionalFlatteningNode,
+    LastAxisSplitNode,
+    StackNode,
     CosineAngleNode,
     ArrayReshaperNode,
     MapSubgraphNode,
@@ -142,14 +153,17 @@ nodes = [
     PeakFilterNode,
     ThresholdFilterNode,
     AvgFrequenciesNode,
+    AvgAmplitudesNode,
     LinearAmplitudesTransformerNode,
     FreqScaledAmplitudesTransformerNode,
     FctAmplitudesTransformerNode,
     AmplitudesLevelFunction,
     StreamPlayerNode,
+    HSTasNetStemNode,
+    MusicStemsNode,
+    VoiceIsolatorNode,
     StreamMicNode,
     SCPlaylistPlayer,
-    StemsRecognitionNode,
     RGBAPipelineNode,
     BroadcastFractionNode,
     BroadcastIndexesNode,

@@ -1,5 +1,6 @@
 from backend.components.elements.parameters import Parameter, DataElement, ReferenceElement
 from bisect import bisect_right
+from dataclasses import dataclass
 import threading
 from math import gcd
 from typing import Callable
@@ -12,6 +13,36 @@ from config import CHUNK_SIZE, SAMPLE_RATE, SEQUENCER_FRAME_MS
 from backend.updatable.updatable import AudioUpdatable
 from backend.components.elements.element_value import ElementValue
 from backend.overrides.CNode import CNode
+
+
+@dataclass(frozen=True, eq=False, slots=True)
+class PCMSpan:
+    audio: np.ndarray
+    start: int
+    end: int
+    epoch: tuple[int, int]
+    stride: int
+    track_start: int
+    track_end: int
+
+    @property
+    def origin(self):
+        return self.track_start // self.stride * self.stride
+
+    @property
+    def frame(self):
+        return (self.start - self.origin) // self.stride
+
+    @property
+    def last_frame(self):
+        return (self.track_end - 1 - self.origin) // self.stride
+
+    def at_frame(self, frame):
+        boundary = self.origin + frame * self.stride
+        start = max(boundary, self.track_start)
+        end = min(boundary + self.stride, self.track_end)
+        return PCMSpan(self.audio, start, end, self.epoch, self.stride, self.track_start, self.track_end)
+
 
 class StreamPlayerNode(CNode, AudioUpdatable):
     """Play stereo audio and expose channels-first blocks for analysis.
@@ -28,14 +59,17 @@ class StreamPlayerNode(CNode, AudioUpdatable):
     ui = {'title': 'Stream Player',
      'description': 'Play stereo audio and expose channels-first blocks. Each lookahead frame is 50 ms.',
      'category': 'stream',
+     'monitorOutputs': {'chunk': 'Mix'},
      'fields': [{'name': 'audio_in', 'control': 'port'},
                 {'name': 'sample_rate_in', 'control': 'port', 'unit': 'Hz'},
                 {'name': 'enqueue_token', 'control': 'port'},
                 {'name': 'sample_rate', 'control': 'slider', 'unit': 'Hz', 'rebuild': True},
                 {'name': 'chunk_size', 'control': 'slider', 'rebuild': True},
+                {'name': 'analysis_hop_ms', 'control': 'slider', 'label': 'Analysis hop', 'unit': 'ms', 'rebuild': True},
                 {'name': 'lookahead', 'label': 'Lookahead (frames)', 'control': 'number-list', 'rebuild': True},
                 {'name': 'user_callback', 'control': 'managed'}],
-     'views': [{'kind': 'meter', 'data': 'chunk_id', 'label': 'Chunk ID', 'open': False},
+     'views': [{'kind': 'bars', 'data': 'frame_clock', 'label': 'Analysis clock', 'open': False},
+               {'kind': 'meter', 'data': 'chunk_id', 'label': 'Chunk ID', 'open': False},
                {'kind': 'history', 'data': 'chunk', 'label': 'Chunk', 'open': False}],
      'actions': ['start', 'stop']}
 
@@ -49,6 +83,7 @@ class StreamPlayerNode(CNode, AudioUpdatable):
         alias: str | None = None,
         user_callback: Callable[[np.ndarray, int, object, object], None] | None = None,
         lookahead: tuple[int, ...] = (),
+        analysis_hop_ms: int = SEQUENCER_FRAME_MS,
     ) -> None:
         terminals = {
             "audio_in": {"io": "in"},
@@ -56,15 +91,21 @@ class StreamPlayerNode(CNode, AudioUpdatable):
             "enqueue_token": {"io": "in"},
             "chunk": {"io": "out"},
             "chunk_id": {"io": "out"},
+            "frame_clock": {"io": "out"},
         }
         super().__init__(self.nodeName, terminals=terminals, alias=alias)
         self.audio_in = DataElement(self, 'audio_in', ElementValue(audio_in))
         self.sample_rate_in = DataElement(self, 'sample_rate_in', ElementValue(sample_rate_in))
         self.enqueue_token = DataElement(self, 'enqueue_token', ElementValue(enqueue_token))
         self.sample_rate = Parameter(self, 'sample_rate', sample_rate, minimum=8000, maximum=192000, integer=True)
+        self.analysis_hop_ms = Parameter(self, 'analysis_hop_ms', analysis_hop_ms, minimum=5,
+                                         maximum=SEQUENCER_FRAME_MS, integer=True)
         self.chunk_size = Parameter(self, 'chunk_size', chunk_size, minimum=16, maximum=65536, integer=True)
         self.chunk = DataElement(self, 'chunk', ElementValue(np.zeros((2, chunk_size), dtype=np.float32)))
         self.chunk_id = DataElement(self, 'chunk_id', np.zeros(1, dtype=np.int64))
+        self.frame_clock = DataElement(self, 'frame_clock', np.full(4, -1.0))
+        self.replay_source = None
+        self.stem_snapshot = None
         self.lookahead = Parameter(self, 'lookahead', self._offsets(lookahead), kind='number-list', minimum=0, integer=True)
         self._lookahead_chunks = {}
         for index, offset in enumerate(self.lookahead.value, start=1):
@@ -82,6 +123,10 @@ class StreamPlayerNode(CNode, AudioUpdatable):
         self._cursor = 0
         self._stream = None
         self._running = False
+        self.replay = False
+        self._pcm_epoch = 0
+        self._pcm_span = None
+        self.output_underruns = 0
 
     @staticmethod
     def _offsets(value):
@@ -114,12 +159,43 @@ class StreamPlayerNode(CNode, AudioUpdatable):
             samples = frames * rate * SEQUENCER_FRAME_MS // 1000
             self._copy_chunk(chunk.value, audio, start + samples, track_end)
 
-    def publish_audio(self, audio, position):
+    def publish_audio(self, audio, position, discontinuity=False):
         """Publish analyzer windows from decoded audio at the stream's sample rate."""
-        start = int(position * self.sample_rate.value)
-        self._copy_chunk(self.chunk.value, audio, start, len(audio))
-        self._publish_lookahead(audio, start, len(audio))
+        rate = int(self.sample_rate.value)
+        hop = int(self.analysis_hop_ms.value)
+        stride = max(1, round(rate * hop / 1000))
+        start = int(position * rate) if hop == SEQUENCER_FRAME_MS else round(position * 1000 / hop) * stride
+        with self._lock:
+            if discontinuity:
+                self._pcm_epoch += 1
+            span = PCMSpan(audio, start, min(start + stride, len(audio)),
+                           (self._pcm_epoch, -1), stride, 0, len(audio))
+            self._pcm_span = span if span.end > span.start else None
+        self._write_analysis_outputs(span)
+
+    def publish_frame(self, span):
+        """Feed an isolated graph from decoded PCM without controlling playback."""
+        with self._lock:
+            self.replay = True
+            self._pcm_span = span
+        self._write_analysis_outputs(span)
+
+    def _write_clock(self, span):
+        if span is not None and span.end > span.start:
+            timestamp = (span.start - span.track_start) / int(self.sample_rate.value)
+            self.frame_clock.value[:] = (*span.epoch, span.frame, timestamp)
+        else:
+            self.frame_clock.value[:] = -1
+
+    def _write_analysis_outputs(self, span):
+        self._copy_chunk(self.chunk.value, span.audio, span.start, span.track_end)
+        self._publish_lookahead(span.audio, span.start, span.track_end)
+        self._write_clock(span)
         self.chunk_id.value[0] += 1
+
+    def pcm_span(self):
+        with self._lock:
+            return self._pcm_span
 
     def enqueue(self, audio, sr):
         arr = np.asarray(audio, dtype=np.float32)
@@ -138,25 +214,38 @@ class StreamPlayerNode(CNode, AudioUpdatable):
                     return (end - self._cursor) / float(self.sample_rate.value)
         return None
 
+    def _write_output(self, outdata, frames, status):
+        if status and status.output_underflow:
+            self.output_underruns += 1
+        end = min(self._cursor + frames, len(self._audio))
+        take = end - self._cursor
+        outdata[:take] = self._audio[self._cursor:end]
+        outdata[take:] = 0
+        self._cursor = end
+
     def _callback(self, outdata, frames, time, status):
         with self._lock:
-            end = min(self._cursor + frames, self._audio.shape[0])
-            take = max(0, end - self._cursor)
-            outdata[:] = 0
-            if take > 0:
-                outdata[:take] = self._audio[self._cursor:end]
-            block = outdata.T
-            chunk_len = self.chunk.value.shape[1]
-            self.chunk.value[:] = np.pad(block[:, :chunk_len], ((0, 0), (0, max(0, chunk_len - frames))))
+            start = self._cursor
+            self._write_output(outdata, frames, status)
+            end = self._cursor
+            track = bisect_right(self._song_ends, end - 1)
+            track_start = self._song_ends[track - 1] if track else 0
+            track_end = self._song_ends[track] if track < len(self._song_ends) else self._cursor
+            self._pcm_span = (PCMSpan(self._audio, max(start, track_start), end, (self._pcm_epoch, track),
+                                      frames, track_start, track_end) if end > start else None)
+            self._write_clock(self._pcm_span)
+            self._copy_chunk(self.chunk.value, outdata, 0, frames)
             if self._lookahead_chunks:
-                track = bisect_right(self._song_ends, self._cursor)
-                track_end = self._song_ends[track] if track < len(self._song_ends) else end
-                self._publish_lookahead(self._audio, self._cursor, track_end)
+                lookahead_track = bisect_right(self._song_ends, start)
+                lookahead_end = self._song_ends[lookahead_track] if lookahead_track < len(self._song_ends) else self._cursor
+                self._publish_lookahead(self._audio, start, lookahead_end)
             self.chunk_id.value[0] += 1
-            self._cursor = end
 
         if self.user_callback.value:
             self.user_callback.value(outdata, frames, time, status)
+
+    def _output_options(self):
+        return {'blocksize': int(self.chunk.value.shape[1])}
 
     def start(self):
         if self._running:
@@ -166,7 +255,7 @@ class StreamPlayerNode(CNode, AudioUpdatable):
             samplerate=int(self.sample_rate.value),
             channels=2,
             dtype="float32",
-            blocksize=int(self.chunk.value.shape[1]),
+            **self._output_options(),
         )
         self._stream.start()
         self._running = True
@@ -177,6 +266,10 @@ class StreamPlayerNode(CNode, AudioUpdatable):
             self._stream.close()
             self._stream = None
         self._running = False
+        with self._lock:
+            self._pcm_epoch += 1
+            self._pcm_span = None
+        self._write_clock(None)
 
     def c_update(self):
         token = int(self.enqueue_token.value)

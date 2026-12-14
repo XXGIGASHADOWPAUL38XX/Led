@@ -1,5 +1,14 @@
 import type { FieldDefinition } from "./definition.ts";
-import { isArrayValue } from "../../api/protocol.ts";
+import { isArrayValue, type NodeDescriptor } from "../../api/protocol.ts";
+
+export function visibleField(field: Pick<FieldDefinition, "hidden" | "visibleWhen">, node: NodeDescriptor, draft: Record<string, unknown> = {}) {
+  const condition = field.visibleWhen;
+  return (
+    !field.hidden &&
+    (!condition ||
+      condition.value === (draft[condition.field] ?? node.elements.find(({ name }) => name === condition.field)?.value))
+  );
+}
 
 export function completeConfiguration(fields: FieldDefinition[], draft: Record<string, unknown>) {
   return fields.every((field) => {
@@ -17,16 +26,22 @@ export function completeConfiguration(fields: FieldDefinition[], draft: Record<s
   });
 }
 
+export function scalarBroadcast(source: { shape: number[] }, target: { scalarBroadcast?: number }) {
+  return source.shape.every((dimension) => dimension === 1) ? target.scalarBroadcast : undefined;
+}
+
 export function compatiblePorts(
-  source: { shape: number[] },
+  source: { shape: number[]; adaptiveShape?: boolean },
   target: {
     shape: number[];
     accepts?: number[];
     acceptsShapes?: number[][];
     adaptiveShape?: boolean;
     variadic?: boolean;
+    scalarBroadcast?: number;
   },
 ) {
+  if (source.adaptiveShape || scalarBroadcast(source, target)) return true;
   if (target.acceptsShapes) {
     return (
       source.shape.every((dimension) => dimension > 0) &&

@@ -18,6 +18,7 @@ class GradiantNode(CNode):
     Changes regenerate the gradient."""
 
     nodeName = "Gradiant"
+    output_sizes = {'data': ('n_points', (3,))}
     ui = {
         "title": "Gradiant",
         "description": "Generate a spatial RGB gradient by interpolating in HSV color space.",
@@ -35,6 +36,7 @@ class GradiantNode(CNode):
                 "channels": ["color_out_red", "color_out_green", "color_out_blue"],
             },
             {"name": "cycle", "control": "slider"},
+            {"name": "mirror", "control": "switch", "label": "Mirror at center"},
             {"name": "color_in_red", "control": "port", "hidden": True},
             {"name": "color_in_green", "control": "port", "hidden": True},
             {"name": "color_in_blue", "control": "port", "hidden": True},
@@ -59,6 +61,7 @@ class GradiantNode(CNode):
         color_out_red=None,
         color_out_green=None,
         color_out_blue=None,
+        mirror=False,
     ) -> None:
         terminals = {
             "color_in": {"io": "in"},
@@ -71,12 +74,14 @@ class GradiantNode(CNode):
         self.color_in = RGBParameter(self, 'color_in', color_in, (color_in_red, color_in_green, color_in_blue))
         self.color_out = RGBParameter(self, 'color_out', color_out, (color_out_red, color_out_green, color_out_blue))
         self.cycle = Parameter(self, 'cycle', cycle, minimum=-10, maximum=10)
+        self.mirror = Parameter(self, 'mirror', mirror, kind='boolean')
         self.data = DataElement(self, 'data', ElementValue(np.zeros((int(self.n_points.value), 3), dtype=int)))
 
         self.n_points.valueChanged.connect(self.refresh_gradiant)
         self.color_in.connect(self.refresh_gradiant)
         self.color_out.connect(self.refresh_gradiant)
         self.cycle.valueChanged.connect(self.refresh_gradiant)
+        self.mirror.valueChanged.connect(self.refresh_gradiant)
         self.refresh_gradiant()
 
     def refresh_gradiant(self, *_args):
@@ -88,14 +93,18 @@ class GradiantNode(CNode):
         if self.data.value.shape != (n_points, 3):
             self.data.value = np.zeros((n_points, 3), dtype=int)
 
-        self.data.value[:] = self.build_rgb(n_points, self.color_in.value, self.color_out.value, self.cycle.value)
+        self.data.value[:] = self.build_rgb(n_points, self.color_in.value, self.color_out.value,
+                                           self.cycle.value, self.mirror.value)
 
     @staticmethod
-    def build_rgb(n_points, color_in, color_out, cycle=1):
+    def build_rgb(n_points, color_in, color_out, cycle=1, mirror=False):
         hsv_in = np.array(colorsys.rgb_to_hsv(*(np.asarray(color_in, dtype=float) / 255.0)))
         hsv_out = np.array(colorsys.rgb_to_hsv(*(np.asarray(color_out, dtype=float) / 255.0)))
-        offsets = np.linspace(0, 1, n_points)[:, None]
-        hsv = hsv_in + (hsv_out - hsv_in) * offsets * cycle
+        offsets = np.linspace(0, 1, n_points)
+        if mirror:
+            steps = np.arange(n_points)
+            offsets = np.minimum(steps, steps[::-1]) / max(1, (n_points - 1) // 2)
+        hsv = hsv_in + (hsv_out - hsv_in) * offsets[:, None] * cycle
         hsv[:, 0] %= 1.0
         hsv[:, 1:] = np.clip(hsv[:, 1:], 0, 1)
         rgb = np.array([colorsys.hsv_to_rgb(*point) for point in hsv]) * 255

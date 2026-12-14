@@ -1,4 +1,5 @@
 import re
+from operator import add, mul, sub, truediv
 import numpy as np
 
 from backend.components.elements import AnalysableElement
@@ -10,6 +11,27 @@ from backend.overrides.CNode import CNode
 from backend.pipelines.pipeline import AudioPipeline
 from .expression import FUNCTIONS, compile_expression
 
+ARITHMETIC = {'+': add, '-': sub, '*': mul, '/': truediv}
+
+
+def compile_operation(arguments, offset, variables):
+    if not arguments:
+        return lambda _values: 0
+    if (len(arguments) == 3 and type(arguments[1]) is str and arguments[1] in ARITHMETIC
+            and all(type(arguments[index]) is not str for index in (0, 2))):
+        apply = ARITHMETIC[arguments[1]]
+        first, second = f'__input_{offset}', f'__input_{offset + 2}'
+        return lambda values: apply(values[first], values[second])
+    expression = ' '.join(f'__input_{offset + index}' if type(argument) is not str else argument
+                          for index, argument in enumerate(arguments))
+    compiled = compile_expression(expression, variables)
+    namespace = {'__builtins__': {}, **FUNCTIONS}
+    return lambda values: eval(compiled, namespace, values)
+
+
+def local_result(value):
+    return value['result'] if type(value) is dict and set(value) == {'result'} else None
+
 
 class OperatorPipelineNode(CNode, AudioPipeline):
     """Evaluate several numeric expressions over shared linked inputs.
@@ -18,15 +40,15 @@ class OperatorPipelineNode(CNode, AudioPipeline):
     dictionaries with a unique output `name` and tokenized `arguments`.
     Tokens interleave expression fragments, constants, and source references.
     The UI exposes shared named inputs and one expression per output. Inputs
-    retain `_out` passthroughs. NumPy broadcasting determines each output shape;
-    supported numeric expressions are compiled once and evaluated every tick.
-    Legacy single-output graphs keep their original arguments and terminals.
+    retain `_out` passthroughs. Binary rows use direct arithmetic; saved expression
+    fragments use the legacy compiler. Each row publishes its transformed result
+    before the next row reads it.
     """
 
     nodeName = 'OperatorPipeline'
     ui = {
         "title": "Operator Pipeline",
-        "description": "Evaluate an expression assembled from Elements and literal tokens.",
+        "description": "Combine numeric signals and constants into one or more outputs.",
         "category": "transforms",
         "fields": [
             {"name": "operations", "control": "managed", "hidden": True},
@@ -38,7 +60,12 @@ class OperatorPipelineNode(CNode, AudioPipeline):
     }
     operations_string = ['(', '+', '-', '*', '**', '/', ')', '<', '<=', '==', '>=', '>', '&', '|']
 
-    def __init__(self, arguments=None, length=0, parent=None, alias=None, input_names=None, operations=None):
+    @classmethod
+    def construct_for_graph(cls, parameters, prepare_output):
+        return cls(**parameters, _prepare_output=prepare_output)
+
+    def __init__(self, arguments=None, length=0, parent=None, alias=None, input_names=None, operations=None,
+                 *, _prepare_output=None):
         arguments, operations = list(arguments or []), list(operations or [])
         groups = [arguments, *[operation['arguments'] for operation in operations]]
         all_arguments = [argument for group in groups for argument in group]
@@ -62,6 +89,7 @@ class OperatorPipelineNode(CNode, AudioPipeline):
         self.length = Parameter(self, 'length', length, minimum=0, maximum=4096, integer=True)
         self.add_element = DataElement(self, 'add_element', None, register_in_node=False)
         self.programs, self.variables, self.operation_elements = {}, {}, []
+        self.result_inputs = {}
         self.compiled = None
         names = ['data']
         for operation in operations:
@@ -72,15 +100,20 @@ class OperatorPipelineNode(CNode, AudioPipeline):
             self.pending_terminals[name] = {'io': 'out'}
         self.operation_elements = self.define_operation_elements(all_arguments)
         self.variables = {f'__input_{index}': element for index, element in enumerate(self.operation_elements)
-                          if type(all_arguments[index]) is not str}
+                          if element is not None and type(all_arguments[index]) is not str}
         offset = 0
         for name, group in zip(names, groups):
-            expression = ' '.join(f'__input_{offset + index}' if type(argument) is not str else argument
-                                  for index, argument in enumerate(group)) or '0'
-            self.programs[name] = compile_expression(expression, self.variables)
+            references = {f'__input_{offset + index}': result
+                          for index, argument in enumerate(group) if (result := local_result(argument)) is not None}
+            if any(type(result) is not str or result not in self.programs for result in references.values()):
+                raise ValueError(f'{name} may only use results from earlier operations')
+            self.result_inputs[name] = references
+            self.programs[name] = compile_operation(group, offset, self.variables.keys() | references.keys())
             offset += len(group)
             result = np.atleast_1d(self.evaluate_arguments(name)) if group else np.zeros(length if name == 'data' else 1)
             vars(self)[name] = AnalysableElement(self, name, ElementValue(result))
+            if _prepare_output is not None:
+                _prepare_output(self, name, vars(self)[name])
         self.compiled = self.programs['data']
 
     def argument_groups(self):
@@ -92,20 +125,27 @@ class OperatorPipelineNode(CNode, AudioPipeline):
 
     def c_update(self):
         values = {name: element.value for name, element in self.variables.items()}
-        for name, compiled in self.programs.items():
+        for name, apply in self.programs.items():
             if name == 'data' and not self.arguments.value:
                 continue
-            result = np.atleast_1d(eval(compiled, {'__builtins__': {}, **FUNCTIONS}, values))
+            values.update(self._result_values(name))
+            result = np.atleast_1d(apply(values))
             output = vars(self)[name]
             if result.shape != output.value.shape or result.dtype != output.value.dtype:
                 output.value = result
             else:
                 output.value[:] = result
+            if (transform := self.output_transforms.get(name)) is not None:
+                transform.c_update()
         return self.data
 
     def evaluate_arguments(self, name='data'):
-        return eval(self.programs[name], {'__builtins__': {}, **FUNCTIONS},
-                    {name: element.value for name, element in self.variables.items()})
+        return self.programs[name]({
+            **{name: element.value for name, element in self.variables.items()}, **self._result_values(name),
+        })
+
+    def _result_values(self, name):
+        return {key: self.stream_element(result).value for key, result in self.result_inputs[name].items()}
 
     def validate_parameters(self, changes):
         try:
@@ -145,7 +185,7 @@ class OperatorPipelineNode(CNode, AudioPipeline):
                     if isinstance(argument, Element) and self.resolve_element_name(argument) == name:
                         saved[index] = source
         node = next(node for node in self.get_nodes() if node.name() == source['nodeId'])
-        new_name = self.resolve_element_name(vars(node)[node.terminal_element_name(source['element'])])
+        new_name = self.resolve_element_name(node.stream_element(source['element']))
         return new_name, {} if name == 'add_element' else {f'{name}_out': f'{new_name}_out'}
 
     def configure_graph(self, graph, parameters):
@@ -154,7 +194,7 @@ class OperatorPipelineNode(CNode, AudioPipeline):
             for source in group:
                 if type(source) is dict and 'nodeId' in source:
                     node = next(node for node in self.get_nodes() if node.name() == source['nodeId'])
-                    bindings[self.resolve_element_name(vars(node)[node.terminal_element_name(source['element'])])] = source
+                    bindings[self.resolve_element_name(node.stream_element(source['element']))] = source
         incoming = {edge['target']['element']: edge for edge in graph['connections'] if edge['target']['nodeId'] == self.name()}
         removed_inputs = {name for name, options in self.pending_terminals.items() if options['io'] == 'in' and name != 'add_element'} - bindings.keys()
         removed_outputs = {f'{name}_out' for name in removed_inputs} | (self.programs.keys() - {'data', *[operation['name'] for operation in parameters.get('operations', [])]})
@@ -171,6 +211,9 @@ class OperatorPipelineNode(CNode, AudioPipeline):
     def define_operation_elements(self, arguments):
         elements = []
         for name, argument in zip(self.operation_element_names, arguments):
+            if local_result(argument) is not None:
+                elements.append(None)
+                continue
             if isinstance(argument, Element):
                 element = NodeSelector(self, name, ElementValue(argument), selection_nodes=self.get_nodes)
             elif type(argument) is str:

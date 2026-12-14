@@ -5,6 +5,7 @@ import type { ViewDefinition } from "../nodes/definition";
 import { drawStream, samples } from "./canvas-renderer";
 import { drawClustering } from "./clustering-renderer";
 import { drawScatter } from "./scatter-renderer";
+import { drawSegments } from "./segment-renderer";
 import { drawAngle } from "./angle-renderer";
 import { ScatterTrail } from "./scatter-trail";
 import { MapStreamScope } from "./map-stream-scope";
@@ -17,6 +18,8 @@ export function StreamCanvas({
   title,
   clusteringAxes = 0,
   dimensions,
+  seriesCount,
+  seriesOffset,
 }: {
   nodeId: string;
   view: ViewDefinition;
@@ -24,6 +27,8 @@ export function StreamCanvas({
   title: string;
   clusteringAxes?: number;
   dimensions?: number;
+  seriesCount: number;
+  seriesOffset: number;
 }) {
   const backend = useBackend();
   const scope = useContext(MapStreamScope);
@@ -42,6 +47,8 @@ export function StreamCanvas({
   const drawFrame = useEffectEvent((ctx: CanvasRenderingContext2D, width: number, height: number) => {
     const value = backend.array(streamNode, data!);
     if (view.kind === "clustering") drawClustering(ctx, width, height, value, clusteringAxes);
+    else if (view.kind === "segment-groups" || view.kind === "note-circle")
+      drawSegments(ctx, width, height, value, status ? backend.array(streamNode, status) : null, view.kind === "note-circle");
     else if (view.kind === "angle") drawAngle(ctx, width, height, value);
     else if (view.kind === "scatter")
       drawScatter(
@@ -64,6 +71,7 @@ export function StreamCanvas({
         view,
         settings,
         history.current,
+        seriesOffset,
       );
   });
   const updateFrame = useEffectEvent(() => {
@@ -74,11 +82,9 @@ export function StreamCanvas({
     }
     if (view.kind === "meter" && value !== null && value !== previous.current) {
       const data = samples(value);
-      history.current = Array.from({ length: view.series?.length ?? 1 }, (_, row) => {
-        const values = history.current[row] ?? [];
-        values.push(Number(data[view.series ? row : data.length - 1] ?? 0));
-        return values;
-      });
+      for (let row = 0; row < seriesCount; row++) {
+        (history.current[row] ??= []).push(Number(data[seriesOffset + row] ?? NaN));
+      }
       previous.current = value;
     }
     if (view.kind === "meter")
@@ -182,7 +188,7 @@ export function StreamCanvas({
       ref={canvas}
       role="img"
       aria-label={title}
-      className={`block w-full ${dimensions === 3 ? "cursor-grab touch-none active:cursor-grabbing" : ""} ${view.kind === "clustering" || view.kind === "scatter" || view.kind === "angle" ? "aspect-square" : view.kind === "color" ? "h-14" : view.kind === "trigger" ? "h-10" : "h-36"}`}
+      className={`block w-full ${dimensions === 3 ? "cursor-grab touch-none active:cursor-grabbing" : ""} ${["clustering", "scatter", "angle", "segment-groups", "note-circle"].includes(view.kind) ? "aspect-square" : view.kind === "color" ? "h-14" : view.kind === "trigger" ? "h-10" : "h-36"}`}
     />
   );
 }

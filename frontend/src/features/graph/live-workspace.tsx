@@ -2,9 +2,9 @@ import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { useBackend } from "@/api/backend-context";
 import { useBackendStatus, useGraph, useGraphEpoch } from "@/api/hooks";
-import { SelectElement } from "../nodes/elements";
+import { Link } from "react-router";
 import { ReactFlowProvider } from "@xyflow/react";
-import { compatiblePorts } from "../nodes/configuration";
+import { WorkspaceConnections } from "./workspace-connections";
 import { TemplateControls } from "../templates/template-controls";
 import { JevControls } from "../generation/jev-controls";
 import { WorkspaceCanvas, type CanvasHandle } from "./workspace-canvas";
@@ -15,7 +15,7 @@ import { CatalogContext } from "../catalog/catalog-context";
 import { useCatalogQuery } from "../catalog/use-catalog-query";
 import { RoomStreamTransport } from "../sequencer/playback/room-stream-transport";
 
-export function LiveWorkspace() {
+export function LiveWorkspace({ title }: { title: string }) {
   const backend = useBackend();
   const status = useBackendStatus();
   const snapshot = useGraph();
@@ -23,8 +23,7 @@ export function LiveWorkspace() {
   const catalog = useCatalogQuery();
   const canvas = useRef<CanvasHandle>(null);
   const [adding, setAdding] = useState<{ groupId?: string; position: [number, number] } | null>(null);
-  const [source, setSource] = useState("");
-  const [target, setTarget] = useState("");
+  const [arranging, setArranging] = useState(false);
   useEffect(() => {
     const begin = () => backend.beginAction();
     const key = (event: KeyboardEvent) => {
@@ -48,50 +47,42 @@ export function LiveWorkspace() {
       window.removeEventListener("keydown", key, true);
     };
   }, [backend]);
-  const outputs = (snapshot?.nodes ?? []).flatMap((node) =>
-    node.ports
-      .filter((port) => port.direction === "out")
-      .map((port) => ({
-        value: JSON.stringify({ nodeId: node.id, element: port.name }),
-        label: `${node.id}.${port.name}`,
-      })),
-  );
-  const selectedSource = source ? (JSON.parse(source) as { nodeId: string; element: string }) : null;
-  const sourcePort = snapshot?.nodes
-    .find((node) => node.id === selectedSource?.nodeId)
-    ?.ports.find((port) => port.name === selectedSource?.element);
-  const inputs = (snapshot?.nodes ?? [])
-    .filter((node) => node.id !== selectedSource?.nodeId)
-    .flatMap((node) =>
-      node.ports
-        .filter((port) => port.direction === "in" && (!sourcePort || compatiblePorts(sourcePort, port)))
-        .map((port) => ({
-          value: JSON.stringify({ nodeId: node.id, element: port.name }),
-          label: `${node.id}.${port.name}`,
-        })),
-    );
+  const connected = status.connection === "connected";
+  const roomId = snapshot?.roomId;
+  async function arrange() {
+    const current = canvas.current;
+    if (!current) return;
+    setArranging(true);
+    try {
+      await current.arrange();
+    } finally {
+      setArranging(false);
+    }
+  }
   return (
     <CatalogContext value={catalog ?? null}>
-      <section aria-label="Live backend workspace" className="space-y-5 border-b border-border p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-medium">Live workspace</h2>
-            <p role="status" className="mt-1 text-xs text-muted-foreground">
-              {status.connection} · revision {status.revision} · 50 ms frames
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
+      <section aria-label="Live backend workspace" className="flex min-h-0 flex-1 flex-col">
+        <header className="flex shrink-0 items-center gap-2 overflow-x-auto px-3 py-2 whitespace-nowrap sm:px-4">
+          <h1 className="mr-2 min-w-0 shrink-0 text-sm font-semibold">{title}</h1>
+          <TemplateControls />
+          <Button
+            variant="outline"
+            loading={arranging}
+            disabled={!connected || !catalog || !snapshot?.nodes.some((node) => !node.workspaceSide)}
+            onClick={() => void arrange()}
+          >
+            Arrange nodes
+          </Button>
+          <div className="flex flex-1 justify-end gap-2">
             <Button
               variant="outline"
-              disabled={status.connection !== "connected" || !status.canUndo}
-              onClick={() => {
-                void backend.graph.undo();
-              }}
+              disabled={!connected || !status.canUndo}
+              onClick={() => void backend.graph.undo()}
             >
               Undo ⌘Z
             </Button>
             <Button
-              disabled={status.connection !== "connected"}
+              disabled={!connected || !catalog || !snapshot}
               onClick={() => {
                 if (canvas.current) setAdding({ position: canvas.current.insertionPosition() });
               }}
@@ -99,10 +90,7 @@ export function LiveWorkspace() {
               Add node ⌃A
             </Button>
           </div>
-        </div>
-        <TemplateControls />
-        {snapshot?.roomId && <RoomStreamTransport key={snapshot.roomId} roomId={snapshot.roomId} />}
-        <JevControls />
+        </header>
         {adding &&
           catalog &&
           (adding.groupId ? (
@@ -111,57 +99,17 @@ export function LiveWorkspace() {
             <AddNodeDialog position={adding.position} onClose={() => setAdding(null)} />
           ))}
         {status.connection !== "connected" && (
-          <p className="text-xs text-muted-foreground">
+          <p className="px-4 py-2 text-xs text-muted-foreground">
             Start Python with <code>.venv/bin/python -m backend.api.server</code>.
           </p>
         )}
         {status.error && (
-          <p role="alert" className="rounded border border-rose-400/20 bg-rose-400/5 p-3 text-xs text-rose-300">
+          <p
+            role="alert"
+            className="mx-3 mb-2 rounded border border-rose-400/20 bg-rose-400/5 p-2 text-xs text-rose-300"
+          >
             {status.error}
           </p>
-        )}
-        {snapshot && (
-          <details className="rounded border border-border p-3">
-            <summary className="cursor-pointer text-xs text-zinc-400">
-              Connections ({snapshot.graph.connections.length})
-            </summary>
-            <div className="mt-3 grid gap-2 sm:grid-cols-3">
-              <SelectElement
-                label="From"
-                value={source}
-                onValueChange={(value) => {
-                  setSource(value);
-                  setTarget("");
-                }}
-                options={outputs}
-              />
-              <SelectElement label="To" value={target} onValueChange={setTarget} options={inputs} />
-              <Button
-                disabled={!source || !inputs.some((input) => input.value === target)}
-                onClick={() => {
-                  void backend.graph.connect(JSON.parse(source), JSON.parse(target));
-                }}
-              >
-                Connect
-              </Button>
-            </div>
-            {snapshot.graph.connections.map((edge) => (
-              <div key={edge.id} className="mt-2 flex justify-between gap-2 text-xs text-zinc-400">
-                <span>
-                  {edge.source.nodeId}.{edge.source.element} → {edge.target.nodeId}.{edge.target.element}
-                </span>
-                <Button
-                  variant="destructive"
-                  size="inline"
-                  onClick={() => {
-                    void backend.graph.disconnect(edge.id);
-                  }}
-                >
-                  Disconnect
-                </Button>
-              </div>
-            ))}
-          </details>
         )}
         {snapshot && catalog && (
           // A new graph (loaded template, generated graph, reconnection) starts a fresh canvas: node state,
@@ -170,6 +118,27 @@ export function LiveWorkspace() {
             <WorkspaceCanvas ref={canvas} graph={snapshot.graph} descriptors={snapshot.nodes} />
           </ReactFlowProvider>
         )}
+        <footer className="mt-auto flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-card px-3 py-2 sm:px-4">
+          {roomId && <RoomStreamTransport key={roomId} roomId={roomId} />}
+          <nav aria-label="Workspace tools" className="ml-auto flex flex-wrap items-center gap-2 text-xs">
+            <JevControls />
+            {snapshot && <WorkspaceConnections snapshot={snapshot} />}
+            <Link
+              className="rounded text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              to={`/room#${encodeURIComponent(roomId ?? "default")}`}
+            >
+              Room preview
+            </Link>
+            {!roomId && (
+              <Link
+                className="rounded text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                to="/player"
+              >
+                Open player
+              </Link>
+            )}
+          </nav>
+        </footer>
       </section>
     </CatalogContext>
   );

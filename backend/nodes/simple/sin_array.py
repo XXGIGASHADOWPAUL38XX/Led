@@ -14,6 +14,7 @@ class SinArrayNode(CNode):
     (number_points,) and refreshes on changes; the endpoint is excluded."""
 
     nodeName = "SinArray"
+    output_sizes = {'data': ('number_points', ())}
     ui = {
         "title": "Sin Array",
         "description": "Generate a sampled sine wave for spatial modulation.",

@@ -4,8 +4,10 @@ import { formatTime } from "@/features/player/format-time";
 import { useSequencer, useShowStatus, useShowTransport } from "../sequencer-context";
 import { usePlaybackClock } from "./use-playback-clock";
 
+export type SeekRange = { startMs: number; durationMs: number };
+
 /** Pointer drafts stay local; release sends one seek to the authoritative clock. */
-export function ShowSeekControl() {
+export function ShowSeekControl({ range }: { range?: SeekRange }) {
   const store = useSequencer(),
     transport = useShowTransport(),
     status = useShowStatus();
@@ -14,13 +16,16 @@ export function ShowSeekControl() {
     cancelled = useRef(false),
     pending = useRef(false);
   const time = useRef<HTMLOutputElement>(null);
-  const duration = transport?.durationMs ?? 0;
+  const start = range?.startMs ?? 0;
+  const duration = range?.durationMs ?? transport?.durationMs ?? 0;
+  const label = range ? "Music" : "Show";
+  const local = useCallback((value: number) => Math.max(0, Math.min(duration, value - start)), [duration, start]);
   const draw = useCallback(
     (actual: number) => {
       if (time.current)
-        time.current.textContent = `${formatTime((position.current ?? actual) / 1000)} / ${formatTime((store.transport?.durationMs ?? 0) / 1000)}`;
+        time.current.textContent = `${formatTime((position.current ?? local(actual)) / 1000)} / ${formatTime(duration / 1000)}`;
     },
-    [store],
+    [duration, local],
   );
   usePlaybackClock(draw);
   const preview = (value: number | null) => {
@@ -37,7 +42,9 @@ export function ShowSeekControl() {
     pending.current = true;
     preview(value);
     try {
-      await store.control("seek", { positionMs: value });
+      // Track ranges are half-open in the transport. Seeking to the last millisecond keeps the selected music.
+      const endpoint = range ? Math.max(0, duration - 1) : duration;
+      await store.control("seek", { positionMs: start + Math.min(value, endpoint) });
     } finally {
       pending.current = false;
       preview(null);
@@ -45,7 +52,7 @@ export function ShowSeekControl() {
   }
   return (
     <>
-      <output ref={time} aria-label="Show timecode" className="min-w-36 font-mono text-xs text-muted-foreground">
+      <output ref={time} aria-label={`${label} timecode`} className="min-w-24 font-mono text-xs text-muted-foreground">
         0:00 / 0:00
       </output>
       <Slider
@@ -54,9 +61,12 @@ export function ShowSeekControl() {
         min={0}
         max={Math.max(1, duration)}
         step={1}
-        value={[Math.min(duration, draft ?? transport?.positionMs ?? 0)]}
+        value={[Math.min(duration, draft ?? local(transport?.positionMs ?? 0))]}
         thumbs={[
-          { "aria-label": "Show position", "aria-valuetext": formatTime((draft ?? transport?.positionMs ?? 0) / 1000) },
+          {
+            "aria-label": `${label} position`,
+            "aria-valuetext": formatTime((draft ?? local(transport?.positionMs ?? 0)) / 1000),
+          },
         ]}
         disabled={status.disabled || duration === 0}
         onPointerDownCapture={() => {
@@ -94,7 +104,10 @@ export function ShowSeekControl() {
                 ? duration
                 : Math.max(
                     0,
-                    Math.min(duration, store.position() + delta * (event.key.startsWith("Page") ? 10_000 : 1000)),
+                    Math.min(
+                      duration,
+                      local(store.position()) + delta * (event.key.startsWith("Page") ? 10_000 : 1000),
+                    ),
                   );
           void commit(value);
         }}

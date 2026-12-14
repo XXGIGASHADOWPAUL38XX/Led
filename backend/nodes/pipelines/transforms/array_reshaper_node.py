@@ -3,6 +3,7 @@ import numpy as np
 from backend.components.elements import AnalysableElement
 from backend.components.elements.parameters import Parameter, validate_shape
 from backend.overrides.array_input_node import ArrayInputNode
+from backend.transforms.array_ops import axis_index, plan_reshape, plan_slice, plan_transpose
 from backend.updatable.updatable import AudioUpdatable
 
 
@@ -71,35 +72,49 @@ class ArrayReshaperNode(ArrayInputNode, AudioUpdatable):
         number = np.asarray(value)
         if number.ndim != 0 or number.dtype.kind not in 'iuf' or not np.isfinite(number) or number != np.floor(number) or not -rank <= number < rank:
             raise ValueError(f'Axis must be an integer between {-rank} and {rank - 1}')
-        return int(value) % rank
+        return axis_index(value, rank)
 
     def _plan(self, changes):
         values = {name: changes.get(name, vars(self)[name].value) for name in
                   ('shape', 'slice_interval', 'slice_axis', 'reshape', 'transpose', 'transpose_axes', 'reverse', 'reverse_axis')}
-        shape = list(validate_shape(values['shape']))
-        selection = [slice(None)] * len(shape)
-        axis = self._axis(values['slice_axis'], len(shape))
+        return self._plan_shape(values)
+
+    @classmethod
+    def derived_output_shapes(cls, parameters, sizes):
+        if 'shape' not in sizes:
+            return {}
+        values = dict(slice_interval=None, slice_axis=0, reshape=None, transpose=False, transpose_axes=None,
+                      reverse=False, reverse_axis=0)
+        values.update(parameters)
+        values['shape'] = sizes['shape']
+        return {'data': cls._plan_shape(values)[-1]}
+
+    def shape_bindings(self, bound_inputs, parameters):
+        bindings = super().shape_bindings(bound_inputs, parameters)
+        if parameters.get('reshape') is None and parameters.get('slice_interval') is None and not parameters.get('transpose'):
+            return {'shape': {**bindings['shape'], 'data': None}}
+        return bindings
+
+    @classmethod
+    def _plan_shape(cls, values):
+        shape = validate_shape(values['shape'])
+        selection = (slice(None),) * len(shape)
+        axis = cls._axis(values['slice_axis'], len(shape))
         interval = values['slice_interval']
         if interval is not None:
             indices = np.asarray(interval)
             if indices.shape != (2,) or indices.dtype.kind not in 'iuf' or not np.isfinite(indices).all() or np.any(indices != np.floor(indices)):
                 raise ValueError('Slice requires two integer indices: start inclusive, end exclusive')
-            selection[axis] = slice(int(indices[0]), int(indices[1]))
-            shape[axis] = len(range(*selection[axis].indices(shape[axis])))
-            if shape[axis] == 0:
-                raise ValueError('Slice must select at least one element')
-        target = tuple(shape) if values['reshape'] is None else validate_shape(values['reshape'])
-        if np.prod(target) != np.prod(shape):
-            raise ValueError('Reshape size must match the number of sliced elements')
+            selection, shape = plan_slice(shape, axis, *map(int, indices))
+        target = shape if values['reshape'] is None else plan_reshape(shape, values['reshape'])
         axes = tuple(range(len(target)))
         if values['transpose']:
             supplied = values['transpose_axes']
             if supplied is not None and np.asarray(supplied).ndim != 1:
                 raise ValueError('Transpose axes must be an array of axis indices')
-            axes = tuple(reversed(axes)) if supplied is None else tuple(self._axis(axis, len(target)) for axis in supplied)
-            if sorted(axes) != list(range(len(target))):
-                raise ValueError('Transpose axes must contain each axis exactly once')
-        reverse_axis = self._axis(values['reverse_axis'], len(target))
+            supplied = None if supplied is None else [cls._axis(axis, len(target)) for axis in supplied]
+            axes, _ = plan_transpose(target, supplied)
+        reverse_axis = cls._axis(values['reverse_axis'], len(target))
         return tuple(selection), target, axes, reverse_axis, tuple(target[axis] for axis in axes)
 
     def validate_parameters(self, changes):

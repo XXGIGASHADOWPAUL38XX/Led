@@ -1,4 +1,4 @@
-from backend.components.elements.parameters import Parameter, DataElement, SequenceElement
+from backend.components.elements.parameters import Parameter, DataElement
 import hashlib
 import os
 import pickle
@@ -17,7 +17,7 @@ from backend.updatable.updatable import AudioUpdatable
 from config import SAMPLE_RATE
 from backend.components.elements.element_value import ElementValue
 
-from backend.overrides.CNode import CNode, OfflineCNode
+from backend.overrides.CNode import CNode
 
 class SCPlaylistPlayer(CNode, AudioUpdatable):
     """Download, cache, and control playback of a SoundCloud playlist.
@@ -26,9 +26,8 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
     `prefetch_seconds`, and `cache`. Outputs `audio` shaped (samples, 2),
     `sample_rate` in Hz, and changing `enqueue_token` connect to StreamPlayer
     inputs. Play/seek publishes remaining track audio; pause publishes empty
-    audio. Background loading starts for a nonempty URL and supports offline
-    playlist analysis nodes. Call `start()` to load the playlist; worker
-    results are applied by `c_update()` on the processing thread."""
+    audio. Call `start()` to load the playlist in the background.
+    `c_update()` applies worker results on the processing thread."""
 
     nodeName = "SCPlaylistPlayer"
     ui = {
@@ -41,12 +40,6 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
             {"name": "profile", "control": "text"},
             {"name": "prefetch_seconds", "control": "slider", "unit": "s"},
             {"name": "cache", "control": "switch"},
-            {
-                "name": "offline_pipelines",
-                "control": "sequence",
-                "item": "node",
-                "nodeTypes": ["StemsRecognition"],
-            },
         ],
         "views": [
             {"kind": "playlist"},
@@ -58,7 +51,7 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
     entries_cache_path = os.path.expanduser("~/.cache/led/sc_playlist_entries.pkl")
     tracks_cache_path = os.path.expanduser("~/.cache/led/sc_playlist_tracks.pkl")
 
-    def __init__(self, playlist_url="https://soundcloud.com/trg-electro/sets/led", browser="chrome", profile="Default", prefetch_seconds=10, cache=True, offline_pipelines=None, alias=None):
+    def __init__(self, playlist_url="https://soundcloud.com/trg-electro/sets/led", browser="chrome", profile="Default", prefetch_seconds=10, cache=True, alias=None):
         super().__init__(self.nodeName, {"audio": {"io": "out"}, "sample_rate": {"io": "out"}, "enqueue_token": {"io": "out"}}, alias=alias)
         self.playlist_url = Parameter(self, 'playlist_url', playlist_url, kind='text')
         self.browser = Parameter(self, 'browser', browser, kind='text')
@@ -68,7 +61,6 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
         self.audio = DataElement(self, 'audio', ElementValue(np.zeros((0, 2), dtype=np.float32)))
         self.sample_rate = DataElement(self, 'sample_rate', ElementValue(0))
         self.enqueue_token = DataElement(self, 'enqueue_token', ElementValue(0))
-        self.offline_pipelines = SequenceElement(self, 'offline_pipelines', list(offline_pipelines or []))
         self._events = SimpleQueue()
         self.loading = False
         self._thread = None
@@ -82,8 +74,12 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
         self._track_started_at = 0.0
         self._track_start_position = 0.0
 
+    @staticmethod
+    def migrate_parameters(parameters):
+        return {name: value for name, value in parameters.items() if name != "offline_pipelines"}
+
     def _ydl_opts(self):
-        opts = {"quiet": True, "format": "bestaudio[abr<=128]/bestaudio"}
+        opts = {"quiet": True, "format": "bestaudio"}
         browser = str(self.browser.value).strip()
         profile = str(self.profile.value).strip()
         if browser:
@@ -123,11 +119,8 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
             download_opts["outtmpl"] = os.path.join(tmp, "track.%(ext)s")
             download_opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "wav", "preferredquality": "0"}]
             YoutubeDL(download_opts).download([track_url])
-            audio, sample_rate = sf.read(os.path.join(tmp, "track.wav"))
-            audio = np.asarray(audio, dtype=np.float32)
-            if audio.ndim == 1:
-                audio = np.repeat(audio[:, None], 2, axis=1)
-            elif audio.shape[1] == 1:
+            audio, sample_rate = sf.read(os.path.join(tmp, "track.wav"), dtype="float32", always_2d=True)
+            if audio.shape[1] == 1:
                 audio = np.repeat(audio, 2, axis=1)
             result = audio, int(sample_rate)
         cache[key] = result
@@ -229,14 +222,12 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
                 self._entries.append(entry)
                 self._tracks.append(track)
                 self._seek_ratios.append(0.0)
-                self.calculate_offline_pipelines()
             elif kind == "track":
                 entry, track = value
                 index = next((at for at, item in enumerate(self._entries) if item is entry), None)
                 if index is not None:
                     self._tracks[index] = track
                     entry["_download_state"] = "ready"
-                self.calculate_offline_pipelines()
 
     def on_play_requested(self, index):
         with self._data_lock:
@@ -255,7 +246,6 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
         self.sample_rate.value = int(sample_rate)
         self.enqueue_token.value = int(self.enqueue_token.value) + 1
         self._is_playing = True
-        self.update_offline_pipeline_position(index, self._track_start_position)
 
     def on_pause_requested(self, index):
         if index != self._current_track_index:
@@ -276,7 +266,6 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
         start = int(float(ratio) * audio.shape[0])
         self._track_start_position = start / float(sample_rate or SAMPLE_RATE)
         self._track_started_at = time.monotonic()
-        self.update_offline_pipeline_position(index, self._track_start_position)
         if not self._is_playing:
             return
         self.audio.value = audio[start:]
@@ -305,32 +294,11 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
     def _update_playback_position(self):
         if self._current_track_index < 0 or not self._is_playing:
             return
-        position = self._current_position()
         ratio = self._current_position_ratio()
         with self._data_lock:
             self._seek_ratios[self._current_track_index] = ratio
-        self.update_offline_pipeline_position(self._current_track_index, position)
         if ratio >= 1:
             self.on_pause_requested(self._current_track_index)
-
-    def get_offline_pipeline_nodes(self):
-        return [node for node in self.get_nodes() if isinstance(node, OfflineCNode)]
-
-    def calculate_offline_pipelines(self, *_args):
-        with self._data_lock:
-            tracks = list(self._tracks)
-        if not tracks or any(track is None for track in tracks):
-            return
-        for node in self.offline_pipelines:
-            node.calculate_playlist(tracks)
-
-    def update_offline_pipeline_index(self, track_index, audio_index):
-        for node in self.offline_pipelines:
-            node.update_audio_index(track_index, audio_index)
-
-    def update_offline_pipeline_position(self, track_index, position):
-        for node in self.offline_pipelines:
-            node.update_audio_position(track_index, position)
 
     def parameters_changed(self, name):
         if name == 'playlist_url':

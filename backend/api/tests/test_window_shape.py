@@ -18,21 +18,21 @@ class WindowShapeTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         self.runtime.close()
 
-    async def test_scalar_input_requires_matching_configured_shape(self):
+    async def test_scalar_input_infers_shape_and_checks_pinned_shape(self):
         self.runtime.load({'nodes': [
             {'id': 'source', 'type': 'ConstantArray', 'parameters': {'length': 1, 'input_value': 0.8}},
             {'id': 'history', 'type': 'Window', 'parameters': {'length': 5}},
         ], 'connections': []})
         connection = {'source': {'nodeId': 'source', 'element': 'data'}, 'target': {'nodeId': 'history', 'element': 'input_data'}}
-        with self.assertRaisesRegex(ValueError, 'incompatible with input data'):
-            await self.handlers.connection_add(None, parse_command('connection.add', connection))
-        self.runtime.configure('history', {'shape': [1]})
         await self.handlers.connection_add(None, parse_command('connection.add', connection))
         self.assertEqual(self.runtime.tick(), [])
         history = self.runtime.nodes['history']
+        self.assertEqual(history.shape_modes['shape'], 'auto')
         self.assertEqual(history.data.value.shape, (5, 1))
         self.assertEqual(history.data.value[-1, 0], 0.8)
-        with self.assertRaisesRegex(ValueError, 'incompatible with input data'):
+        self.runtime.configure('history', {'shape': [1]})
+        history = self.runtime.nodes['history']
+        with self.assertRaisesRegex(ValueError, 'conflicting shapes'):
             self.runtime.configure('history', {'shape': [180]})
         self.assertIs(self.runtime.nodes['history'], history)
         self.assertEqual(self.runtime.tick(), [])

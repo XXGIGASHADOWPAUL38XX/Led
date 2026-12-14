@@ -184,12 +184,10 @@ def value_spec(value, sources):
 
 def sequence(element, sources=()):
     value = element.value
-    if element.name in ("operator_nodes", "nodes", "auto_start_nodes", "offline_pipelines"):
-        from backend.overrides.CNode import OfflineCNode
+    if element.name in ("operator_nodes", "nodes", "auto_start_nodes"):
         nodes = {source.node.name(): source.node for source in sources
                  if (element.name != "operator_nodes" or source.name == "data" and np.size(source.value) == 1)
-                 and (element.name != "auto_start_nodes" or source.node.nodeName in {"StreamPlayer", "StreamMic", "SCPlaylistPlayer"})
-                 and (element.name != "offline_pipelines" or isinstance(source.node, OfflineCNode))}
+                 and (element.name != "auto_start_nodes" or source.node.nodeName in {"StreamPlayer", "StreamMic", "SCPlaylistPlayer"})}
         return Choice({"original": value, **{name: [node] for name, node in nodes.items()},
                        **({"all": list(nodes.values())} if nodes else {})})
     if element.name in ("input_datas", "input_booleans"):

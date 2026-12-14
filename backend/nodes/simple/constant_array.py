@@ -13,6 +13,7 @@ class ConstantArrayNode(CNode):
     Output `data` has shape (length,) and refreshes when either input changes."""
 
     nodeName = "ConstantArray"
+    output_sizes = {'data': ('length', ())}
     ui = {
         "title": "Constant Array",
         "description": "Generate a constant vector for masks, levels, or array arithmetic.",

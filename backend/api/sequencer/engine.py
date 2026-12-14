@@ -7,11 +7,12 @@ from config import SEQUENCER_FRAME_MS
 from ..protocol import decode, to_json
 from ..runtime import Runtime
 from .audio import ShowAudioOutput
+from backend.nodes.stream.music_stem_runtime import RATE as MUSIC_STEM_RATE
 from .music import MusicLibrary, source_definition
 from .models import ShowProject, ShowTemplate, ShowControl
 from ..schemas import Graph, TemplateMetadata
 from ..room_binding import RoomBinding
-from .runtime import RoomPlayback, feed_room_audio, fixture_outputs
+from .runtime import RoomPlayback, advance_room_analysis, analysis_hop, feed_room_audio, fixture_outputs, manages_analysis, poll_analysis
 
 
 def graph_digest(graph):
@@ -37,6 +38,8 @@ class Sequencer:
         self.position = 0.0
         self.started_at = clock()
         self.volume = 1.0
+        self.monitor_selection = None
+        self.monitor_ready = False
         self.error = ''
         self.rooms = {}
         self.prefetched = {}
@@ -51,7 +54,7 @@ class Sequencer:
         return sum(track.durationMs for track in self.project.tracks)
 
     def current_position(self):
-        elapsed = (self.clock() - self.started_at) * 1000 if self.playing else 0
+        elapsed = max(0, self.clock() - self.started_at) * 1000 if self.playing else 0
         return min(self.duration, self.position + elapsed)
 
     def locate(self, position):
@@ -183,7 +186,8 @@ class Sequencer:
                 if track is None:
                     self.pause()
                 else:
-                    self._play_audio(track, local)
+                    delay = self._play_audio(track, local)
+                    self.started_at = self.clock() + delay
             except (ValueError, RuntimeError) as error:
                 self.pause()
                 self.error = str(error)
@@ -267,9 +271,53 @@ class Sequencer:
         source = self.music.source(track)
         return source.audio, source.rate
 
+    def _selected_monitor(self):
+        binding = self.workspace.room_binding
+        if binding is None or binding.id != self.room_id:
+            self.monitor_selection = None
+            return None
+        if self.monitor_selection is not None:
+            node, element = self.monitor_selection
+            if self.workspace.nodes.get(node.name()) is node:
+                return node, element
+            self.monitor_selection = None
+        return next(((node, 'chunk') for node in self.workspace.nodes.values()
+                     if node.nodeName == 'StreamPlayer'), None)
+
+    def _sync_monitor(self, source, position):
+        selected = self._selected_monitor()
+        monitor = None
+        if selected is not None and selected[0].nodeName == 'MusicStems':
+            node, stem = selected
+            monitor = node.audio_monitor(stem, self.music.silence if source is None else source, position)
+        self.output.monitor = monitor
+        self.monitor_ready = bool(selected is not None and
+                                  (selected[0].nodeName == 'StreamPlayer' or monitor is not None and monitor.ready))
+
+    def select_monitor(self, endpoint):
+        binding = self.workspace.room_binding
+        if endpoint is None or binding is None or binding.id != self.room_id:
+            raise ValueError('Choose an audio monitor from the room’s active node template')
+        node = self.workspace.nodes.get(endpoint.nodeId)
+        if node is None or endpoint.element not in node.ui.get('monitorOutputs', {}):
+            raise ValueError('Choose a Stream Player mix or Music Stems output')
+        if node.nodeName == 'MusicStems':
+            player = node.player()
+            if player is None or player.sample_rate.value != MUSIC_STEM_RATE:
+                raise ValueError('Connect Music Stems to a 44,100 Hz Stream Player before monitoring it')
+        self.monitor_selection = (node, endpoint.element)
+        track, position = self.locate(self.current_position())
+        try:
+            source = self.music.source(track)
+        except ValueError:
+            source = None
+        self._sync_monitor(source, position / 1000)
+
     def _play_audio(self, track, local):
         self.music.request(track, retry=True)
         source = self.music.source(track)
+        self._sync_monitor(source, local / 1000)
+        delay = 0.0
         if not self.workspace.preview:
             for player in self.workspace.players.values():
                 if player._is_playing:
@@ -278,14 +326,14 @@ class Sequencer:
                 if node.nodeName == 'StreamPlayer':
                     node.stop()
             self.output.volume = self.volume
-            rate = int(self.output.sample_rate.value)
             try:
-                self.output.play(source.at_rate(rate), rate, local / 1000)
+                delay = self.output.play(source, local / 1000)
             except PortAudioError as error:
                 self.pause()
                 self.error = str(error)
                 raise ValueError(f'Audio output unavailable: {error}') from None
         self.current_music = track.id
+        return delay
 
     def pause(self):
         self.position = self.current_position()
@@ -294,7 +342,9 @@ class Sequencer:
 
     def control(self, body):
         self.error = ''
-        if body.action == 'volume':
+        if body.action == 'monitor':
+            self.select_monitor(body.monitor)
+        elif body.action == 'volume':
             if body.volume is None:
                 raise ValueError('Volume is required')
             self.volume = body.volume
@@ -317,16 +367,20 @@ class Sequencer:
                 position = 0
             track, local = self.locate(position)
             resume = body.action == 'play' or self.playing
+            delay = 0.0
             if resume:
                 if track is None:
                     raise ValueError('Add music to the show before playing')
-                self._play_audio(track, local)
-            self.position, self.started_at, self.playing = position, self.clock(), resume
+                delay = self._play_audio(track, local)
+            self.position, self.started_at, self.playing = position, self.clock() + delay, resume
             self.tick(discontinuity=body.action == 'seek')
         return self.snapshot()
 
     def tick(self, discontinuity=False):
         self.music.tick()
+        if self.playing and self.output.error:
+            self.pause()
+            self.error = self.output.error
         position = self.current_position()
         track, local = self.locate(position)
         if self.playing and track is None:
@@ -334,7 +388,8 @@ class Sequencer:
             self.current_music = None
         if self.playing and track is not None and self.current_music != track.id:
             try:
-                self._play_audio(track, local)
+                delay = self._play_audio(track, local)
+                self.position, self.started_at = position, self.clock() + delay
             except (ValueError, RuntimeError) as error:
                 self.pause()
                 self.error = str(error)
@@ -342,14 +397,36 @@ class Sequencer:
             source = self.music.source(track)
         except ValueError:
             source = self.music.silence
+        self._sync_monitor(source, local / 1000)
         if self.workspace.room_binding is not None and self.workspace.room_binding.id == self.room_id:
-            block = (track.id if track else None, int(local / SEQUENCER_FRAME_MS))
+            hop = analysis_hop(self.workspace)
+            block = (track.id if track else None, int(local / hop))
             new_graph = self.workspace_graph is not self.workspace.graph
             if discontinuity or new_graph or block != self.workspace_block:
                 changed_track = self.workspace_block is None or block[0] != self.workspace_block[0]
-                feed_room_audio(self.workspace, source, local / 1000, discontinuity or new_graph or changed_track)
-                self.workspace_block = block
-                self.workspace_graph = self.workspace.graph
+                reset = discontinuity or new_graph or changed_track or block[1] < self.workspace_block[1]
+                if manages_analysis(self.workspace, hop):
+                    previous = self.workspace_block[1] if self.workspace_block else None
+                    progress = advance_room_analysis(self.workspace, source, local / 1000, previous, block[1], reset, hop)
+                    if progress is None:
+                        errors = poll_analysis(self.workspace)
+                        if errors:
+                            self.error = errors[0]['message']
+                        if reset:
+                            self.workspace_block = self.workspace_graph = None
+                    else:
+                        self.workspace_block = (block[0], progress.frame)
+                        self.workspace_graph = self.workspace.graph
+                        if progress.errors:
+                            self.error = progress.errors[0]['message']
+                else:
+                    feed_room_audio(self.workspace, source, local / 1000, reset)
+                    self.workspace_block = block
+                    self.workspace_graph = self.workspace.graph
+            else:
+                errors = poll_analysis(self.workspace)
+                if errors:
+                    self.error = errors[0]['message']
         else:
             self.workspace_block = self.workspace_graph = None
         assets = {template.id: template for template in self.project.templates}
@@ -397,9 +474,14 @@ class Sequencer:
     def transport(self):
         position = self.current_position()
         track, _ = self.locate(position)
+        selected = self._selected_monitor()
+        monitor = None if selected is None else {
+            'nodeId': selected[0].name(), 'element': selected[1],
+            'ready': selected[0].nodeName == 'StreamPlayer' or self.monitor_ready,
+        }
         return {'epoch': self.epoch, 'playing': self.playing, 'positionMs': position, 'durationMs': self.duration,
             'occurrenceId': track.id if track else None, 'sampledAtMs': self.clock() * 1000,
-            'volume': self.volume, 'error': self.error, 'readyTrackIds': [track.id for track in self.project.tracks if self.music.ready(track)]}
+            'volume': self.volume, 'error': self.error, 'monitor': monitor, 'readyTrackIds': [track.id for track in self.project.tracks if self.music.ready(track)]}
 
     def snapshot(self):
         return {'roomId': self.room_id, 'revision': self.revision, 'project': self.project.model_dump(), 'transport': self.transport(),

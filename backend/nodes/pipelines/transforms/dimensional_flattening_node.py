@@ -34,6 +34,7 @@ class DimensionalFlatteningNode(ArrayInputNode, AudioUpdatable):
     """
 
     nodeName = 'DimensionalFlattening'
+    initialize_in_preview = True
     ui = {'title': 'Dimensional Flattening',
      'description': 'NMF coordinates with configurable dimensions: XY plot, rotatable XYZ plot, or the shared '
                     'axis grid for 4+. Changing dimensions starts fresh calibration.',
@@ -135,8 +136,11 @@ class DimensionalFlatteningNode(ArrayInputNode, AudioUpdatable):
             path = Path(self.model_path.value).expanduser()
             if not path.is_absolute():
                 path = Path(__file__).resolve().parents[4] / path
-            with np.load(path, allow_pickle=False) as saved:
-                minimum, scale, components = (np.array(saved[key], dtype=float) for key in ('minimum', 'scale', 'components'))
+            try:
+                with np.load(path, allow_pickle=False) as saved:
+                    minimum, scale, components = (np.array(saved[key], dtype=float) for key in ('minimum', 'scale', 'components'))
+            except OSError as error:
+                raise ValueError(f'Could not read the saved NMF model: {error.strerror}') from error
             size = np.prod(self.shape.value)
             if (minimum.shape != (size,) or scale.shape != (size,) or components.shape != (self.dimensions.value, size)
                     or not all(np.isfinite(value).all() for value in (minimum, scale, components))

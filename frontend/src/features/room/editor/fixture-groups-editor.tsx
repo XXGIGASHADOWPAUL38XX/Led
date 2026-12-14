@@ -260,9 +260,9 @@ export function FixtureGroupsEditor() {
             <span className="shrink-0 text-muted-foreground">{item.fixtureIds.length} fixtures</span>
           </Button>
           <label className="flex items-center justify-between gap-2 px-2 pb-2 text-xs text-muted-foreground">
-            Lighting preview
+            Show lighting
             <Switch
-              aria-label={`Lighting preview for ${item.name}`}
+              aria-label={`Show lighting for ${item.name}`}
               checked={item.previewLighting ?? room.previewLighting}
               disabled={saving}
               onCheckedChange={(previewLighting) => {

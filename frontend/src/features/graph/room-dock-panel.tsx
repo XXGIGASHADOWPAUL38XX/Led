@@ -36,7 +36,7 @@ export function RoomDockPanel({
       }}
     >
       {!collapsed && (
-        <div className="absolute inset-x-0 top-0 h-9 bg-card px-4 py-2 text-2xs font-medium text-muted-foreground">
+        <div className="absolute inset-x-0 top-0 h-6 bg-card px-2.5 py-1 text-2xs font-medium text-muted-foreground">
           {title}
         </div>
       )}
@@ -45,8 +45,8 @@ export function RoomDockPanel({
         aria-expanded={!collapsed}
         onClick={toggle}
         className={cn(
-          "pointer-events-auto absolute top-1/2 h-12 w-6 -translate-y-1/2 rounded border border-border bg-card shadow",
-          side === "left" ? "-right-3" : "-left-3",
+          "pointer-events-auto absolute top-1/2 h-8 w-5 -translate-y-1/2 rounded border border-border bg-card shadow",
+          side === "left" ? "-right-2.5" : "-left-2.5",
         )}
       >
         {leftChevron ? <ChevronLeft /> : <ChevronRight />}

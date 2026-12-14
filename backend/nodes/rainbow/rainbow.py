@@ -19,6 +19,7 @@ class RainbowNode(CNode):
     Refreshes on visual updates; `inv_fraction` currently has no effect."""
 
     nodeName = "Rainbow"
+    output_sizes = {'data': ('n_points', (3,))}
     ui = {
         "title": "Rainbow",
         "description": "Pass through or mirror an RGB gradient for a color strip.",

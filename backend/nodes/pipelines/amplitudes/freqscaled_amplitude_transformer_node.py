@@ -18,6 +18,7 @@ class FreqScaledAmplitudesTransformerNode(PointCountNode, AmplitudesTransformer)
 
     # Point count follows newly connected spectra and remains editable.
     nodeName = "FreqScaledAmplitudesTransformer"
+    output_sizes = {'data': ('number_points', ())}
     ui = {'title': 'Freq Scaled Amplitudes Transformer',
      'description': 'Aggregate spectrum neighborhoods with index-dependent widths.',
      'category': 'amplitudes',

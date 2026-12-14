@@ -17,6 +17,7 @@ class AmplitudesLevelFunction(CNode):
     without changing the curve itself."""
 
     nodeName = "AmplitudeLevelFunction"
+    output_sizes = {'data': ('number_points', ())}
     ui = {
         "title": "Amplitude Level Function",
         "description": "Provide a frequency-index gain curve to an amplitude transformer.",

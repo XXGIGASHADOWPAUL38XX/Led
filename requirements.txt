@@ -16,6 +16,9 @@ yt-dlp
 static-ffmpeg
 soundfile
 
+# Music Stems uses the published TorchAudio Hybrid Demucs weights.
+torchaudio>=2.11
+
 python-dotenv
 
 webcolors>=24.8

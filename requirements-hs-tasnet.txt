@@ -1,0 +1,2 @@
+# Optional dependency for the HS-TasNet Stem node.
+HS-TasNet==0.3.3

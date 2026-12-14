@@ -22,6 +22,7 @@ class BandFilterPipelineNode(ArrayInputNode, Filter):
     """
 
     nodeName = "BandFilter"
+    preserves_shape = True
     ui = {
         "title": "Band Filter",
         "description": "Apply a first-order Butterworth band-pass filter to audio. Input shape adapts when linked and is editable.",

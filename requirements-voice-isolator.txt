@@ -1,0 +1,3 @@
+# Optional backend runtime for local streaming voice isolation.
+inworld-voice-isolation==1.0.0
+soxr==1.2.0

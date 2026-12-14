@@ -56,7 +56,7 @@ class PointCountTests(unittest.IsolatedAsyncioTestCase):
             node = self.runtime.nodes[kind]
             self.assertEqual(node.number_points.value, 178)
             self.assertEqual(node.data.value.shape, (178,))
-            with self.assertRaisesRegex(ValueError, 'must match 257 points'):
+            with self.assertRaisesRegex(ValueError, 'conflicting shapes'):
                 self.runtime.configure(kind, {'number_points': 257})
             self.assertIs(self.runtime.nodes[kind], node)
         self.runtime.nodes['LinearAmplitudesTransformer'].c_update()

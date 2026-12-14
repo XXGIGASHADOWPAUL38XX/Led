@@ -62,19 +62,13 @@ class NodeTests(unittest.TestCase):
             self.runtime.configure('expression', {'arguments': [{'nodeId': 'expression', 'element': 'data'}]})
         self.assertIs(self.runtime.nodes['expression'], original)
 
-    def test_typed_axes_references_and_dynamic_outputs_are_serializable(self):
+    def test_typed_axes_references_are_serializable(self):
         self.runtime.load({'nodes': [
             {'id': 'window', 'type': 'Window', 'parameters': {'input_data': [1, 2], 'length': 3}},
             {'id': 'average', 'type': 'AveragedWindowFct', 'parameters': {'window': {'nodeId': 'window', 'element': 'data'}, 'avg_axis': [0]}},
-            {'id': 'stems', 'type': 'StemsRecognition', 'parameters': {}},
         ], 'connections': []})
         self.assertEqual(self.runtime.nodes['average'].avg_axis.value, (0,))
         self.assertEqual(self.runtime.tick(), [])
-        self.runtime.nodes['stems']._add_stem_output()
-        updates = self.runtime.schema_updates()
-        stems = next(item for item in updates if item['nodeId'] == 'stems')
-        self.assertIn('stem_1', [port['name'] for port in stems['node']['ports']])
-        self.assertEqual(self.runtime.schema_updates(), [])
         encode(self.runtime.snapshot())
 
     def test_group_references_do_not_own_or_close_other_nodes(self):

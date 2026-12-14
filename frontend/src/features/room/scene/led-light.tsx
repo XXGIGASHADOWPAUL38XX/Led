@@ -5,6 +5,7 @@ import { Color, type ColorRepresentation } from "three";
 
 const [BodyInstances, BodyInstance] = createInstances<unknown>();
 const [LensInstances, LensInstance] = createInstances<unknown>();
+const nominalLensRadiance = 6;
 
 export type LedLightHandle = {
   /** Update streamed output without a React render. The containing band schedules the frame. */
@@ -38,14 +39,15 @@ export function LedLightBatch({ count, children }: { count: number; children: Re
 /** One LED inside LedLightBatch. Bloom and reflections belong to the containing scene. */
 export function LedLight({ ref, color = "#ffffff", brightness = 1, radius = 0.05, ...group }: LedLightProps) {
   const lens = useRef<PositionMesh>(null);
-  const intensity = Math.max(0, brightness);
-  const radiance = useMemo(() => new Color(color).multiplyScalar(intensity * 4), [color, intensity]);
+  const radiance = useMemo(
+    () => new Color(color).multiplyScalar(Math.max(0, brightness) * nominalLensRadiance),
+    [color, brightness],
+  );
   useImperativeHandle(
     ref,
     () => ({
       setOutput(color, brightness) {
-        const intensity = Math.max(0, brightness);
-        lens.current!.color.copy(color).multiplyScalar(intensity * 4);
+        lens.current!.color.copy(color).multiplyScalar(Math.max(0, brightness) * nominalLensRadiance);
       },
     }),
     [],

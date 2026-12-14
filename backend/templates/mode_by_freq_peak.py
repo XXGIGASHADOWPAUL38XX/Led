@@ -7,7 +7,6 @@ from backend.nodes.pipelines.amplitudes.avg_frequencies import AvgFrequenciesNod
 from backend.nodes.pipelines.transforms.operator_node import OperatorPipelineNode
 from backend.nodes.pipelines.visual import SingleColorNode, RGBAPipelineNode
 from backend.nodes.playlist_player import SCPlaylistPlayer
-from backend.nodes.offline.stems_recognition import StemsRecognitionNode
 from backend.nodes.routing_node import GatheringNode, RoutingNode
 from backend.nodes.stream.stream_player_node import StreamPlayerNode
 from backend.nodes.visual import LedsNode
@@ -15,7 +14,6 @@ from backend.overrides.CNode import CNode
 
 def build_nodes():
     sc_playlist_player_node = SCPlaylistPlayer(cache=True, alias='sc_playlist_player_node')
-    stems_recognition_node = StemsRecognitionNode(analysis_nb_frames=3, similarity_threshold=1, level_threshold=0.8, min_presence_count=20, hop_ms=10, alias='stems_recognition_node')
     analysis_chunk_size = int(SAMPLE_RATE * DELAY_UPDATE / 1000)
     stream_player_node = StreamPlayerNode(audio_in=sc_playlist_player_node.audio, sample_rate_in=sc_playlist_player_node.sample_rate, enqueue_token=sc_playlist_player_node.enqueue_token, chunk_size=analysis_chunk_size, alias='stream_player_node')
     buffer_node = BufferNode(indata=stream_player_node.chunk, chunk_size=stream_player_node.chunk.value.shape[1], length=analysis_chunk_size, alias='buffer_node')
@@ -24,7 +22,7 @@ def build_nodes():
     low_trigger_node = OperatorPipelineNode(arguments=['(', average_frequency_node.data, '<', 600, ')', '&', '(', average_frequency_node.data, '>', 0, ')'], length=1, alias='low_trigger_node')
     mid_trigger_node = OperatorPipelineNode(arguments=['(', average_frequency_node.data, '>', 600, ')', '&', '(', average_frequency_node.data, '<', 2000, ')'], length=1, alias='mid_trigger_node')
     high_trigger_node = OperatorPipelineNode(arguments=[average_frequency_node.data, '>', 2000], length=1, alias='high_trigger_node')
-    bass_edge_trigger_node = EdgeToCenterTriggerNode(input_trigger=stems_recognition_node.stem_outputs[0], length=single_peak_trigger_node.data.value.shape[-1], decay_length=5, alias='bass_edge_to_center_node')
+    bass_edge_trigger_node = EdgeToCenterTriggerNode(input_trigger=low_trigger_node.data, length=single_peak_trigger_node.data.value.shape[-1], decay_length=5, alias='bass_edge_to_center_node')
     medium_center_trigger_node = CenterToEdgeNode(input_trigger=mid_trigger_node.data, length=single_peak_trigger_node.data.value.shape[-1], decay_length=5, alias='medium_center_to_edge_node')
     trigger_alpha_node = OperatorPipelineNode(arguments=['(', bass_edge_trigger_node.data, '+', medium_center_trigger_node.data, ')', '/', 2], length=single_peak_trigger_node.data.value.shape[-1], alias='bass_medium_trigger_alpha_node')
     low_color_node = SingleColorNode(color=(0, 100, 255), number_points=single_peak_trigger_node.data.value.shape[-1], alias='low_frequency_color_node')

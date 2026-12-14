@@ -25,18 +25,21 @@ export function drawStream(
   view: ViewDefinition,
   settings: ViewSettings,
   history: readonly (readonly number[])[],
+  seriesOffset = 0,
 ) {
   const data = samples(value);
   const slice = view.kind === "bars" && isArrayValue(value) ? arraySlice(value.shape, settings.slice) : null;
   const meter = view.kind === "meter";
+  const waveform = view.kind === "waveform";
+  const block = view.kind === "history" || waveform;
   const count = meter
     ? (history[0]?.length ?? 0)
-    : view.kind === "history" && isArrayValue(value)
+    : block && isArrayValue(value)
       ? value.shape.at(-1)!
       : (slice?.length ?? data.length);
   const rows = meter
-    ? (view.series?.length ?? 1)
-    : view.kind === "history" && isArrayValue(value) && value.shape.length > 1
+    ? history.length
+    : block && isArrayValue(value) && value.shape.length > 1
       ? Math.min(value.shape[0], 8)
       : 1;
   const sample = (row: number, index: number) =>
@@ -67,11 +70,11 @@ export function drawStream(
     }
     return;
   }
-  const lines = view.kind === "history" || view.kind === "meter";
+  const lines = block || meter;
   const points = Math.min(count, Math.max(1, Math.floor(width - 36)));
   const index = (point: number) => Math.round((point * (count - 1)) / Math.max(1, points - 1));
   let low = 0,
-    high = 1;
+    high = waveform ? 0 : 1;
   for (let row = 0; row < rows; row++)
     for (let p = 0; p < points; p++) {
       const n = sample(row, index(p));
@@ -80,9 +83,14 @@ export function drawStream(
         high = Math.max(high, n);
       }
     }
+  if (waveform) {
+    const peak = Math.max(-low, high) || 1;
+    [low, high] = [-peak, peak];
+  }
   [low, high] = settings.range ?? (view.kind === "lights" && settings.range === undefined ? [0, 1] : [low, high]);
+  const showLatest = meter && rows <= 2;
   const left = 32,
-    top = view.kind === "meter" ? 28 : 8,
+    top = showLatest ? 28 : 8,
     bottom = height - 12;
   const plotWidth = Math.max(1, width - left - 4);
   const y = (n: number) => bottom - ((n - low) / (high - low)) * (bottom - top);
@@ -96,11 +104,13 @@ export function drawStream(
     ctx.lineTo(width, y(n));
     ctx.stroke();
   }
-  if (view.kind === "meter") {
+  if (showLatest) {
     for (let row = 0; row < rows; row++) {
-      ctx.fillStyle = seriesColor(settings, row);
+      const channel = seriesOffset + row;
+      const label = view.series?.[channel];
+      ctx.fillStyle = seriesColor(settings, channel);
       ctx.fillText(
-        `${view.series ? `${view.series[row]} ` : ""}${sample(row, count - 1).toPrecision(4)} ${view.unit ?? ""}`,
+        `${label ? `${label} ` : ""}${sample(row, count - 1).toPrecision(4)} ${view.unit ?? ""}`,
         left + (row * plotWidth) / rows,
         16,
       );
@@ -112,8 +122,9 @@ export function drawStream(
   ctx.clip();
   if (lines) {
     for (let row = 0; row < rows; row++) {
-      if (settings.hiddenSeries?.includes(String(row))) continue;
-      ctx.strokeStyle = seriesColor(settings, row);
+      const channel = seriesOffset + row;
+      if (settings.hiddenSeries?.includes(String(channel))) continue;
+      ctx.strokeStyle = seriesColor(settings, channel);
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       let connected = false;

@@ -17,6 +17,7 @@ class OutboundsFctNode(CNode, AudioUpdatable):
     levels clip to zero and the offset times length must be an integer shift."""
 
     nodeName = "OutboundsFct"
+    output_sizes = {'data': ('length', ())}
     ui = {
         "title": "Outbounds Fct",
         "description": "Generate a nonnegative mirrored edge-to-center intensity profile.",

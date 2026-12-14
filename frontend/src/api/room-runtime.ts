@@ -23,16 +23,14 @@ export class SequencerRoomRuntime implements RoomRuntime {
 
 /** Physical fixtures remain visible when no matching workspace output is connected. */
 export class WorkspaceRoomRuntime implements RoomRuntime {
-  private readonly backend: BackendStore;
-  private readonly live: boolean;
-  constructor(backend: BackendStore, live: boolean) {
-    this.backend = backend;
-    this.live = live;
-  }
+  constructor(
+    private readonly backend: BackendStore,
+    private readonly liveFixtures: ReadonlySet<string>,
+  ) {}
   array(nodeId: string, element: string) {
-    return this.live ? this.backend.array(nodeId, element) : null;
+    return this.liveFixtures.has(nodeId) ? this.backend.array(nodeId, element) : null;
   }
   watchArray(nodeId: string, element: string, listener: () => void) {
-    return this.live ? this.backend.watchArray(nodeId, element, listener) : () => {};
+    return this.liveFixtures.has(nodeId) ? this.backend.watchArray(nodeId, element, listener) : () => {};
   }
 }

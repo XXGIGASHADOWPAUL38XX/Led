@@ -1,20 +1,6 @@
 """Shared processing node metadata and isolated construction."""
 import inspect
-from contextlib import contextmanager
-from unittest.mock import patch
-
-
-@contextmanager
-def preview_nodes():
-    """Disable workers and preserve update registries while inspecting nodes."""
-    from backend.updatable.updatable import audio_updatable_objects, visual_updatable_objects
-    audio, visual = list(audio_updatable_objects), list(visual_updatable_objects)
-    try:
-        with patch("threading.Thread.start"):
-            yield
-    finally:
-        audio_updatable_objects[:] = audio
-        visual_updatable_objects[:] = visual
+from backend.updatable.updatable import preview_nodes
 
 
 class NodeCatalog:
@@ -28,6 +14,7 @@ class NodeCatalog:
         self.aliases = {name: cls.nodeName for cls in nodes for name in cls.legacy_names}
         self.defaults, self.descriptions = {}, {}
         self.prototypes = []
+        self.by_type = {}
         with preview_nodes():
             support = ConstantArrayNode(alias="ConstantArray.support")
             self.prototypes.append(support)
@@ -37,13 +24,14 @@ class NodeCatalog:
                     kwargs.update(input_datas=[support.data], input_booleans=[support.length])
                 node = cls(**kwargs)
                 self.prototypes.append(node)
+                self.by_type[name] = node
                 if name == "ESP32":
                     node.close()
                 fields = []
                 for parameter in inspect.signature(cls).parameters:
-                    if parameter in ("alias", "parent", "terminals", "node_selector"):
+                    if parameter.startswith("_") or parameter in ("alias", "parent", "terminals", "node_selector"):
                         continue
-                    element = vars(node)[parameter]
+                    element = vars(node).get(parameter)
                     if type(element) is Parameter:
                         details = element.kind
                         if element.kind == "number":

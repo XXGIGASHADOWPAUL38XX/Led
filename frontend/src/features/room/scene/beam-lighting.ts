@@ -1,5 +1,8 @@
 import { Color, Vector3 } from "three";
-import { roomSurfaces, type RoomSurface } from "./room-surfaces";
+import { referenceIntensity, type beamOptics } from "./beam-optics.ts";
+import { roomSurfaces, type RoomSurface } from "./room-surfaces.ts";
+
+export const roomLightRange = 35;
 
 /** Intersect the beam's axis with the same surfaces sampled by the light atlas. */
 export function beamRange(
@@ -8,7 +11,7 @@ export function beamRange(
   offset: Vector3,
   surfaces: readonly RoomSurface[] = roomSurfaces,
 ) {
-  let range = 35;
+  let range = roomLightRange;
   for (const {
     position,
     u,
@@ -39,10 +42,26 @@ export class BeamLighting {
   inner = 0;
   revision = 0;
   gobo = 0;
+  intensity = referenceIntensity;
+  extinction = 0;
 
-  set(origin: Vector3, direction: Vector3, energy: Color, range: number, width: number, softness = 0.72, gobo = 0) {
-    const outer = Math.cos(width);
-    const inner = Math.cos(width * softness);
+  set(origin: Vector3, direction: Vector3, energy: Color, range: number, width: number, softness: number) {
+    this.setProfile(origin, direction, energy, range, {
+      outer: Math.cos(width),
+      inner: Math.cos(width * softness),
+      intensity: referenceIntensity,
+    });
+  }
+
+  setProfile(
+    origin: Vector3,
+    direction: Vector3,
+    energy: Color,
+    range: number,
+    { outer, inner, intensity }: Omit<ReturnType<typeof beamOptics>, "slope">,
+    extinction = 0,
+    gobo = 0,
+  ) {
     if (
       this.origin.equals(origin) &&
       this.direction.equals(direction) &&
@@ -50,7 +69,9 @@ export class BeamLighting {
       range === this.range &&
       outer === this.outer &&
       inner === this.inner &&
-      gobo === this.gobo
+      gobo === this.gobo &&
+      intensity === this.intensity &&
+      extinction === this.extinction
     )
       return;
     this.origin.copy(origin);
@@ -60,6 +81,8 @@ export class BeamLighting {
     this.outer = outer;
     this.inner = inner;
     this.gobo = gobo;
+    this.intensity = intensity;
+    this.extinction = extinction;
     this.revision++;
   }
 }

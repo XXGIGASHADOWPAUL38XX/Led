@@ -13,6 +13,7 @@ class AvgFrequenciesNode(PointCountNode, AudioUpdatable):
     small denominator epsilon so silent spectra produce zero."""
 
     nodeName = "AvgFrequencies"
+    output_shapes = {'data': (1,)}
     ui = {
         "title": "Avg Frequencies",
         "description": "Compute the amplitude-weighted average frequency.",

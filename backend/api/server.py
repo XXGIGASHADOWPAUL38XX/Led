@@ -10,6 +10,8 @@ from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
+from backend.components.elements.signal import drain_signals
+
 from .catalog import Catalog
 from .handlers import Handlers
 from .openapi import document
@@ -22,6 +24,7 @@ from .assets import AssetRepository, SavedRoom, SavedPlayer, routes as asset_rou
 from .sequencer.projects import RoomProjects
 from .sequencer.players import RoomPlayers
 from .sequencer.models import ShowWatch
+from .sequencer.runtime import analysis_hop, manages_analysis
 from .sequencer.rest import routes as sequencer_routes
 
 logger = logging.getLogger(__name__)
@@ -131,8 +134,14 @@ class Server:
         next_library_check = next_frame
         library_signature = None
         while True:
-            for error in self.runtime.tick():
-                await self.broadcast(event("error", {**error, "processing": True}, self.runtime.revision))
+            binding = self.runtime.room_binding
+            owned = (binding is not None and binding.id in self.room_players.instances
+                     and manages_analysis(self.runtime, analysis_hop(self.runtime)))
+            if owned:
+                drain_signals()
+            else:
+                for error in self.runtime.tick():
+                    await self.broadcast(event("error", {**error, "processing": True}, self.runtime.revision))
             for player in list(self.room_players.instances.values()):
                 player.tick()
             for update in self.runtime.setting_updates():

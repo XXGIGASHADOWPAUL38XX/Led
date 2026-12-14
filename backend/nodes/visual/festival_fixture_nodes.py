@@ -1,7 +1,7 @@
 """Graph inputs for fixture families used by festival room layouts."""
 import numpy as np
 
-from backend.components.elements.parameters import Parameter
+from backend.components.elements.parameters import Parameter, validate_shape
 from .fixture_signal_node import FixtureSignalNode
 from .moving_head_beam_node import MovingHeadBeamNode
 
@@ -68,6 +68,10 @@ class LedVideoPanelNode(FixtureSignalNode):
     nodeName = 'LedVideoPanel'
     fixture_kind = 'led_video_panel'
     ui = fixture_ui('LED video panel', 'Stream an RGB image with shape rows × columns × 3.', pixels='RGB image')
+
+    @classmethod
+    def required_input_shapes(cls, parameters):
+        return {'pixels': validate_shape((parameters.get('rows', 16), parameters.get('columns', 16), 3))}
 
     def __init__(self, rows=16, columns=16, pixels=None, alias=None):
         if int(rows) != rows or int(columns) != columns or not (1 <= rows <= 128 and 1 <= columns <= 128):

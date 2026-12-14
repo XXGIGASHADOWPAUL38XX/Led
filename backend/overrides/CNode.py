@@ -8,15 +8,27 @@ class CNode:
     """Base processing node with named input/output Element attributes."""
     _SERDE_TAG = '__cnode_serde__'
     input_shapes = {}
+    output_shapes = {}
+    output_sizes = {}
     legacy_names = ()
     workspace_side = None
     room_only = False
     fixture_kind = None
     map_compatible = True
+    initialize_in_preview = False
 
     @classmethod
     def can_map(cls):
         return cls.map_compatible and cls.workspace_side is None
+
+    @classmethod
+    def can_lookahead(cls):
+        return cls.can_map() and not cls.initialize_in_preview
+
+    @classmethod
+    def construct_for_graph(cls, parameters, prepare_output):
+        """Build a node; nodes with ordered outputs can publish them during construction."""
+        return cls(**parameters)
 
     def __init__(self, node_name, terminals, parent=None, alias=None, **processing):
         super().__init__(**processing)
@@ -25,6 +37,34 @@ class CNode:
         self.parent = parent
         self.elements = []
         self.pending_terminals = dict(terminals)
+        self.size_bindings = {}
+        self.shape_modes = {}
+        self.output_transforms = {}
+        self.transform_groups = []
+        self.compiled_sizes = {}
+        self.adaptive_outputs = set()
+        for port, (parameter, pattern) in self.output_sizes.items():
+            self.bind_size(parameter, **{port: pattern})
+
+    def bind_size(self, parameter, **ports):
+        """Bind a constructor setting to port shapes. None means the whole shape."""
+        self.size_bindings.setdefault(parameter, {}).update(ports)
+
+    def shape_bindings(self, bound_inputs, parameters):
+        return self.size_bindings
+
+    @classmethod
+    def required_input_shapes(cls, parameters):
+        return cls.input_shapes
+
+    @classmethod
+    def scalar_broadcast_shapes(cls, parameters):
+        """Opt in to repeating a scalar on inputs with a fixed destination shape."""
+        return {}
+
+    @classmethod
+    def derived_output_shapes(cls, parameters, sizes):
+        return cls.output_shapes
 
     def name(self):
         return self.alias
@@ -59,9 +99,13 @@ class CNode:
     def child_descriptors(self):
         return {}
 
+    def configuration_warning(self):
+        return None
+
     def stream_element(self, name):
         if name in self.pending_terminals:
-            return vars(self).get(self.terminal_element_name(name))
+            transform = self.output_transforms.get(name)
+            return transform.output if transform is not None else vars(self).get(self.terminal_element_name(name))
 
     def stream_value(self, name, element):
         """Return the browser preview of a terminal without changing the graph signal."""
@@ -95,6 +139,10 @@ class CNode:
     def connect_input(self, name, source, parameters):
         """Normalize a new binding and any resulting terminal name changes."""
         self.disconnect_input(name, parameters)
+        if self.pending_terminals.get(name, {}).get('adaptiveShape') and any(
+            name in ports for ports in self.size_bindings.values()
+        ):
+            parameters.pop(name, None)
         return name, {}
 
     def c_update(self):
@@ -163,17 +211,3 @@ class CNode:
         if isinstance(value, list):
             return [cls.deserialize_state_value(item) for item in value]
         return value
-
-class OfflineCNode(CNode):
-    """Analysis of full tracks, updated by playlist playback position."""
-    is_offline = True
-    map_compatible = False
-
-    def calculate_playlist(self, tracks):
-        pass
-
-    def update_audio_index(self, track_index, audio_index):
-        pass
-
-    def update_audio_position(self, track_index, position):
-        pass

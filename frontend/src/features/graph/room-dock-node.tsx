@@ -30,9 +30,8 @@ export const RoomDockNode = memo(function RoomDockNode({ id, dock }: { id: strin
     return () => observer.disconnect();
   }, [id, onHeight]);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => update(id));
-    return () => cancelAnimationFrame(frame);
-  }, [id, dock.collapsed, zoom, portSignature, update]);
+    update(id);
+  }, [id, dock.collapsed, portSignature, update]);
   if (!node) return null;
   const inputs = node.ports.filter((port) => port.direction === "in");
   const outputs = node.ports.filter((port) => port.direction === "out");

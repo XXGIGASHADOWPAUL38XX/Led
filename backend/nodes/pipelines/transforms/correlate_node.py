@@ -22,6 +22,7 @@ class CorrelateNode(ArrayInputNode, AudioUpdatable):
     """
 
     nodeName = 'Correlate'
+    preserves_shape = True
     ui = {'title': 'Correlate',
      'description': 'Spread peaks or blend neighboring colors with triangular weights, preserving RGB channels.',
      'category': 'transforms',

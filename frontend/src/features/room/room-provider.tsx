@@ -10,6 +10,16 @@ import { RoomContext, RoomEditorContext } from "./room-context";
 import { RoomRuntimeContext } from "./room-runtime";
 import { roomCatalogKey, useRoomCatalog } from "./use-room-catalog";
 
+function visibleFixtureIds(room: ShowRoom | undefined) {
+  if (!room) return new Set<string>();
+  const grouped = new Map<string, boolean>();
+  for (const group of room.fixtureGroups) {
+    const enabled = group.previewLighting ?? room.previewLighting;
+    for (const id of group.fixtureIds) grouped.set(id, enabled);
+  }
+  return new Set(room.fixtures.filter(({ id }) => grouped.get(id) ?? room.previewLighting).map(({ id }) => id));
+}
+
 export function RoomProvider({ roomId, children }: { roomId: string; children: ReactNode }) {
   const backend = useBackend();
   const graph = useGraph();
@@ -18,14 +28,7 @@ export function RoomProvider({ roomId, children }: { roomId: string; children: R
   const cache = useQueryClient();
   const room = catalog.data?.find((room) => room.id === roomId);
   const elements = useMemo(() => roomSceneElements(room), [room]);
-  const previewByFixture = useMemo(() => {
-    const settings = new Map<string, boolean>();
-    for (const group of room?.fixtureGroups ?? []) {
-      const enabled = group.previewLighting ?? room?.previewLighting ?? false;
-      for (const id of group.fixtureIds) settings.set(id, enabled);
-    }
-    return settings;
-  }, [room]);
+  const visibleFixtures = useMemo(() => visibleFixtureIds(room), [room]);
   const previewLighting = useMemo(() => {
     const wiredInputs = new Map<string, Set<string>>();
     if (activeRoomId === roomId) {
@@ -41,12 +44,12 @@ export function RoomProvider({ roomId, children }: { roomId: string; children: R
       }
     }
     return (fixtureId: string, input: string) =>
-      (previewByFixture.get(fixtureId) ?? room?.previewLighting ?? false) && !wiredInputs.get(fixtureId)?.has(input);
-  }, [activeRoomId, graph?.nodes, previewByFixture, room?.previewLighting, roomId]);
+      visibleFixtures.has(fixtureId) && !wiredInputs.get(fixtureId)?.has(input);
+  }, [activeRoomId, graph?.nodes, visibleFixtures, roomId]);
   const [preview, setPreview] = useState<BeamPreview | null>(null);
   const runtime = useMemo(
-    () => new WorkspaceRoomRuntime(backend, activeRoomId === roomId),
-    [backend, activeRoomId, roomId],
+    () => new WorkspaceRoomRuntime(backend, activeRoomId === roomId ? visibleFixtures : new Set()),
+    [backend, activeRoomId, roomId, visibleFixtures],
   );
   const mutation = useMutation({
     scope: { id: `room:${roomId}` },
@@ -56,6 +59,7 @@ export function RoomProvider({ roomId, children }: { roomId: string; children: R
       return backend.assets.putRoom(edit(current));
     },
     onSuccess: (updated) => {
+      setPreview((test) => (test && visibleFixtureIds(updated as ShowRoom).has(test.id) ? test : null));
       cache.setQueryData<ShowRoom[]>(roomCatalogKey, (rooms) =>
         rooms?.map((room) => (room.id === roomId ? (updated as ShowRoom) : room)),
       );
@@ -64,8 +68,12 @@ export function RoomProvider({ roomId, children }: { roomId: string; children: R
   return (
     <RoomRuntimeContext value={runtime}>
       <RoomContext value={{ elements, previewLighting }}>
-        <RoomEditorContext value={{ room, saving: mutation.isPending, save: mutation.mutateAsync }}>
-          <BeamPreviewContext value={{ preview, setPreview }}>{children}</BeamPreviewContext>
+        <RoomEditorContext value={{ room, visibleFixtures, saving: mutation.isPending, save: mutation.mutateAsync }}>
+          <BeamPreviewContext
+            value={{ preview: preview && visibleFixtures.has(preview.id) ? preview : null, setPreview }}
+          >
+            {children}
+          </BeamPreviewContext>
           {mutation.error && (
             <p role="alert" className="text-destructive">
               {mutation.error.message}

@@ -25,6 +25,10 @@ class MapSubgraphNode(ArrayInputNode, AudioUpdatable):
     nodeName = 'MapSubgraph'
     map_compatible = False
     max_slices = 64
+
+    @classmethod
+    def can_lookahead(cls):
+        return True
     ui = {
         'title': 'Map Subgraph',
         'description': 'Run a processing graph independently for each row and stack its outputs.',

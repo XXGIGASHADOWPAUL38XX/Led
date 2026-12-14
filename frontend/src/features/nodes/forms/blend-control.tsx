@@ -4,7 +4,7 @@ import { Plus, X } from "lucide-react";
 import type { Endpoint } from "@/api/protocol";
 import { SliderElement } from "../elements";
 import { Terminal } from "../../graph/terminal";
-import { ReferenceControl } from "./field-control";
+import { ReferenceControl } from "./reference-control";
 
 export type BlendInput = { source: Endpoint | number | number[] | null; weight: number };
 

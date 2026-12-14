@@ -1,30 +1,40 @@
 from backend.components.elements.parameters import Parameter, DataElement, validate_shape
 import numpy as np
-from scipy.signal import get_window
 
 from config import FFT_SIZE, FREQ_BINS, MAX_FREQUENCY, MIN_FREQUENCY, SAMPLE_RATE
 from backend.updatable.updatable import AudioUpdatable
 
 from backend.components.elements import AnalysableElement
 from backend.components.elements.element_value import ElementValue
+from backend.nodes.stream.audio_source import stream_player_for_output
 from backend.overrides.array_input_node import ArrayInputNode
 
-class AmplitudesNode(ArrayInputNode, AudioUpdatable):
-    """Convert an audio window to a logarithmically spaced spectrum.
+from .amplitude_spectrum import AmplitudeSpectrum
+from .fft_bins import FftBins
+from .note_bins import NOTE_COUNT, NOTE_FREQUENCIES, NoteBins
 
-    Input `buffer` adopts its source shape, samples last; `shape` is editable.
-    Mono and multichannel inputs are supported; FFT size follows shape[-1]. Outputs
-    `frequencies` (Hz) and `data` have shape (freq_bins,). Each audio update
-    applies a Hann window, averages channel FFT magnitudes, interpolates bins,
-    weights by frequency ** powering, and applies 20 * log10(1 + amplitude).
-    Configure `fft_size`, `freq_bins`, and frequency bounds; uses SAMPLE_RATE."""
+
+FFT_BINS = 'fft_bins'
+NOTES = 'notes'
+LINEAR_FFT = 'linear_fft'
+LEVEL = 'level'
+MAGNITUDE = 'magnitude'
+MODES = {'FFT bins': FFT_BINS, f'Notes · {NOTE_COUNT} bins': NOTES, 'Linear FFT': LINEAR_FFT}
+FFT_ONLY = {'field': 'mode', 'value': FFT_BINS}
+
+
+class AmplitudesNode(ArrayInputNode, AudioUpdatable):
+    """Measure an audio window on a logarithmic grid or 120 semitone bands."""
 
     nodeName = "Amplitudes"
+    output_sizes = {port: ('freq_bins', ()) for port in ('frequencies', 'data')}
     ui = {
         "title": "Amplitudes",
-        "description": "Convert an audio window to a logarithmically spaced spectrum.",
+        "description": "Measure amplitudes in FFT bins or musical notes from C0 through B9.",
         "category": "amplitudes",
         "fields": [
+            {"name": "output_scale", "label": "Output scale", "control": "select", "rebuild": True},
+            {"name": "mode", "control": "segmented", "label": "Spectrum mode", "rebuild": True},
             {"name": "shape", "control": "shape", "label": "Input shape", "rebuild": True},
             {"name": "buffer", "control": "port"},
             {
@@ -33,10 +43,14 @@ class AmplitudesNode(ArrayInputNode, AudioUpdatable):
                 "label": "Min frequency",
                 "unit": "Hz",
                 "scale": "logarithmic",
+                "visibleWhen": FFT_ONLY,
             },
-            {"name": "max_frequency", "control": "slider", "label": "Max frequency", "unit": "Hz"},
+            {
+                "name": "max_frequency", "control": "slider", "label": "Max frequency",
+                "unit": "Hz", "visibleWhen": FFT_ONLY,
+            },
             {"name": "fft_size", "hidden": True, "control": "slider", "label": "FFT size", "rebuild": True},
-            {"name": "freq_bins", "control": "slider", "label": "Bins", "rebuild": True},
+            {"name": "freq_bins", "control": "slider", "label": "Bins", "rebuild": True, "visibleWhen": FFT_ONLY},
             {"name": "powering", "control": "slider", "label": "Weighting"},
         ],
         "views": [
@@ -64,6 +78,8 @@ class AmplitudesNode(ArrayInputNode, AudioUpdatable):
             powering: int | float = 0.5,
             alias: str | None = None,
             shape=None,
+            mode: str = FFT_BINS,
+        output_scale: str = LEVEL,
     ) -> None:
         terminals = {
             "buffer": {"io": "in"},
@@ -72,25 +88,77 @@ class AmplitudesNode(ArrayInputNode, AudioUpdatable):
         }
         super().__init__(self.nodeName, terminals, alias=alias)
 
-        self.freq_bins = Parameter(self, 'freq_bins', freq_bins, minimum=1, maximum=4096, integer=True)
+        if mode not in MODES.values():
+            raise ValueError('Unknown amplitudes mode')
+        if output_scale not in {LEVEL, MAGNITUDE}:
+            raise ValueError('Unknown spectrum output scale')
+        self.output_scale = Parameter(self, 'output_scale', output_scale, kind='choice',
+                                      choices={'Level': LEVEL, 'Magnitude': MAGNITUDE})
+        fft_mode = mode == FFT_BINS
+        self.mode = Parameter(self, 'mode', mode, kind='choice', choices=MODES)
+        self.freq_bins = Parameter(self, 'freq_bins', freq_bins if fft_mode else (NOTE_COUNT if mode == NOTES else (fft_size // 2 + 1)),
+                                   minimum=1, maximum=32769 if mode == LINEAR_FFT else 4096, integer=True, editable=fft_mode)
         self.init_array_input('buffer', buffer, shape, (2, fft_size))
         self.fft_size = Parameter(self, 'fft_size', self.shape.value[-1], minimum=16, maximum=65536, integer=True)
-        self.window = get_window('hann', self.fft_size.value)
-        self.min_frequency = Parameter(self, 'min_frequency', min_frequency, minimum=20, maximum=20000)
-        self.max_frequency = Parameter(self, 'max_frequency', max_frequency, minimum=20, maximum=20000)
-        self.frequencies = DataElement(self, 'frequencies', ElementValue(np.geomspace(self.min_frequency.value, self.max_frequency.value, self.freq_bins.value)))
+        self.spectrum = AmplitudeSpectrum(self.fft_size.value, self.sample_rate, periodic=mode != LINEAR_FFT)
+        if fft_mode:
+            low, high = min_frequency, max_frequency
+        elif mode == NOTES:
+            low, high = NOTE_FREQUENCIES[[0, -1]]
+        else:
+            low, high = 20, min(20000, self.sample_rate / 2)
+        self.min_frequency = Parameter(self, 'min_frequency', low, minimum=20 if fft_mode else 0,
+                                       maximum=20000, editable=fft_mode)
+        self.max_frequency = Parameter(self, 'max_frequency', high, minimum=20, maximum=20000, editable=fft_mode)
         self.powering = Parameter(self, 'powering', powering, minimum=0, maximum=3)
-        self.data = AnalysableElement(self, "data", ElementValue(np.zeros(self.freq_bins.value)))
+        self.bins = self._frequency_bins()
+        self.frequencies = DataElement(self, 'frequencies', ElementValue(self.bins.frequencies))
+        self.weights = self.bins.frequencies ** self.powering.value
+        self.data = AnalysableElement(self, "data", ElementValue(np.zeros(self.bins.frequencies.shape)))
+
+    def shape_bindings(self, bound_inputs, parameters):
+        rules = super().shape_bindings(bound_inputs, parameters)
+        if parameters.get('mode', FFT_BINS) != FFT_BINS:
+            return {name: ports for name, ports in rules.items() if name != 'freq_bins'}
+        return rules
+
+    @classmethod
+    def derived_output_shapes(cls, parameters, sizes):
+        mode = parameters.get('mode', FFT_BINS)
+        if mode == NOTES:
+            return dict.fromkeys(cls.output_sizes, (NOTE_COUNT,))
+        if mode == LINEAR_FFT and sizes.get('shape'):
+            return dict.fromkeys(cls.output_sizes, (sizes['shape'][-1] // 2 + 1,))
+        return {}
+
+    def _frequency_bins(self):
+        frequencies = self.spectrum.fft_frequencies
+        if self.mode.value == LINEAR_FFT:
+            return LinearBins(frequencies)
+        if self.mode.value == NOTES:
+            return NoteBins(frequencies)
+        return FftBins(frequencies, self.min_frequency.value, self.max_frequency.value, self.freq_bins.value)
+
+    @property
+    def window(self):
+        return self.spectrum.window
+
+    @property
+    def sample_rate(self):
+        player = stream_player_for_output(self.buffer._value_source)
+        return int(player.sample_rate.value) if player is not None else SAMPLE_RATE
 
     def validate_parameters(self, changes):
         super().validate_parameters(changes)
+        if "mode" in changes:
+            raise ValueError("Configure the graph to switch spectrum mode")
         shape = validate_shape(changes.get("shape", self.shape.value))
         if shape[-1] < 16:
             raise ValueError("FFT input requires at least 16 samples")
         low = changes.get("min_frequency", self.min_frequency.value)
         high = changes.get("max_frequency", self.max_frequency.value)
         fft_size = changes.get("fft_size", self.fft_size.value)
-        if not 0 < low < high <= SAMPLE_RATE / 2:
+        if self.mode.value == FFT_BINS and not 0 < low < high <= self.sample_rate / 2:
             raise ValueError("Frequency bounds must be ordered and below Nyquist")
         if self.buffer._value_source is not None and self.buffer.value.shape[-1] != fft_size:
             raise ValueError("FFT size must match the connected audio buffer")
@@ -102,31 +170,36 @@ class AmplitudesNode(ArrayInputNode, AudioUpdatable):
             self.fft_size.value = self.shape.value[-1]
         elif name == "fft_size":
             self.shape.value = (*self.shape.value[:-1], int(self.fft_size.value))
-        self.window = get_window("hann", self.fft_size.value)
         if self.buffer._value_source is None and self.buffer.value.shape != self.shape.value:
             self.buffer.value = np.zeros(self.shape.value)
-        self.frequencies.value = np.geomspace(self.min_frequency.value, self.max_frequency.value, self.freq_bins.value)
-        if self.data.value.shape != (self.freq_bins.value,):
-            self.data.value = np.zeros(self.freq_bins.value)
+        rate = self.sample_rate
+        rebuild_spectrum = self.fft_size.value != self.spectrum.window.size or rate != self.spectrum.sample_rate
+        if rebuild_spectrum:
+            self.spectrum = AmplitudeSpectrum(self.fft_size.value, rate, periodic=self.mode.value != LINEAR_FFT)
+        if rebuild_spectrum or name != "powering":
+            self.bins = self._frequency_bins()
+            self.frequencies.value = self.bins.frequencies
+            if self.data.value.shape != self.bins.frequencies.shape:
+                self.data.value = np.zeros(self.bins.frequencies.shape)
+        self.weights = self.bins.frequencies ** self.powering.value
 
     def c_update(self):
         self.buffer_to_amplitudes()
 
     def buffer_to_amplitudes(self):
-        windowed = self.buffer.value * self.window
-        fft_result = np.fft.rfft(windowed, n=self.fft_size.value)
-        fft_frequencies = np.fft.rfftfreq(self.fft_size.value, d=1.0 / SAMPLE_RATE)
-        fft_amplitudes = np.abs(fft_result).reshape(-1, fft_result.shape[-1]).mean(axis=0)
-        target_frequencies = self.frequencies.value
-        updated_amplitudes = np.interp(
-            target_frequencies,
-            fft_frequencies,
-            fft_amplitudes,
-            left=0.0,
-            right=0.0,
-        )
-        updated_amplitudes = updated_amplitudes * np.power(self.frequencies.value, self.powering.value)
-        amplitude_ratio = updated_amplitudes / np.sum(self.window)
-        updated_amplitudes = 20.0 * (np.log10(np.maximum(amplitude_ratio, 1e-12) + 1))
+        if self.sample_rate != self.spectrum.sample_rate:
+            self.parameters_changed("sample_rate")
+        if self.output_scale.value == LEVEL:
+            self.data.value[:] = self.spectrum.measure(self.buffer.value, self.bins, self.weights)
+        else:
+            magnitudes = self.bins.sample(self.spectrum.magnitudes(self.buffer.value))
+            self.data.value[:] = magnitudes if self.mode.value == LINEAR_FFT else magnitudes / self.spectrum.window_sum
 
-        self.data.value[:] = updated_amplitudes
+
+class LinearBins:
+    def __init__(self, frequencies):
+        self.frequencies = frequencies
+
+    @staticmethod
+    def sample(magnitudes):
+        return magnitudes

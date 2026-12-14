@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 const Dialog = DialogPrimitive.Root;
 const DialogClose = DialogPrimitive.Close;
 const DialogTitle = DialogPrimitive.Title;
+const DialogTrigger = DialogPrimitive.Trigger;
 
 function DialogContent({ className, ...props }: ComponentProps<typeof DialogPrimitive.Content>) {
   return (
@@ -21,4 +22,4 @@ function DialogContent({ className, ...props }: ComponentProps<typeof DialogPrim
   );
 }
 
-export { Dialog, DialogClose, DialogContent, DialogTitle };
+export { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger };

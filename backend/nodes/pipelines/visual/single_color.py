@@ -15,6 +15,7 @@ class SingleColorNode(CNode):
     output `data` shaped (number_points, 3). Refreshes when either input changes."""
 
     nodeName = "SingleColor"
+    output_sizes = {'data': ('number_points', (3,))}
     ui = {
         "title": "Single Color",
         "description": "Generate a uniform RGB strip for coloring a visualization.",

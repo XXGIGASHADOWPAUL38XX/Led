@@ -16,6 +16,7 @@ export type DisplayColor = [number, number, number] | [number, number, number, n
 export type SliceSelection = { axis: number; indices: number[] };
 export type ViewSettings = {
   open?: boolean;
+  mode?: "lines" | "bars";
   title?: string;
   range?: [number, number] | null;
   historyLength?: number;
@@ -51,6 +52,7 @@ function validSettings(value: unknown) {
   if (!object(value)) return false;
   const allowed = new Set([
     "open",
+    "mode",
     "title",
     "range",
     "historyLength",
@@ -66,6 +68,7 @@ function validSettings(value: unknown) {
     (value.expanded !== undefined && typeof value.expanded !== "boolean")
   )
     return false;
+  if (value.mode !== undefined && value.mode !== "lines" && value.mode !== "bars") return false;
   if (value.title !== undefined && typeof value.title !== "string") return false;
   if (value.slice !== undefined) {
     const slice = value.slice;

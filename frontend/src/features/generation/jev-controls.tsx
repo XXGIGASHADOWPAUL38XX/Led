@@ -1,5 +1,6 @@
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useState } from "react";
 import { useBackend } from "@/api/backend-context";
 import { useBackendStatus, useGeneration, useGraph } from "@/api/hooks";
@@ -27,59 +28,74 @@ export function JevControls() {
   const generate = (mode: "generate" | "edit") => command(() => backend.jev.generate(prompt, mode));
 
   return (
-    <details className="rounded-xl border border-violet-400/20 bg-violet-400/5 p-3" open={running || undefined}>
-      <summary className="cursor-pointer text-xs font-medium text-violet-200">
-        Jev{running ? ` · ${generation.mode === "edit" ? "Editing" : "Generating"} · ${generation.nodes} nodes` : ""}
-      </summary>
-      <form
-        className="mt-3 space-y-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void generate("generate");
-        }}
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="sm">
+          Jev{running ? " · Running" : ""}
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        aria-describedby={undefined}
+        className="max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-[720px] overflow-auto"
       >
-        <label className="block text-xs text-zinc-400">
-          Describe your lighting
-          <Textarea
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-            disabled={running || pending}
-            maxLength={16000}
-            rows={2}
-            placeholder="Deep violet techno lights with sharp bass pulses and gentle high-frequency flashes…"
-            className="mt-2 block bg-zinc-950/70 p-3 text-sm"
-          />
-        </label>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={disabled}>
-            Generate graph
-          </Button>
-          <Button
-            variant="outline"
-            disabled={disabled || !snapshot?.graph.nodes.length}
-            onClick={() => {
-              void generate("edit");
-            }}
-          >
-            Edit current graph
-          </Button>
-          {running && (
+        <div className="flex items-center justify-between gap-3">
+          <DialogTitle className="text-sm font-semibold">Jev</DialogTitle>
+          <DialogClose asChild>
+            <Button variant="ghost" size="sm">
+              Close
+            </Button>
+          </DialogClose>
+        </div>
+        <form
+          className="mt-3 space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void generate("generate");
+          }}
+        >
+          <label className="block text-xs text-zinc-400">
+            Describe your lighting
+            <Textarea
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+              disabled={running || pending}
+              maxLength={16000}
+              rows={2}
+              placeholder="Deep violet techno lights with sharp bass pulses and gentle high-frequency flashes…"
+              className="mt-2 block bg-zinc-950/70 p-3 text-sm"
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={disabled}>
+              Generate graph
+            </Button>
             <Button
               variant="outline"
-              disabled={!connected || pending}
+              disabled={disabled || !snapshot?.graph.nodes.length}
               onClick={() => {
-                void command(() => backend.jev.cancel());
+                void generate("edit");
               }}
             >
-              Cancel
+              Edit current graph
             </Button>
-          )}
-          <p role="status" className={`text-xs ${generation.status === "error" ? "text-rose-300" : "text-zinc-400"}`}>
-            {generation.message || "Loads the completed graph. Undo restores your previous graph."}
-          </p>
-        </div>
-      </form>
-      {running && <JevPreview />}
-    </details>
+            {running && (
+              <Button
+                variant="outline"
+                disabled={!connected || pending}
+                onClick={() => {
+                  void command(() => backend.jev.cancel());
+                }}
+              >
+                Cancel
+              </Button>
+            )}
+            <p role="status" className={`text-xs ${generation.status === "error" ? "text-rose-300" : "text-zinc-400"}`}>
+              {generation.message || "Loads the completed graph. Undo restores your previous graph."}
+            </p>
+          </div>
+        </form>
+        {running && <JevPreview />}
+      </DialogContent>
+    </Dialog>
   );
 }

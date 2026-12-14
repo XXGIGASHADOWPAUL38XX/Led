@@ -10,7 +10,7 @@ import { fixtureVector } from "./placement-values";
 
 export function MovingHeadBeamEditor({ element }: { element: OpticalFixtureElement }) {
   const fixture = element.fixture;
-  const { save, saving } = useRoomEditor();
+  const { save, saving, visibleFixtures } = useRoomEditor();
   const { preview, setPreview } = useContext(BeamPreviewContext)!;
   const testing = preview?.id === fixture.id ? preview : null;
   return (
@@ -43,6 +43,7 @@ export function MovingHeadBeamEditor({ element }: { element: OpticalFixtureEleme
       <Button
         variant="outline"
         size="sm"
+        disabled={!visibleFixtures.has(fixture.id)}
         aria-pressed={Boolean(testing)}
         onClick={() => setPreview(testing ? null : { id: fixture.id, pan: 0, tilt: 0 })}
       >

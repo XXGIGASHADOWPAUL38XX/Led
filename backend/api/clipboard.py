@@ -23,6 +23,8 @@ def copy_nodes(runtime, node_ids):
                 continue
             if element._value_source is not None:
                 parameters[name] = runtime._describe_value(element._value_source)
+            elif runtime.nodes[node_id].shape_modes.get(name) in {'auto', 'default'}:
+                continue
             elif isinstance(element, DataElement) and defaults[name].default is None and spec['parameters'].get(name) is None:
                 parameters[name] = None
             else:
@@ -53,7 +55,12 @@ def copy_nodes(runtime, node_ids):
     for spec in runtime.graph['nodes']:
         if spec['id'] not in selected:
             continue
-        node = {**spec, 'position': spec['position'][:], 'parameters': detach(settings[spec['id']])}
+        node = {**deepcopy(spec), 'parameters': detach(settings[spec['id']])}
+        chains = [*node.get('transforms', {}).values(), *(group['steps'] for group in node.get('transformGroups', []))]
+        for chain in chains:
+            for step in chain:
+                if 'frameSource' in step and step['frameSource']['nodeId'] not in selected:
+                    step.pop('frameSource')
         fields = dict(runtime._parameters(runtime.nodes[spec['id']]))
         for edge in runtime.graph['connections']:
             target, source = edge['target'], edge['source']
@@ -98,6 +105,9 @@ def paste_nodes(graph, existing_ids, position):
         node['id'] = names[node['id']]
         node['position'] = [node['position'][axis] - origin[axis] + position[axis] for axis in (0, 1)]
         node['parameters'] = remap(node['parameters'])
+        for field in ('transforms', 'transformGroups'):
+            if field in node:
+                node[field] = remap(node[field])
     for edge in graph['connections']:
         edge['id'] = f"{edge['id']}:{next(iter(names.values()))}"
         for end in ('source', 'target'):

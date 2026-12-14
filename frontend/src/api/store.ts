@@ -216,11 +216,15 @@ export class BackendStore {
       this.attempt(
         this.http.DELETE("/api/v1/nodes/{nodeId}", { params: { path: { nodeId } }, headers: this.headers() }),
       ),
-    configureNode: (nodeId: string, parameters: Record<string, unknown>) =>
+    configureNode: (
+      nodeId: string,
+      parameters: Record<string, unknown>,
+      settings?: Pick<GraphNode, "transforms" | "transformGroups">,
+    ) =>
       this.attempt(
         this.http.PUT("/api/v1/nodes/{nodeId}/parameters", {
           params: { path: { nodeId } },
-          body: { parameters },
+          body: { parameters, ...settings },
           headers: this.headers(),
         }),
       ),

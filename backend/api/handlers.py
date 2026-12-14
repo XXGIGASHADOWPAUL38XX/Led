@@ -88,7 +88,8 @@ class Handlers:
         return await self._load(graph)
 
     async def node_configure(self, session, payload):
-        return await self._apply(lambda: self.runtime.configure(payload["nodeId"], payload["parameters"]))
+        return await self._apply(lambda: self.runtime.configure(
+            payload["nodeId"], payload["parameters"], payload.get("transforms"), payload.get("transformGroups")))
 
     async def subgraph_update(self, session, payload):
         graph = deepcopy(self.runtime.graph)
@@ -195,6 +196,9 @@ class Handlers:
         graph["connections"] = [edge for edge in graph["connections"] if edge["id"] not in connection_ids]
 
     async def element_set(self, session, payload):
+        node_id, name = payload["nodeId"], payload["element"]
+        if name in self.runtime.nodes[node_id].shape_modes:
+            return await self._apply(lambda: self.runtime.configure(node_id, {name: payload["value"]}))
         result = self.runtime.set_element(payload["nodeId"], payload["element"], payload["value"])
         await self.broadcast(event("state.update", {**result, "node": self.runtime.describe(self.runtime.nodes[payload["nodeId"]])}, self.runtime.revision))
         return result

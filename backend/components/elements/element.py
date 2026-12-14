@@ -20,8 +20,9 @@ class ObservableArray(np.ndarray):
 
 
 class Element:
-    def __init__(self, node, name, value, register_in_node=True):
+    def __init__(self, node, name, value, register_in_node=True, *, editable=True):
         self.node, self.name = node, name
+        self.editable = editable
         self._value = None
         self._value_ref = value if isinstance(value, ElementValue) else None
         self._value_source = None
@@ -51,7 +52,7 @@ class Element:
         self.valueChanged.emit(self.value)
 
     def _forward_value_changed(self, value):
-        self.valueChanged.emit(value)
+        self.valueChanged.emit(self.value)
 
     def _array_changed(self):
         self.valueChanged.emit(self.value)

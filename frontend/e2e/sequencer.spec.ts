@@ -63,9 +63,20 @@ test("room-owned templates and isolated players share portable save/load control
   const terminal = material.getByRole("button", { name: /^strip\.data input/ });
   await expect(terminal).toBeVisible();
   const beforeZoom = await terminal.boundingBox();
-  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  const pane = (await page.locator(".react-flow__pane").boundingBox())!;
+  await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, 180);
+  await page.keyboard.up("Control");
   await expect.poll(async () => Math.abs((await terminal.boundingBox())!.x - beforeZoom!.x)).toBeLessThan(1);
   await expect(edges).toHaveCount(3);
+  const originalViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 900, height: 620 });
+  await expect
+    .poll(async () => Math.abs((await terminal.boundingBox())!.x - beforeZoom!.x + originalViewport.width - 900))
+    .toBeLessThan(1);
+  await expect(roomPlayback).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize(originalViewport);
   await page.getByRole("button", { name: "Expand room sources" }).click();
   await page.getByRole("button", { name: "Expand room materials" }).click();
   await expect(source.locator("article")).toBeVisible();
@@ -87,6 +98,13 @@ test("room-owned templates and isolated players share portable save/load control
   await music.press("Enter");
   await page.getByRole("option", { name: /music two/ }).click();
   await expect(music).toContainText("music two");
+  await expect(roomPlayback.getByLabel("Music timecode")).toHaveText("0:00 / 0:45");
+  await roomPlayback.getByRole("slider", { name: "Music position" }).press("End");
+  await expect
+    .poll(async () => (await (await page.request.get(`${base}/sequencer?roomId=default`)).json()).transport.positionMs)
+    .toBe(74_999);
+  await expect(music).toContainText("music two");
+  await roomPlayback.getByRole("slider", { name: "Music position" }).press("Home");
   await roomPlayback.getByRole("button", { name: "Play show", exact: true }).press("Enter");
   await expect(roomPlayback.getByRole("button", { name: "Pause show", exact: true })).toBeEnabled();
   await expect
@@ -148,7 +166,7 @@ test("room-owned templates and isolated players share portable save/load control
   await page.reload();
   await expect(page.getByRole("heading", { name: "Green wash", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Node templates", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Show editor", exact: true }).click();
+  await page.getByRole("link", { name: "Open player", exact: true }).click();
   await expect(page).toHaveURL(/\/player#default$/);
   await page.getByRole("button", { name: "Play show", exact: true }).click();
   await expect

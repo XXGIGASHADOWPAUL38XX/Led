@@ -8,6 +8,7 @@ import numpy as np
 
 from config import DELAY_UPDATE, FREQ_BINS, SKIP_LED_NUMBERS
 from backend.nodes.controllers.controller_node import ControllerNode
+from backend.updatable.updatable import previewing
 
 class ESP32Node(ControllerNode):
     """Send an RGBA strip to an ESP32 over UDP using DDP.
@@ -69,7 +70,8 @@ class ESP32Node(ControllerNode):
         self.running = True
 
         self.worker = threading.Thread(target=self._write_loop, daemon=True)
-        self.worker.start()
+        if not previewing():
+            self.worker.start()
 
     def c_update(self):
         """

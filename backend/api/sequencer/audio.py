@@ -1,31 +1,95 @@
 from collections import OrderedDict
+import logging
 from math import gcd
+from threading import Event, Thread
 import numpy as np
+import sounddevice as sd
 from scipy.signal import resample_poly
-from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.registry.catalog import preview_nodes
 
-class ShowAudioOutput(StreamPlayerNode):
-    """One audio device for the show; analysis always receives the unscaled signal."""
+logger = logging.getLogger(__name__)
+PLAYBACK_BUFFER_SECONDS = 0.04
+WRITE_BLOCK_SECONDS = 0.02
+
+
+class ShowAudioOutput:
+    """Feed the native output buffer from a worker; analysis reads the original PCM."""
+
     def __init__(self):
-        with preview_nodes():
-            super().__init__(alias='sequencer-output')
         self.volume = 1.0
+        self.error = ''
+        self.monitor = None
+        self._stop = Event()
+        self._writer = None
 
-    def _callback(self, outdata, frames, time, status):
-        super()._callback(outdata, frames, time, status)
-        outdata *= self.volume
+    def stop(self):
+        if self._writer is not None:
+            self._stop.set()
+            self._writer.join()
+            self._writer = None
 
-    def play(self, audio, rate, position):
+    def close(self):
         self.stop()
-        with self._lock:
-            self._audio = np.zeros((0, 2), dtype=np.float32)
-            self._song_ends = []
-            self._cursor = 0
-        remaining = audio[int(position * rate):]
-        if len(remaining):
-            self.enqueue(remaining, rate)
-            self.start()
+
+    def play(self, source, position):
+        self.stop()
+        self.error = ''
+        rate = source.rate
+        settings = {'channels': 2, 'dtype': 'float32'}
+        try:
+            sd.check_output_settings(samplerate=rate, **settings)
+        except sd.PortAudioError:
+            device_rate = int(sd.query_devices(kind='output')['default_samplerate'])
+            if device_rate == rate:
+                raise
+            sd.check_output_settings(samplerate=device_rate, **settings)
+            logger.info('Audio device requires %d Hz for %d Hz source PCM', device_rate, rate)
+            rate = device_rate
+        start = int(position * rate)
+        audio = np.ascontiguousarray(source.at_rate(rate)[start:], dtype=np.float32)
+        if not len(audio):
+            return 0.0
+        stream = sd.OutputStream(samplerate=rate, latency=PLAYBACK_BUFFER_SECONDS, **settings)
+        try:
+            stream.start()
+            latency = stream.latency
+            self._stop.clear()
+            writer = Thread(target=self._write, args=(stream, audio, rate, start), name='show-audio', daemon=True)
+            writer.start()
+            self._writer = writer
+        except BaseException:
+            stream.close()
+            raise
+        return latency
+
+    def _write(self, stream, audio, rate, start=0):
+        size = round(rate * WRITE_BLOCK_SECONDS)
+        pcm = np.empty((size, 2), dtype=np.float32)
+        underruns = 0
+        try:
+            for offset in range(0, len(audio), size):
+                if self._stop.is_set():
+                    break
+                samples = audio[offset:offset + size]
+                chunk = pcm[:len(samples)]
+                monitor = self.monitor
+                if monitor is None:
+                    np.multiply(samples, self.volume, out=chunk)
+                elif monitor.read(chunk, start + offset, rate):
+                    np.multiply(chunk, self.volume, out=chunk)
+                else:
+                    chunk.fill(0)
+                underruns += stream.write(chunk)
+            if self._stop.is_set():
+                stream.abort()
+            else:
+                stream.stop()
+        except sd.PortAudioError as error:
+            self.error = f'Audio output interrupted: {error}'
+            logger.warning('%s', self.error)
+        finally:
+            stream.close()
+            if underruns:
+                logger.warning('Sequencer audio underruns: %d', underruns)
 
 
 class PCMSource:

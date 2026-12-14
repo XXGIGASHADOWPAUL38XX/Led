@@ -5,7 +5,7 @@ TypeScript types spell them identically. Values that carry packed NumPy arrays s
 """
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, model_validator
 
 Finite = Annotated[float, Field(allow_inf_nan=False)]
 Position = Annotated[list[Finite], Field(min_length=2, max_length=2)]
@@ -23,6 +23,107 @@ class Endpoint(Model):
     element: str
 
 
+class ReductionTransform(Model):
+    kind: Literal['average', 'median', 'min', 'max', 'sum']
+    axes: list[int] | None = None
+
+
+class RemapTransform(Model):
+    kind: Literal['remap']
+    inputRange: Annotated[list[Finite], Field(min_length=2, max_length=2)]
+    outputRange: Annotated[list[Finite], Field(min_length=2, max_length=2)]
+
+
+class SliceTransform(Model):
+    kind: Literal['slice']
+    axis: int
+    start: int | None = None
+    end: int | None = None
+
+
+class SelectTransform(Model):
+    kind: Literal['select']
+    axis: int
+    index: int
+
+
+class ClipTransform(Model):
+    kind: Literal['clip']
+    min: Finite
+    max: Finite
+
+
+class ThresholdTransform(Model):
+    kind: Literal['threshold']
+    cutoff: Finite
+
+
+class PowerTransform(Model):
+    kind: Literal['power']
+    exponent: Finite
+
+
+class SpectrumTransform(Model):
+    kind: Literal['log1p', 'unit_sum', 'standard_deviation', 'nonzero_count']
+
+
+class ReshapeTransform(Model):
+    kind: Literal['reshape']
+    shape: list[int]
+
+
+class TransposeTransform(Model):
+    kind: Literal['transpose']
+    axes: list[int] | None = None
+
+
+class ReverseTransform(Model):
+    kind: Literal['reverse']
+    axis: int
+
+
+class WindowTransform(Model):
+    kind: Literal['window']
+    start: int = Field(default=0, ge=-1999, le=1000)
+    end: int = Field(default=0, ge=-1000, le=1000)
+    initial: Finite = 0
+    frameSource: Endpoint = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode='before')
+    @classmethod
+    def migrate_history(cls, value):
+        if type(value) is dict and 'frames' in value:
+            result = dict(value)
+            frames = TypeAdapter(Annotated[int, Field(ge=1, le=1000)]).validate_python(result.pop('frames'))
+            delay = TypeAdapter(Annotated[int, Field(ge=0, le=1000)]).validate_python(result.pop('offset', 0))
+            result.update(start=1 - frames - delay, end=-delay)
+            return result
+        return value
+
+    @model_validator(mode='after')
+    def validate_range(self):
+        if not 1 <= self.end - self.start + 1 <= 1000:
+            raise ValueError('A Window needs an ordered range containing 1 to 1000 frames')
+        return self
+
+
+TransformSteps = Annotated[list[Annotated[
+    ReductionTransform | RemapTransform | SliceTransform | ReshapeTransform | TransposeTransform |
+    ReverseTransform | WindowTransform | SelectTransform | ClipTransform | ThresholdTransform | PowerTransform | SpectrumTransform,
+    Field(discriminator='kind')]], Field(max_length=16)]
+OutputTransforms = dict[str, TransformSteps]
+
+
+class TransformGroup(Model):
+    id: str = Field(pattern=r'^transform:[a-z0-9_-]+$', max_length=80)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    source: str = Field(min_length=1)
+    steps: TransformSteps
+
+
+TransformGroups = Annotated[list[TransformGroup], Field(max_length=32)]
+
+
 class GraphNode(Model):
     # The runtime fills position and parameters on every node it holds, so responses always carry them.
     model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
@@ -31,6 +132,8 @@ class GraphNode(Model):
     position: Position = [0, 0]
     parameters: dict[str, Any] = {}
     subgraph: "SubgraphDefinition" = Field(default=None, exclude_if=lambda value: value is None)
+    transforms: OutputTransforms = Field(default=None, exclude_if=lambda value: not value)
+    transformGroups: TransformGroups = Field(default=None, exclude_if=lambda value: not value)
 
 
 class Connection(Model):
@@ -113,20 +216,29 @@ class ElementDescriptor(Model):
     defaultType: str = None
     selectionElements: list[str] = None
     itemPorts: list[str | None] = None
+    shapeMode: Literal["auto", "default", "manual"] = None
 
 
 class PortDescriptor(Model):
     name: str
+    displayName: str = None
     direction: Literal["in", "out"]
     shape: list[int]
     accepts: list[int] = None
     acceptsShapes: list[list[int]] = None
     adaptiveShape: bool = None
     variadic: bool = None
+    scalarBroadcast: int = None
+    transformable: bool = None
 
 
 class NodeDescriptor(Model):
+    microphoneInput: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+    lookaheadFrames: int = Field(default=None, exclude_if=lambda value: value is None)
     displayName: str = None
+    warning: str = None
+    transforms: OutputTransforms = Field(default_factory=dict, exclude_if=lambda value: not value)
+    transformGroups: TransformGroups = Field(default=None, exclude_if=lambda value: not value)
     workspaceSide: Literal["left", "right"] = None
     managedBy: str = None
     managedRoute: str = None
@@ -150,8 +262,8 @@ class GraphState(Snapshot):
 
 # --- Catalog: how the editor presents each node type ----------------------------------------------------
 
-ControlKind = Literal["port", "slider", "switch", "select", "axis", "text", "color", "interval", "array", "shape", "number-list",
-                      "curve", "reference", "node-reference", "sequence", "expression", "clustering", "blend", "managed"]
+ControlKind = Literal["port", "slider", "switch", "select", "segmented", "axis", "text", "color", "interval", "array", "shape", "number-list",
+                      "curve", "reference", "node-reference", "sequence", "expression", "clustering", "blend", "stack", "managed"]
 Scale = Literal["linear", "logarithmic"]
 
 
@@ -161,6 +273,11 @@ class Bounds(Model):
     source: str = Field(alias="from")
     min: float
     max: float
+
+
+class FieldCondition(Model):
+    field: str
+    value: str | bool | float
 
 
 class FieldUi(Model):
@@ -180,16 +297,18 @@ class FieldUi(Model):
     ordered: bool = None
     permutation: bool = None
     hidden: bool = None
+    visibleWhen: FieldCondition = None
     portsPrefix: str = None
     channels: list[str] = None
     addPort: str = None
 
 
 class ViewUi(Model):
-    kind: Literal["bars", "history", "color", "lights", "trigger", "meter", "playlist", "clustering", "scatter", "angle"]
+    kind: Literal["bars", "history", "waveform", "color", "lights", "trigger", "meter", "playlist", "clustering", "scatter", "angle", "segment-groups", "note-circle"]
     data: str = None
     colors: str = None
     status: str = None
+    visibleWhen: FieldCondition = None
     label: str = None
     series: list[str] = None
     open: bool = None
@@ -212,6 +331,7 @@ class NodeUi(Model):
     category: str
     fields: list[FieldUi]
     views: list[ViewUi]
+    monitorOutputs: dict[str, str] | None = None
     actions: list[Literal["start", "stop", "recalibrate"]] = None
 
 
@@ -382,6 +502,8 @@ class NodeRef(Command):
 class NodeConfigure(Command):
     nodeId: str
     parameters: dict[str, Any]
+    transforms: OutputTransforms | None = None
+    transformGroups: TransformGroups | None = None
 
 
 class ConnectionAdd(Command):

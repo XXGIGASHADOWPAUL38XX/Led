@@ -1,4 +1,4 @@
-"""Read-only template library; file selection stays within the configured library."""
+"""Node template lookup and persistence within the configured library."""
 from pathlib import Path
 
 from .protocol import MAX_BYTES, decode
@@ -15,8 +15,24 @@ class TemplateLibrary(AssetRepository[NodeAsset]):
     def _paths(self):
         paths = {path.name: path for path in self.directory.glob('*.led') if path.is_file()}
         if self.initial.is_file():
-            paths[self.initial.name] = self.initial
+            paths.setdefault(self.initial.name, self.initial)
         return paths
+
+    def by_name(self, name):
+        matches = [entry for entry in self.entries() if entry.metadata.name == name]
+        if len(matches) > 1:
+            for entry in matches:
+                if entry.id == f'{name}{self.suffix}':
+                    return entry
+            raise ValueError('Several templates share this name.')
+        return matches[0] if matches else None
+
+    def save(self, asset: NodeAsset):
+        existing = self.by_name(asset.metadata.name)
+        if existing is None:
+            return super().save(asset)
+        self.write(existing.id, asset)
+        return TemplateEntry(id=existing.id, metadata=asset.metadata)
 
     def read(self, template_id):
         path = self._paths()[template_id]

@@ -71,7 +71,7 @@ class Parameter(Element):
         self.kind = kind
         self.minimum, self.maximum = minimum, maximum
         self.integer, self.optional = integer, optional
-        self.choices = {str(item): item for item in choices}
+        self.choices = choices.copy() if type(choices) is dict else {str(item): item for item in choices}
         super().__init__(node, name, value, **kwargs)
         if kind == "enum":
             self.choices = dict(type(self.value).__members__)

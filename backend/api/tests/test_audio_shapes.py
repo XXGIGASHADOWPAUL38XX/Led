@@ -60,14 +60,14 @@ class AudioShapeTests(unittest.IsolatedAsyncioTestCase):
         for kind in ('LowFilter', 'BandFilter', 'HighFilter'):
             await self.link('buffer', 'data', kind, 'buffer_data')
             original = self.runtime.nodes[kind]
-            with self.assertRaisesRegex(ValueError, 'incompatible with input data'):
+            with self.assertRaisesRegex(ValueError, 'incompatible with input data|conflicting shapes'):
                 self.runtime.configure(kind, {'shape': [2, 64]})
             self.assertIs(self.runtime.nodes[kind], original)
             self.assertEqual(original.shape.value, (64,))
         self.assertEqual(self.runtime.tick(), [])
         np.testing.assert_array_equal(self.runtime.nodes['buffer'].data.value, np.r_[np.zeros(27), np.ones(37)])
         original = self.runtime.nodes['buffer']
-        with self.assertRaisesRegex(ValueError, 'incompatible with input data'):
+        with self.assertRaisesRegex(ValueError, 'conflicting shapes'):
             self.runtime.configure('buffer', {'shape': [2, 37]})
         self.assertIs(self.runtime.nodes['buffer'], original)
         edge = next(edge for edge in self.runtime.graph['connections'] if edge['target']['nodeId'] == 'buffer')
@@ -75,6 +75,9 @@ class AudioShapeTests(unittest.IsolatedAsyncioTestCase):
         self.runtime.configure('buffer', {'shape': [17]})
         self.assertEqual(self.runtime.nodes['buffer'].indata.value.shape, (17,))
         self.assertEqual(self.runtime.nodes['buffer'].data.value.shape, (64,))
+        with self.assertRaisesRegex(ValueError, 'conflicting shapes'):
+            await self.link('source', 'data', 'buffer', 'indata')
+        self.runtime.configure('buffer', {'shape': None})
         await self.link('source', 'data', 'buffer', 'indata')
         self.assertEqual(self.runtime.nodes['buffer'].shape.value, (37,))
 
@@ -109,7 +112,7 @@ class AudioShapeTests(unittest.IsolatedAsyncioTestCase):
         spectrum = np.interp(amp.frequencies.value, np.fft.rfftfreq(128, 1 / 40960), magnitude)
         expected = 20 * np.log10(1 + np.maximum(spectrum * amp.frequencies.value ** .5 / amp.window.sum(), 1e-12))
         np.testing.assert_allclose(amp.data.value, expected)
-        with self.assertRaisesRegex(ValueError, 'incompatible with input data'):
+        with self.assertRaisesRegex(ValueError, 'conflicting shapes'):
             self.runtime.configure('amp', {'shape': [2, 128]})
         edge = self.runtime.graph['connections'][0]
         await self.handlers.connection_remove(None, parse_command('connection.remove', {'connectionId': edge['id']}))

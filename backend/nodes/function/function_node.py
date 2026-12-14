@@ -28,6 +28,7 @@ class FunctionNode(CNode):
     Output `data` regenerates when controls or linked values change."""
 
     nodeName = 'Function'
+    output_sizes = {'data': ('number_points', ())}
     ui = {
         "title": "Function",
         "description": "Generate a curve with editable points, segment slopes, and live control inputs.",
@@ -90,6 +91,14 @@ class FunctionNode(CNode):
             parameters.setdefault('controls', {})[name] = source
             return name, {}
         return super().connect_input(name, source, parameters)
+
+    def shape_bindings(self, bound_inputs, parameters):
+        if 'input_data' in bound_inputs or parameters.get('input_data') is not None:
+            ports = {'data': Ellipsis}
+            if parameters.get('number_points') is None:
+                ports['input_data'] = Ellipsis
+            return {'number_points': ports}
+        return super().shape_bindings(bound_inputs, parameters)
 
     def disconnect_input(self, name, parameters):
         if name.startswith('point_'):

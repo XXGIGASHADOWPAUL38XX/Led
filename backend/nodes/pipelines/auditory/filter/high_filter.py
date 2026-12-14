@@ -21,6 +21,7 @@ class HighFilterPipelineNode(ArrayInputNode, Filter):
     """
 
     nodeName = "HighFilter"
+    preserves_shape = True
     ui = {
         "title": "High Filter",
         "description": "Apply a first-order Butterworth high-pass filter to audio. Input shape adapts when linked and is editable.",

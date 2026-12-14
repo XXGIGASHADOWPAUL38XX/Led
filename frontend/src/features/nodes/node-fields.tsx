@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useBackend } from "@/api/backend-context";
 import { isArrayValue, type NodeDescriptor } from "@/api/protocol";
 import type { NodeDefinition } from "./definition";
-import { completeConfiguration } from "./configuration";
+import { completeConfiguration, visibleField } from "./configuration";
 import { Terminal } from "../graph/terminal";
 import { FieldControl } from "./forms/field-control";
 
@@ -30,7 +30,7 @@ export function NodeFields({
     changes.current = {};
   }, [node]);
   const complete = completeConfiguration(definition.fields, draft);
-  async function commit() {
+  async function commit(restoreOnFailure?: string) {
     const parameters = changes.current;
     if (pending.current || !Object.keys(parameters).length || !completeConfiguration(definition.fields, parameters))
       return;
@@ -41,6 +41,7 @@ export function NodeFields({
         (field) =>
           Object.hasOwn(parameters, field.name) &&
           (field.rebuild ||
+            node.elements.some((element) => element.name === field.name && element.shapeMode) ||
             field.bounds ||
             ["sequence", "expression", "node-reference", "curve", "axis"].includes(field.control)),
       );
@@ -55,7 +56,15 @@ export function NodeFields({
         changes.current = {};
         setDraft({});
         setError("");
-      } else setError(backend.status.error ?? "Could not apply changes");
+      } else {
+        if (restoreOnFailure) {
+          const next = { ...parameters };
+          delete next[restoreOnFailure];
+          changes.current = next;
+          setDraft(next);
+        }
+        setError(backend.status.error ?? "Could not apply changes");
+      }
     } finally {
       pending.current = false;
       setSaving(false);
@@ -66,7 +75,8 @@ export function NodeFields({
       {definition.fields
         .filter(
           (field) =>
-            !field.hidden && (field.control !== "port" || !definition.views.some((view) => view.data === field.name)),
+            visibleField(field, node) &&
+            (field.control !== "port" || !definition.views.some((view) => view.data === field.name)),
         )
         .map((field) => {
           const element = node.elements.find((element) => element.name === field.name);
@@ -101,9 +111,11 @@ export function NodeFields({
                   setDraft(next);
                 }}
                 onCommit={() => {
-                  void commit();
+                  void commit(field.control === "segmented" ? field.name : undefined);
                 }}
-                value={Object.hasOwn(draft, field.name) ? draft[field.name] : element.value}
+                value={
+                  field.control !== "segmented" && Object.hasOwn(draft, field.name) ? draft[field.name] : element.value
+                }
                 onChange={(value) => {
                   if (pending.current) return;
                   const next = { ...changes.current, [field.name]: value };

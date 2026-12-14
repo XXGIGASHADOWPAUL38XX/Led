@@ -41,6 +41,15 @@ class FixtureGroupNode(CNode):
                 reference.value = self.column_reader(source, shape, index, empty)
                 self.pending_terminals[port] = {'io': 'out', 'internal': True}
 
+    @classmethod
+    def required_input_shapes(cls, parameters):
+        return {name: validate_shape([*shape, len(parameters['members'])])
+                for name, shape in (parameters.get('shapes') or {}).items()}
+
+    @classmethod
+    def scalar_broadcast_shapes(cls, parameters):
+        return {name: shape for name, shape in cls.required_input_shapes(parameters).items() if shape[:-1] == (1,)}
+
     @staticmethod
     def column_port(signal, index):
         return f'@fixture-group/{index}/{signal}'

@@ -14,6 +14,7 @@ class RGBAPipelineNode(VisualPipeline, PointCountNode):
     update. Alpha is multiplied by 255; values are not clipped."""
 
     nodeName = "RGBAPipeline"
+    output_sizes = {'rgba': ('number_points', (4,))}
     ui = {'title': 'RGBAPipeline',
      'description': 'Combine per-position RGB colors and normalized opacity.',
      'category': 'visual',

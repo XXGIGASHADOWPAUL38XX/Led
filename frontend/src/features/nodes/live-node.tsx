@@ -2,10 +2,14 @@ import { Button } from "@/components/ui/button";
 import { useBackend } from "@/api/backend-context";
 import { useBackendNode, useGraph } from "@/api/hooks";
 import { Node } from "./node";
+import { visibleField } from "./configuration";
+import { AudioMonitorControls } from "./audio-monitor-controls";
 import { NodeFields } from "./node-fields";
 import { ArrayPortInspector, NodeView } from "./node-views";
 import { useCatalog } from "../catalog/catalog-context";
 import type { NodeDescriptor } from "@/api/protocol";
+import { OutputTransformEditor } from "./transforms/output-transforms";
+import { TransformGroupEditor, type TransformSettings } from "./transforms/transform-groups";
 
 export function LiveNode({ id, selected, fixed = false }: { id: string; selected: boolean; fixed?: boolean }) {
   const node = useBackendNode(id);
@@ -27,6 +31,7 @@ export function NodeCard({
   selected,
   fixed = false,
   save,
+  saveTransforms,
   remove,
   roomManaged,
 }: {
@@ -34,6 +39,7 @@ export function NodeCard({
   selected: boolean;
   fixed?: boolean;
   save?: (parameters: Record<string, unknown>) => Promise<unknown>;
+  saveTransforms?: (settings: TransformSettings) => Promise<unknown>;
   remove?: () => void;
   roomManaged?: boolean;
 }) {
@@ -42,7 +48,8 @@ export function NodeCard({
   const id = node.id;
   const definition = catalog[node.type];
   if (!definition) return <p role="alert">Missing UI definition for {node.type}</p>;
-  // Dynamic stems and argument ports follow the live processing schema.
+  const saveProcessing =
+    saveTransforms ?? ((settings: TransformSettings) => backend.graph.configureNode(id, {}, settings));
   const inlineOutputs = new Set(
     definition.fields
       .filter((field) => field.control === "expression")
@@ -54,15 +61,22 @@ export function NodeCard({
             .map((name) => `${name}_out`) ?? [],
       ),
   );
-  if (definition.fields.some((field) => field.control === "expression")) {
+  for (const group of node.transformGroups ?? []) inlineOutputs.add(group.id);
+  const operatorPipeline = definition.fields.some((field) => field.control === "expression");
+  const rowOutputs = new Set<string>();
+  if (operatorPipeline) {
     inlineOutputs.add("data");
+    const arguments_ = node.elements.find(({ name }) => name === "arguments")?.value;
+    if (Array.isArray(arguments_) && arguments_.length) rowOutputs.add("data");
     for (const operation of (node.elements.find((element) => element.name === "operations")?.value ?? []) as {
       name: string;
-    }[])
+    }[]) {
       inlineOutputs.add(operation.name);
+      rowOutputs.add(operation.name);
+    }
   }
   const views = [
-    ...definition.views,
+    ...definition.views.filter((view) => visibleField(view, node)),
     ...node.ports
       .filter(
         (port) =>
@@ -71,7 +85,7 @@ export function NodeCard({
           !definition.views.some((view) => view.data === port.name),
       )
       .map((port) => ({
-        kind: node.type === "StemsRecognition" ? ("trigger" as const) : ("bars" as const),
+        kind: "bars" as const,
         data: port.name,
         label: port.name,
         open: false,
@@ -82,12 +96,20 @@ export function NodeCard({
     ...views.map((view) => view.data),
     ...node.elements.flatMap((element) => element.itemPorts ?? []),
   ]);
+  const viewed = new Set(views.flatMap(({ data }) => (data ? [data] : [])));
+  const inspected = new Set([
+    ...viewed,
+    ...rowOutputs,
+    ...Object.keys(node.transforms ?? {}),
+    ...(node.transformGroups ?? []).map(({ id }) => id),
+  ]);
   return (
     <Node
       id={id}
       selected={selected}
       fixed={fixed}
-      title={node.displayName ?? definition.title}
+      wide={operatorPipeline}
+      title={node.displayName ?? (operatorPipeline && id !== node.type ? id : definition.title)}
       description={definition.description}
       inputs={node.ports
         .filter(
@@ -99,7 +121,7 @@ export function NodeCard({
         .map((port) => ({ name: port.name, shape: port.accepts ?? port.shape }))}
     >
       <div className="flex items-center justify-between text-2xs text-muted-foreground">
-        <span>{node.displayName ? definition.title : `${definition.category} · ${id}`}</span>
+        <span>{node.displayName || operatorPipeline ? definition.title : `${definition.category} · ${id}`}</span>
         {node.managedBy ? (
           <a href={node.managedRoute} className="underline">
             Managed by room
@@ -119,6 +141,19 @@ export function NodeCard({
         )}
       </div>
       <NodeFields key={node.id} node={node} definition={definition} save={save} />
+      {!save && definition.monitorOutputs && (
+        <AudioMonitorControls nodeId={id} outputs={definition.monitorOutputs} />
+      )}
+      {node.lookaheadFrames && (
+        <p className="text-2xs text-muted-foreground" title="Controlled by a downstream Window transform">
+          Lookahead · {node.lookaheadFrames} frames
+        </p>
+      )}
+      {node.warning && (
+        <p role="status" className="text-2xs text-amber-300">
+          {node.warning}
+        </p>
+      )}
       {!save && !roomManaged && definition.actions && (
         <div className="flex gap-2">
           {definition.actions.map((action) => (
@@ -142,7 +177,14 @@ export function NodeCard({
           hidePort={inlineOutputs.has(view.data ?? "")}
         />
       ))}
-      <ArrayPortInspector node={node} views={views} />
+      <OutputTransformEditor
+        node={node}
+        shown={viewed}
+        rowOutputs={operatorPipeline ? rowOutputs : undefined}
+        save={(transforms) => saveProcessing({ transforms })}
+      />
+      <TransformGroupEditor node={node} save={(transformGroups) => saveProcessing({ transformGroups })} />
+      <ArrayPortInspector node={node} shown={inspected} />
     </Node>
   );
 }

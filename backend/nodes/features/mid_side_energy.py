@@ -9,10 +9,9 @@ from backend.overrides.CNode import CNode
 class MidSideEnergyNode(CNode, AudioPipeline):
     """Measure stereo center energy and stereo width.
 
-    Input `buffer_data` has shape (2, samples), channels first. Outputs
-    `mid_energy`, `side_energy`, and `mid_ratio` are one-element arrays;
-    `data` is [mid_energy, side_energy]. Each audio update averages squared
-    (L + R) / 2 and (L - R) / 2 across the full incoming buffer."""
+    Input `buffer_data` has shape (2, samples), channels first. Mid and side
+    waveforms each have shape (1, samples). Energy and ratios are one-element
+    arrays, with `data` holding both energies."""
 
     nodeName = "MidSideEnergy"
     ui = {
@@ -24,6 +23,9 @@ class MidSideEnergyNode(CNode, AudioPipeline):
             {"kind": "meter", "data": "mid_energy", "label": "Mid energy", "open": False},
             {"kind": "meter", "data": "side_energy", "label": "Side energy", "open": False},
             {"kind": "meter", "data": "mid_ratio", "label": "Mid ratio", "open": False},
+            {"kind": "meter", "data": "stereo_width", "label": "Stereo width", "open": False},
+            {"kind": "bars", "data": "mid_audio", "label": "Mid audio", "open": False},
+            {"kind": "bars", "data": "side_audio", "label": "Side audio", "open": False},
             {
                 "kind": "meter",
                 "data": "data",
@@ -41,6 +43,9 @@ class MidSideEnergyNode(CNode, AudioPipeline):
             "mid_energy": {"io": "out"},
             "side_energy": {"io": "out"},
             "mid_ratio": {"io": "out"},
+            "stereo_width": {"io": "out"},
+            "mid_audio": {"io": "out"},
+            "side_audio": {"io": "out"},
             "data": {"io": "out"},
         }
         super().__init__(self.nodeName, terminals, alias=alias)
@@ -48,7 +53,12 @@ class MidSideEnergyNode(CNode, AudioPipeline):
         self.mid_energy = DataElement(self, 'mid_energy', ElementValue(np.zeros(1)))
         self.side_energy = DataElement(self, 'side_energy', ElementValue(np.zeros(1)))
         self.mid_ratio = DataElement(self, 'mid_ratio', ElementValue(np.zeros(1)))
+        self.stereo_width = DataElement(self, 'stereo_width', np.zeros(1))
+        self.mid_audio = DataElement(self, 'mid_audio', np.empty((1, 0)))
+        self.side_audio = DataElement(self, 'side_audio', np.empty((1, 0)))
         self.data = AnalysableElement(self, "data", ElementValue(np.zeros(2)))
+        self.validate_parameters({})
+        self.c_update()
 
     @staticmethod
     def migrate_parameters(parameters):
@@ -61,12 +71,19 @@ class MidSideEnergyNode(CNode, AudioPipeline):
 
     def c_update(self):
         data = np.asarray(self.buffer_data.value, dtype=float)
-        left = data[0]
-        right = data[1]
-
-        mid = (left + right) * 0.5
-        side = (left - right) * 0.5
-        self.mid_energy.value[...] = np.mean(mid ** 2) if mid.size else 0.0
-        self.side_energy.value[...] = np.mean(side ** 2) if side.size else 0.0
-        self.mid_ratio.value[...] = 0. if (t:=(self.mid_energy.value + self.side_energy.value)) == 0 else self.mid_energy.value / t
-        self.data.value[:] = [self.mid_energy.value[0], self.side_energy.value[0]]
+        left, right = data
+        shape = (1, left.size)
+        if self.mid_audio.value.shape != shape:
+            self.mid_audio.value = np.empty(shape)
+            self.side_audio.value = np.empty(shape)
+        mid, side = self.mid_audio.value, self.side_audio.value
+        mid[0] = (left + right) * 0.5
+        side[0] = (left - right) * 0.5
+        mid_energy = np.mean(mid ** 2) if mid.size else 0.0
+        side_energy = np.mean(side ** 2) if side.size else 0.0
+        total = mid_energy + side_energy
+        self.mid_energy.value[0] = mid_energy
+        self.side_energy.value[0] = side_energy
+        self.mid_ratio.value[0] = mid_energy / total if total else 0.0
+        self.stereo_width.value[0] = side_energy / (total + 1e-12)
+        self.data.value[:] = [mid_energy, side_energy]

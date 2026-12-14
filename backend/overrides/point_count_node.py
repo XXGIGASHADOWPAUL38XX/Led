@@ -11,6 +11,7 @@ class PointCountNode(CNode):
     def init_points(self, number_points, **inputs):
         self._point_inputs = {}
         self.input_shapes = {name: (0, *channels) for name, (_, channels) in inputs.items()}
+        self.bind_size('number_points', **{name: channels for name, (_, channels) in inputs.items()})
         for name, (value, channels) in inputs.items():
             element = DataElement(self, name, ElementValue(value))
             vars(self)[name] = element
@@ -42,16 +43,6 @@ class PointCountNode(CNode):
                     raise ValueError(f'{name} shape {np.shape(element.value)} must match {count} points with trailing shape {channels}')
             if element.value.dtype.kind not in 'biuf':
                 raise ValueError('Point inputs must be numeric arrays')
-
-    def connect_input(self, name, source, parameters):
-        if name in self._point_inputs:
-            node = next(node for node in self.get_nodes() if node.name() == source['nodeId'])
-            shape = np.shape(vars(node)[node.terminal_element_name(source['element'])].value)
-            if not shape or shape[1:] != self._point_inputs[name][1]:
-                raise ValueError(f'{name} requires trailing shape {self._point_inputs[name][1]}')
-            parameters['number_points'] = shape[0]
-            parameters.pop(name, None)
-        return super().connect_input(name, source, parameters)
 
     def parameters_changed(self, name):
         if name == 'number_points':

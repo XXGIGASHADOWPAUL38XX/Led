@@ -3,9 +3,9 @@ import { Pause, Play, Square, SkipBack, SkipForward } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Slider } from "@/components/ui/slider";
 import { useSequencer, useShowStatus, useShowTransport } from "../sequencer-context";
-import { ShowSeekControl } from "./show-seek-control";
+import { ShowSeekControl, type SeekRange } from "./show-seek-control";
 
-export function TransportBar({ compact = false }: { compact?: boolean }) {
+export function TransportBar({ compact = false, seekRange }: { compact?: boolean; seekRange?: SeekRange }) {
   const store = useSequencer(),
     transport = useShowTransport(),
     status = useShowStatus();
@@ -56,7 +56,7 @@ export function TransportBar({ compact = false }: { compact?: boolean }) {
           <SkipForward />
         </IconButton>
       )}
-      <ShowSeekControl />
+      <ShowSeekControl key={seekRange?.startMs} range={seekRange} />
       {!compact && (
         <div className="ml-2 w-28">
           <Slider

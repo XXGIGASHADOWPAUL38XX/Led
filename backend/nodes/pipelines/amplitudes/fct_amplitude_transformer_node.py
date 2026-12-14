@@ -17,6 +17,7 @@ class FctAmplitudesTransformerNode(PointCountNode, AmplitudesTransformer):
 
     # Point count follows newly connected spectra and remains editable.
     nodeName = "FctAmplitudesTransformer"
+    output_sizes = {'data': ('number_points', ())}
     ui = {'title': 'Fct Amplitudes Transformer',
      'description': 'Shape a spectrum with a supplied amplitude-level function.',
      'category': 'amplitudes',

@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { useGraph } from "@/api/hooks";
 import { isArrayValue, type ArrayValue, type ElementDescriptor, type NodeDescriptor } from "@/api/protocol";
+import { Button } from "@/components/ui/button";
 import type { FieldDefinition } from "../definition";
 import { OperatorExpressionControl } from "./operator-expression-control";
 import { FunctionCurveControl } from "./function-curve-control";
+import { ReferenceControl, type Reference } from "./reference-control";
+import { StackControl, type StackInput } from "./stack-control";
 import { ColorControl } from "./color-control";
 import { BlendControl, type BlendInput } from "./blend-control";
 import { ClusteringControl } from "./clustering-control";
@@ -19,7 +20,6 @@ import {
   IntervalElement,
   OptionalSliderElement,
   OperatorElement,
-  ReferenceElement,
   SelectElement,
   SequenceElement,
   SliderElement,
@@ -30,7 +30,6 @@ import {
   type NumericArray,
 } from "../elements";
 
-type Reference = { nodeId: string; element?: string } | null;
 function plainArray(array: ArrayValue): NumericArray {
   const values = Array.from(array.data, Number);
   function nest(shape: number[], start: number): NumericArray {
@@ -39,73 +38,6 @@ function plainArray(array: ArrayValue): NumericArray {
     return Array.from({ length: shape[0] }, (_, index) => nest(shape.slice(1), start + index * stride));
   }
   return nest(array.shape, 0);
-}
-
-export function ReferenceControl({
-  nodeId,
-  field,
-  value,
-  onChange,
-  disabled = false,
-  nodeOnly = false,
-}: {
-  nodeId: string;
-  field: FieldDefinition;
-  value: Reference;
-  onChange: (value: Reference) => void;
-  disabled?: boolean;
-  nodeOnly?: boolean;
-}) {
-  const snapshot = useGraph();
-  const [draft, setDraft] = useState<{ nodeId: string; elementId: string | null } | null>(null);
-  const expectedShape = snapshot?.nodes
-    .find((node) => node.id === nodeId)
-    ?.elements.find((element) => element.name === field.matchInput)?.shape;
-  const nodes = (snapshot?.nodes ?? []).filter(
-    (node) =>
-      node.id !== nodeId &&
-      (!field.nodeTypes || field.nodeTypes.includes(node.type)) &&
-      (!expectedShape ||
-        node.ports.some(
-          (port) => port.direction === "out" && JSON.stringify(port.shape) === JSON.stringify(expectedShape),
-        )),
-  );
-  const label = field.label ?? field.name.replaceAll("_", " ");
-  if (nodeOnly)
-    return (
-      <SelectElement
-        label={label}
-        disabled={disabled}
-        value={value?.nodeId ?? "automatic"}
-        options={[
-          { value: "automatic", label: "Automatic" },
-          ...nodes.map((node) => ({ value: node.id, label: node.id })),
-        ]}
-        onValueChange={(id) => onChange(id === "automatic" ? null : { nodeId: id })}
-      />
-    );
-  return (
-    <ReferenceElement
-      label={label}
-      disabled={disabled}
-      value={draft ?? (value ? { nodeId: value.nodeId, elementId: value.element ?? null } : null)}
-      nodes={nodes.map((node) => ({
-        id: node.id,
-        label: node.id,
-        elements: node.ports
-          .filter((port) => port.direction === "out")
-          .map((port) => ({ id: port.name, label: port.name })),
-      }))}
-      onValueChange={(reference) => {
-        if (reference && !reference.elementId) {
-          setDraft(reference);
-          return;
-        }
-        setDraft(null);
-        onChange(reference ? { nodeId: reference.nodeId, element: reference.elementId! } : null);
-      }}
-    />
-  );
 }
 
 function TokenControl({
@@ -204,6 +136,36 @@ export function FieldControl({
   };
   const label = field.label ?? element.label;
   const common = { label, disabled: element.disabled || disabled };
+  if (onCommit && element.shapeMode && !element.disabled && element.shapeMode !== "default") {
+    if (element.shapeMode === "auto")
+      return (
+        <div className="flex items-center justify-between gap-2 text-2xs">
+          <span className="text-muted-foreground">
+            {label} · {Array.isArray(value) ? value.join(" × ") : String(value)} · Auto
+          </span>
+          <Button variant="outline" size="sm" disabled={disabled} onClick={() => commit(element.value)}>
+            Pin value
+          </Button>
+        </div>
+      );
+    return (
+      <div className="space-y-1">
+        <FieldControl
+          node={node}
+          field={field}
+          element={{ ...element, shapeMode: undefined }}
+          value={value ?? element.value}
+          onChange={onChange}
+          onCommit={onCommit}
+          parameters={parameters}
+          disabled={disabled}
+        />
+        <Button variant="link" size="inline" disabled={disabled} onClick={() => commit(null)}>
+          Use auto size
+        </Button>
+      </div>
+    );
+  }
   if (element.optional && (field.control === "interval" || field.control === "shape")) {
     const inputShape = node.elements.find((item) => item.name === "input_data")?.shape ?? [1];
     const axis = Number(parameters.slice_axis ?? node.elements.find((item) => item.name === "slice_axis")?.value ?? 0);
@@ -273,6 +235,23 @@ export function FieldControl({
     }
     case "switch":
       return <SwitchElement {...common} checked={Boolean(value)} onCheckedChange={commit} />;
+    case "segmented":
+      return (
+        <div role="group" aria-label={label} className="flex gap-1 rounded-lg border border-border p-1">
+          {element.options?.map((option) => (
+            <Button
+              key={String(option.value)}
+              className="flex-1"
+              variant={value === option.value ? "default" : "ghost"}
+              aria-pressed={value === option.value}
+              disabled={common.disabled}
+              onClick={() => commit(option.value)}
+            >
+              {option.label}
+            </Button>
+          ))}
+        </div>
+      );
     case "select":
       return (
         <SelectElement
@@ -412,6 +391,15 @@ export function FieldControl({
           onChange={onChange}
           onCommit={onCommit}
           disabled={common.disabled ?? false}
+        />
+      );
+    case "stack":
+      return (
+        <StackControl
+          node={node}
+          saved={(onCommit ? element.value : value) as StackInput[]}
+          disabled={common.disabled}
+          onApply={commit}
         />
       );
     case "sequence":

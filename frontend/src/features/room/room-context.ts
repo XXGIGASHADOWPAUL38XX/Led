@@ -10,6 +10,7 @@ export const RoomContext = createContext<{
 
 export const RoomEditorContext = createContext<{
   room: ShowRoom | undefined;
+  visibleFixtures: ReadonlySet<string>;
   saving: boolean;
   save: (edit: (room: ShowRoom) => ShowRoom) => Promise<unknown>;
 } | null>(null);

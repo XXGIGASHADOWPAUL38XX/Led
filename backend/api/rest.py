@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse, Response
 from .protocol import from_json, to_json
 from .router import REFUSALS
 from .schemas import (Command, Connection, ConnectionAdd, Finite, GenerationState, Graph, GraphLoad, GraphMove, GraphPaste,
-                      GraphState, JevGenerate, Model, NodeAdd, NodeDescriptor, NodeIds, PlayerResults, PlayerState, TemplateEntry, NodeAsset, SubgraphDefinition)
+                      GraphState, JevGenerate, Model, NodeAdd, NodeDescriptor, NodeIds, PlayerResults, PlayerState, TemplateEntry, NodeAsset, SubgraphDefinition, OutputTransforms, TransformGroups)
 
 
 class Revision(Model):
@@ -28,6 +28,8 @@ class Pasted(Model):
 
 class NodeParameters(Command):
     parameters: dict[str, Any]
+    transforms: OutputTransforms | None = None
+    transformGroups: TransformGroups | None = None
 
 
 class SubgraphBody(Command):
@@ -80,13 +82,13 @@ def routes(server):
     @api.get('/templates/by-name/{name}', response_class=Response,
              responses={200: {'content': {'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}}}})
     async def template_by_name(name: str):
-        matches = [entry for entry in server.templates.entries() if entry.metadata.name == name]
-        if not matches:
+        try:
+            entry = server.templates.by_name(name)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        if entry is None:
             raise HTTPException(404, 'Unknown node template')
-        entry = next((item for item in matches if item.id == f'{name}.led'), None)
-        if entry is None and len(matches) != 1:
-            raise HTTPException(422, 'Several templates share this name; open the intended template from its player library')
-        return Response(server.templates.read((entry or matches[0]).id), media_type='application/octet-stream')
+        return Response(server.templates.read(entry.id), media_type='application/octet-stream')
 
     @api.get('/templates/{templateId}', response_class=Response,
              responses={200: {'content': {'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}}}})

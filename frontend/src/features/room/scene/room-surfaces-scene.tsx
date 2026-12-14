@@ -1,8 +1,15 @@
-import { MeshReflectorMaterial } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import { DoubleSide } from "three";
 import { useRoomLighting } from "./lighting-context";
 import { surfaceGeometry, type RoomSurface } from "./room-surfaces";
+
+const surfaceLightResponse: Readonly<Record<string, number>> = {
+  floor: 2,
+  "stage-top": 4,
+  back: 4,
+  left: 4,
+  right: 4,
+};
 
 function Surface({ surface, index }: { surface: RoomSurface; index: number }) {
   const lighting = useRoomLighting();
@@ -16,20 +23,13 @@ function Surface({ surface, index }: { surface: RoomSurface; index: number }) {
       position={surface.position}
       rotation={surface.rotation}
     >
-      {surface.id === "floor" ? (
-        <MeshReflectorMaterial
-          resolution={256}
-          blur={[128, 128]}
-          mixBlur={1}
-          mixStrength={0.6}
-          color={surface.color}
-          metalness={0.3}
-          roughness={0.7}
-          lightMap={lightMap}
-        />
-      ) : (
-        <meshStandardMaterial color={surface.color} roughness={0.9} side={DoubleSide} lightMap={lightMap} />
-      )}
+      <meshStandardMaterial
+        color={surface.color}
+        roughness={0.9}
+        side={DoubleSide}
+        lightMap={lightMap}
+        lightMapIntensity={surfaceLightResponse[surface.id] ?? 1}
+      />
     </mesh>
   );
 }

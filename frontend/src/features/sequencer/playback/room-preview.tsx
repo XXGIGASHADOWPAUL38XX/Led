@@ -31,7 +31,7 @@ export function RoomPreview() {
           <RoomContext value={{ elements, previewLighting: liveOnly }}>
             <Canvas
               frameloop="demand"
-              dpr={[1, 1.5]}
+              dpr={1}
               camera={{ position: [15, 9, 17], fov: 50, near: 0.1, far: 80 }}
               gl={{ antialias: false, alpha: false, powerPreference: "high-performance" }}
               fallback={<p role="status">WebGL is required for the room preview.</p>}

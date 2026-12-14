@@ -134,6 +134,15 @@ export function MappedNodeCard({ child, selected }: { child: MapChild; selected:
         <NodeCard
           node={descriptor}
           selected={selected}
+          saveTransforms={(settings) =>
+            editMap(backend, child.group.id, (definition) => ({
+              ...definition,
+              graph: {
+                ...definition.graph,
+                nodes: definition.graph.nodes.map((node) => (node.id === child.id ? { ...node, ...settings } : node)),
+              },
+            }))
+          }
           save={(parameters) =>
             editMap(
               backend,

@@ -21,6 +21,7 @@ class LowFilterPipelineNode(ArrayInputNode, Filter):
     """
 
     nodeName = "LowFilter"
+    preserves_shape = True
     ui = {
         "title": "Low Filter",
         "description": "Apply a first-order Butterworth low-pass filter to audio. Input shape adapts when linked and is editable.",

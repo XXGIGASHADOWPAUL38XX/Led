@@ -11,6 +11,7 @@ export type NodeProps = {
   outputs?: string[];
   selected?: boolean;
   fixed?: boolean;
+  wide?: boolean;
 };
 
 /** Node card rendered inside a React Flow node; React Flow owns position, drag and focus. */
@@ -23,6 +24,7 @@ export function Node({
   children,
   selected = false,
   fixed = false,
+  wide = false,
 }: NodeProps) {
   return (
     <article
@@ -32,7 +34,7 @@ export function Node({
       onContextMenu={(event) => {
         if (event.ctrlKey) event.preventDefault();
       }}
-      className="w-72 rounded-xl border border-violet-400/50 bg-card shadow-2xl shadow-black/40 data-[selected]:border-violet-200 data-[selected]:ring-2 data-[selected]:ring-violet-400/70"
+      className={`${wide ? "w-[36rem]" : "w-72"} rounded-xl border border-violet-400/50 bg-card shadow-2xl shadow-black/40 data-[selected]:border-violet-200 data-[selected]:ring-2 data-[selected]:ring-violet-400/70`}
     >
       <header
         className={`flex w-full touch-none items-center gap-3 rounded-t-xl border-b border-border px-4 py-3 text-left select-none ${fixed ? "cursor-default" : "node-drag-handle cursor-grab active:cursor-grabbing"}`}

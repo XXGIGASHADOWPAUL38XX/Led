@@ -6,8 +6,9 @@ import type { NodeDescriptor, Endpoint } from "@/api/protocol";
 import { CreationDialog, CreationForm, type CreationStep } from "../catalog/creation-dialog";
 import { useCatalog } from "../catalog/catalog-context";
 import type { NodeDefinition } from "./definition";
-import { FieldControl, ReferenceControl } from "./forms/field-control";
-import { completeConfiguration } from "./configuration";
+import { FieldControl } from "./forms/field-control";
+import { ReferenceControl } from "./forms/reference-control";
+import { completeConfiguration, visibleField } from "./configuration";
 import { availableNodeName } from "./node-name";
 
 type AddNodeRequest = Parameters<ReturnType<typeof useBackend>["graph"]["addNode"]>[0];
@@ -27,7 +28,7 @@ export function AddNodeDialog({
   return (
     <CreationDialog
       itemName="node"
-      options={Object.values(catalog).filter(({ type, roomOnly }) => !roomOnly && (allowType?.(type) ?? true))}
+      options={Object.values(catalog).filter(({ type, roomOnly }) => type !== "Window" && !roomOnly && (allowType?.(type) ?? true))}
       onClose={onClose}
       renderForm={(definition, step) => (
         <NodeCreationForm definition={definition} position={position} createNode={createNode} {...step} />
@@ -60,9 +61,6 @@ function NodeCreationForm({
   const node: NodeDescriptor | null = prototype ? { ...(prototype as NodeDescriptor), id: "" } : null;
   async function create(nodeId: string) {
     const values = { ...parameters };
-    for (const field of definition.fields.filter((field) => field.control === "shape")) {
-      values[field.name] ??= node!.elements.find((element) => element.name === field.name)!.value;
-    }
     const connections = definition.fields
       .filter((field) => field.control === "port")
       .flatMap((field) => {
@@ -91,26 +89,12 @@ function NodeCreationForm({
         <p className="text-xs text-muted-foreground">Loading parameters…</p>
       ) : (
         definition.fields
-          .filter((field) => !field.hidden && field.control !== "managed")
+          .filter((field) => visibleField(field, node, parameters) && field.control !== "managed")
           .map((field) => {
             const element = node.elements.find((item) => item.name === field.name);
             if (!element) return null;
             const value = Object.hasOwn(parameters, field.name) ? parameters[field.name] : element.value;
-            const onChange = (value: unknown) =>
-              setParameters((previous) => {
-                const next = { ...previous, [field.name]: value };
-                if (
-                  value &&
-                  field.control === "port" &&
-                  node.ports.some((port) => port.name === field.name && port.adaptiveShape)
-                ) {
-                  const source = value as Endpoint;
-                  next.shape = snapshot!.nodes
-                    .find((item) => item.id === source.nodeId)!
-                    .ports.find((port) => port.name === source.element)!.shape;
-                }
-                return next;
-              });
+            const onChange = (value: unknown) => setParameters((previous) => ({ ...previous, [field.name]: value }));
             const count = field.bounds
               ? Number(
                   parameters[field.bounds.from] ??

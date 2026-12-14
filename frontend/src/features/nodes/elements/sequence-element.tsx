@@ -12,6 +12,8 @@ export type SequenceElementProps<T> = {
   onValueChange: (value: T[]) => void;
   onValueCommit?: () => void;
   createItem: () => T;
+  addLabel?: string;
+  extraActions?: ReactNode;
   renderItem: (item: T, index: number, onChange: (value: T) => void) => ReactNode;
   disabled?: boolean;
   addEndpoint?: Endpoint;
@@ -23,6 +25,8 @@ export function SequenceElement<T>({
   onValueChange,
   onValueCommit,
   createItem,
+  addLabel = "Add item",
+  extraActions,
   renderItem,
   disabled = false,
   addEndpoint,
@@ -89,8 +93,9 @@ export function SequenceElement<T>({
           className="w-full py-1.5 text-2xs"
         >
           <Plus />
-          Add item
+          {addLabel}
         </Button>
+        {extraActions}
       </div>
     </fieldset>
   );

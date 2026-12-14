@@ -95,21 +95,23 @@ test("box selection, copy/paste, Delete on a node selection and Undo", async ({ 
   await expect(workspace.nodes()).toHaveCount(2);
 });
 
-test("zoom with buttons, Ctrl+wheel and Ctrl+0", async ({ workspace, page }) => {
-  const zoom = page.getByRole("button", { name: "Reset zoom" });
-  const initial = await zoom.textContent();
-  await page.getByRole("button", { name: "Zoom in" }).click();
-  await expect(zoom).not.toHaveText(initial!);
-  const zoomedIn = await zoom.textContent();
+test("wheel pans the workspace and Ctrl+wheel zooms", async ({ page, workspace }) => {
+  await expect(workspace.nodes()).toHaveCount(2);
+  const viewport = page.locator(".react-flow__viewport");
+  const zoom = () => viewport.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).a);
+  const initial = await zoom();
   const pane = (await page.locator(".react-flow__pane").boundingBox())!;
   await page.mouse.move(pane.x + 200, pane.y + 200);
+  const position = await viewport.evaluate((node) => node.style.transform);
+  await page.mouse.wheel(70, 100);
+  await expect.poll(() => viewport.evaluate((node) => node.style.transform)).not.toBe(position);
+  expect(await zoom()).toBe(initial);
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, 400);
   await page.keyboard.up("Control");
-  await expect(zoom).not.toHaveText(zoomedIn!);
+  await expect.poll(zoom).toBeLessThan(initial);
   await page.keyboard.press("Control+0");
-  await expect(zoom).toHaveText("100%");
-  await expect(workspace.nodes()).toHaveCount(2);
+  await expect.poll(zoom).toBe(1);
 });
 
 test("Arrange nodes lays the graph out through the backend", async ({ workspace, page }) => {
@@ -175,6 +177,7 @@ test("Delete inside the add-node dialog leaves the selected wire alone", async (
 
 test("icon buttons show their name in a tooltip on hover", async ({ workspace, page }) => {
   await expect(workspace.nodes()).toHaveCount(2);
-  await page.getByRole("button", { name: "Zoom in" }).hover();
-  await expect(page.getByRole("tooltip")).toHaveText("Zoom in");
+  await page.getByRole("button", { name: "Add node ⌃A" }).click();
+  await page.getByRole("button", { name: "Close add node" }).hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Close add node");
 });

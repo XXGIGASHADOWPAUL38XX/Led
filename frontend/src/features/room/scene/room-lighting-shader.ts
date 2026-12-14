@@ -1,10 +1,26 @@
 import { LIGHT_GRID_SIZE, LIGHT_TILE_SIZE, roomSurfaces } from "./room-surfaces.ts";
+import { beamAperture, beamOpticsShader } from "./beam-optics.ts";
+
+const firstStageSurface = roomSurfaces.findIndex(({ id }) => id.startsWith("stage-"));
+const nominalLedIntensity = 5;
 
 export const lightingVertex = `
 out vec2 surfaceUv;
 void main() {
   surfaceUv = uv;
   gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+export const combineLightingFragment = `
+precision highp float;
+in vec2 surfaceUv;
+out vec4 irradiance;
+uniform sampler2D bandLighting;
+uniform sampler2D beamLighting;
+void main() {
+  vec3 bands = texture(bandLighting, surfaceUv).rgb;
+  vec3 beams = texture(beamLighting, surfaceUv).rgb;
+  irradiance = vec4(bands + beams, 1.0);
 }`;
 
 export const lightingFragment = `
@@ -23,6 +39,22 @@ uniform vec3 centers[${roomSurfaces.length}];
 uniform vec3 axesU[${roomSurfaces.length}];
 uniform vec3 axesV[${roomSurfaces.length}];
 uniform vec3 normals[${roomSurfaces.length}];
+${beamOpticsShader}
+
+bool stageBlocks(vec3 origin, vec3 direction, float distance, int receiver) {
+  for (int i = ${firstStageSurface}; i < ${roomSurfaces.length}; ++i) {
+    if (i == receiver) continue;
+    float facing = dot(direction, normals[i]);
+    if (facing >= -0.0001) continue;
+    float hit = dot(centers[i] - origin, normals[i]) / facing;
+    if (hit <= 0.001 || hit >= distance - 0.001) continue;
+    vec3 offset = origin + hit * direction - centers[i];
+    if (abs(dot(offset, axesU[i])) <= 0.5 * dot(axesU[i], axesU[i]) &&
+        abs(dot(offset, axesV[i])) <= 0.5 * dot(axesV[i], axesV[i])) return true;
+  }
+  return false;
+}
+
 void main() {
   vec2 grid = surfaceUv * ${LIGHT_GRID_SIZE}.0;
   ivec2 tile = ivec2(floor(grid));
@@ -35,28 +67,21 @@ void main() {
     for (int i = 0; i < beamCount; i++) {
       vec4 source = texelFetch(beams, ivec2(0, i), 0);
       vec4 aim = texelFetch(beams, ivec2(1, i), 0);
-      vec4 light = texelFetch(beams, ivec2(2, i), 0);
       vec3 delta = point - source.xyz;
       float depth = dot(delta, aim.xyz);
       if (depth <= 0.0 || depth > source.w) continue;
-      float distanceSquared = max(dot(delta, delta), 0.04);
-      vec3 direction = delta * inversesqrt(distanceSquared);
-      float cone = smoothstep(aim.w, light.w, dot(direction, aim.xyz));
-      float gobo = texelFetch(beams, ivec2(3, i), 0).x;
-      if (gobo > 0.0 && cone > 0.0) {
-        vec3 axis = abs(aim.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-        vec3 right = normalize(cross(aim.xyz, axis));
-        vec3 up = cross(right, aim.xyz);
-        float aperture = max(0.001, depth * sqrt(max(0.0, 1.0 - aim.w * aim.w)) / aim.w);
-        vec2 pattern = vec2(dot(delta, right), dot(delta, up)) / aperture;
-        if (gobo < 1.5) {
-          cone *= 1.0 - smoothstep(0.17, 0.38, length(fract(pattern * 1.35 + 0.5) - 0.5));
-        } else {
-          cone *= smoothstep(0.25, 0.65, abs(sin(pattern.x * 11.0)));
-        }
-      }
-      float diffuse = max(dot(normal, -direction), 0.0);
-      total += light.rgb * 120.0 * cone * diffuse / distanceSquared;
+      float distanceSquared = dot(delta, delta);
+      float distance = sqrt(distanceSquared);
+      if (depth <= aim.w * distance) continue;
+      vec3 direction = delta / distance;
+      float diffuse = dot(normal, -direction);
+      if (diffuse <= 0.0) continue;
+      vec4 light = texelFetch(beams, ivec2(2, i), 0);
+      vec3 optics = texelFetch(beams, ivec2(3, i), 0).xyz;
+      float cone = beamFalloff(delta, aim.xyz, aim.w, light.w, optics.x);
+      if (cone <= 0.0 || stageBlocks(source.xyz, direction, distance, surface)) continue;
+      float transmittance = exp(-optics.z * distance);
+      total += light.rgb * optics.y * cone * diffuse * transmittance / max(distanceSquared, ${beamAperture ** 2});
     }
     irradiance = vec4(total, 1.0);
     return;
@@ -80,7 +105,7 @@ void main() {
     float diffuse = max(dot(normal, -direction), 0.0);
     float cutoff = pow(max(1.0 - pow(distanceSquared / 324.0, 2.0), 0.0), 2.0);
     // Nominal per-LED intensity, inverse-square falloff, and a soft near-field bound.
-    total += energy * 3.333333 * cone * diffuse * cutoff / max(distanceSquared, 0.09);
+    total += energy * ${nominalLedIntensity.toFixed(1)} * cone * diffuse * cutoff / max(distanceSquared, 0.09);
   }
   irradiance = vec4(total, 1.0);
 }`;

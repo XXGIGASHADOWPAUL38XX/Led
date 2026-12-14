@@ -1,7 +1,10 @@
 from copy import deepcopy
+from dataclasses import dataclass
+from time import monotonic
 import numpy as np
 from pydantic import TypeAdapter
 from config import SEQUENCER_FRAME_MS
+from backend.nodes.stream.music_stem_runtime import CACHE_CHUNKS, CHUNK, RATE as MUSIC_STEM_RATE
 from ..runtime import Runtime
 from .models import FixtureOutput
 
@@ -31,10 +34,68 @@ def feed_room_audio(runtime, source, position, changed_track):
                 node.audio.value = source.audio[int(position * source.rate):]
                 node.enqueue_token.value += 1
         elif node.nodeName == 'StreamPlayer':
-            node.publish_audio(source.at_rate(int(node.sample_rate.value)), position)
+            node.publish_audio(source.at_rate(int(node.sample_rate.value)), position, discontinuity=changed_track)
         elif node.nodeName == 'StreamMic':
             block = source.block(position, int(node.sample_rate.value), node.chunk.value.shape[0])
             node.chunk.value[:] = block.mean(axis=1)
+
+def analysis_hop(runtime):
+    return min((int(node.analysis_hop_ms.value) for node in runtime.nodes.values()
+                if node.nodeName == 'StreamPlayer'), default=SEQUENCER_FRAME_MS)
+
+
+def manages_analysis(runtime, hop):
+    return hop < SEQUENCER_FRAME_MS or any(node.nodeName == 'MusicStems' for node in runtime.nodes.values())
+
+
+@dataclass(frozen=True)
+class AnalysisProgress:
+    frame: int
+    errors: list
+
+
+def advance_room_analysis(runtime, source, position, previous, current, reset, hop):
+    """Advance due analysis frames while leaving time for the next UI frame."""
+    first = current if reset or previous is None else previous + 1
+    stem_nodes = [node for node in runtime.nodes.values() if node.nodeName == 'MusicStems']
+    if stem_nodes and (current - first + 1) * round(MUSIC_STEM_RATE * hop / 1000) > CHUNK * (CACHE_CHUNKS - 2):
+        first, reset = current, True
+    last = min(current, first + max(1, 2 * SEQUENCER_FRAME_MS // hop) - 1)
+    ready = True
+    for node in stem_nodes:
+        player = node.player()
+        if player is None or player.sample_rate.value != MUSIC_STEM_RATE:
+            continue
+        rate = int(player.sample_rate.value)
+        audio = source.at_rate(rate)
+        horizon = runtime.lookahead.upstream.get(player.name(), 0)
+        stride = round(rate * hop / 1000)
+        available = node.prepare(player, audio, first * stride, (last + horizon + 1) * stride)
+        ready = ready and available
+    if not ready:
+        return None
+    if hop == SEQUENCER_FRAME_MS and not stem_nodes:
+        feed_room_audio(runtime, source, position, reset)
+        return AnalysisProgress(current, runtime.tick())
+
+    errors = []
+    deadline = monotonic() + SEQUENCER_FRAME_MS / 2000
+    for frame in range(first, last + 1):
+        feed_room_audio(runtime, source, frame * hop / 1000, reset and frame == first)
+        errors.extend(runtime.tick())
+        if monotonic() >= deadline:
+            return AnalysisProgress(frame, errors)
+    return AnalysisProgress(last, errors)
+
+
+def poll_analysis(runtime):
+    runtime.cluster_seeds.poll()
+    completed = [node for node in runtime.nodes.values()
+                 if node.nodeName == 'SegmentClustering' and node not in runtime.failed
+                 and (node.fit_ready() or runtime.cluster_seeds.result(node) is not None
+                      and runtime.cluster_seeds.result(node) is not node.seed)]
+    return runtime.tick(completed) if completed else []
+
 
 class RoomPlayback:
     """An isolated graph that consumes the master's PCM without opening another audio device."""
@@ -65,13 +126,22 @@ class RoomPlayback:
             self.error = str(error)
 
     def tick(self, source, position, occurrence):
-        key = (occurrence, int(position * 1000 / SEQUENCER_FRAME_MS))
+        hop = analysis_hop(self.runtime)
+        key = (occurrence, int(position * 1000 / hop))
         if key == self.last_block:
+            self._apply_errors(poll_analysis(self.runtime))
             return
-        changed_track = self.last_block is None or self.last_block[0] != occurrence
-        self.last_block = key
-        feed_room_audio(self.runtime, source, position, changed_track)
-        errors = self.runtime.tick()
+        previous = self.last_block
+        reset = previous is None or previous[0] != occurrence or key[1] < previous[1]
+        progress = advance_room_analysis(self.runtime, source, position, previous[1] if previous else None,
+                                         key[1], reset, hop)
+        if progress is None:
+            self._apply_errors(poll_analysis(self.runtime))
+            return
+        self.last_block = (occurrence, progress.frame)
+        self._apply_errors(progress.errors)
+
+    def _apply_errors(self, errors):
         if errors:
             self.error = errors[0]['message']
 

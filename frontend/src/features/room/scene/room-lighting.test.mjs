@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Color, Vector4 } from "three";
+import { Color, Vector3, Vector4 } from "three";
 import { RoomLighting } from "./room-lighting.ts";
 import { BandLighting } from "./band-lighting.ts";
+import { BeamLighting } from "./beam-lighting.ts";
 
 function renderer() {
   return {
@@ -14,6 +15,7 @@ function renderer() {
     scissor: new Vector4(3, 4, 500, 400),
     scissorTest: true,
     draws: 0,
+    passes: [],
     clears: 0,
     fail: false,
     getRenderTarget() {
@@ -53,8 +55,10 @@ function renderer() {
     clear() {
       this.clears++;
     },
-    render() {
+    render(scene) {
       if (this.fail) throw Error("GPU failure");
+      const { uniforms } = scene.children[0].material;
+      this.passes.push(uniforms.beamPass ? (uniforms.beamPass.value ? "beams" : "bands") : "combine");
       this.draws++;
     },
   };
@@ -66,24 +70,56 @@ test("lightmap bakes follow output and placement changes; deleting the final ban
     gl = renderer();
   const unregister = lighting.register(band);
   lighting.render(gl);
-  assert.equal(gl.draws, 1);
-  lighting.render(gl);
-  assert.equal(gl.draws, 1);
-  band.add(50, 1, 0, 0, 1);
-  band.commit();
+  assert.equal(gl.draws, 2);
   lighting.render(gl);
   assert.equal(gl.draws, 2);
   band.add(50, 1, 0, 0, 1);
   band.commit();
   lighting.render(gl);
-  assert.equal(gl.draws, 2);
+  assert.equal(gl.draws, 4);
+  band.add(50, 1, 0, 0, 1);
+  band.commit();
+  lighting.render(gl);
+  assert.equal(gl.draws, 4);
   band.matrix.makeRotationX(Math.PI / 2);
   lighting.render(gl);
-  assert.equal(gl.draws, 3);
+  assert.equal(gl.draws, 6);
   unregister();
   lighting.render(gl);
-  assert.equal(gl.draws, 3);
-  assert.equal(gl.clears, 4);
+  assert.equal(gl.draws, 7);
+  assert.equal(gl.clears, 5);
+  band.dispose();
+  lighting.dispose();
+});
+
+test("moving beams and streaming LED bands rebuild only their own lightmap", () => {
+  const lighting = new RoomLighting();
+  const band = new BandLighting(180, 10);
+  const beam = new BeamLighting();
+  const origin = new Vector3(0, 5, 0);
+  const aim = new Vector3(0, -1, 0);
+  const energy = new Color(1, 1, 1);
+  const gl = renderer();
+  lighting.register(band);
+  const unregisterBeam = lighting.registerBeam(beam);
+  beam.set(origin, aim, energy, 10, 0.3, 0.7);
+  lighting.render(gl);
+  assert.deepEqual(gl.passes.splice(0), ["bands", "beams", "combine"]);
+
+  beam.set(origin, aim, energy.setScalar(0.5), 10, 0.3, 0.7);
+  lighting.render(gl);
+  assert.deepEqual(gl.passes.splice(0), ["beams", "combine"]);
+
+  band.add(10, 1, 0, 0, 0.5);
+  band.commit();
+  lighting.render(gl);
+  assert.deepEqual(gl.passes.splice(0), ["bands", "combine"]);
+
+  const clears = gl.clears;
+  unregisterBeam();
+  lighting.render(gl);
+  assert.equal(gl.clears, clears + 1);
+  assert.deepEqual(gl.passes, ["combine"]);
   band.dispose();
   lighting.dispose();
 });

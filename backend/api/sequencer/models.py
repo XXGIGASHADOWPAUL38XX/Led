@@ -6,7 +6,7 @@ from backend.components.elements.parameters import validate_shape
 from backend.nodes.visual.festival_fixture_nodes import (
     MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, StrobeFixtureNode, HazerNode, LedVideoPanelNode,
 )
-from ..schemas import Model, Graph, Finite, TemplateMetadata
+from ..schemas import Model, Graph, Finite, TemplateMetadata, Endpoint
 
 class ShowModel(Model):
     model_config = ConfigDict(extra='forbid', json_schema_serialization_defaults_required=True)
@@ -295,6 +295,10 @@ class ShowProject(ShowModel):
                 raise ValueError('Template clips cannot overlap in the same room and music')
         return self
 
+class ShowMonitor(Endpoint):
+    ready: bool
+
+
 class ShowTransport(ShowModel):
     epoch: int
     playing: bool
@@ -305,6 +309,7 @@ class ShowTransport(ShowModel):
     volume: Annotated[Finite, Field(ge=0, le=1)]
     error: str
     readyTrackIds: list[str]
+    monitor: ShowMonitor | None = None
 
 class ShowRoomStatus(ShowModel):
     roomId: str
@@ -360,7 +365,8 @@ class ShowPlaylistImport(ShowModel):
     playerNodeId: str
 
 class ShowControl(ShowModel):
-    action: Literal['play', 'pause', 'stop', 'seek', 'volume']
+    action: Literal['play', 'pause', 'stop', 'seek', 'volume', 'monitor']
+    monitor: Endpoint | None = None
     positionMs: Annotated[Finite, Field(ge=0)] | None = None
     volume: Annotated[Finite, Field(ge=0, le=1)] | None = None
 
