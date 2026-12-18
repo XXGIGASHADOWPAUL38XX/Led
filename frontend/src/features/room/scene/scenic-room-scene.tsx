@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { DoubleSide } from "three";
 import type { ScenicRoomElement } from "../elements/main/fixture-elements";
 import { degrees } from "./fixture-signals";
+import { RotatingBooth, RoundStage } from "./round-stage-scenery";
 
 type Size = [number, number, number];
 
@@ -94,6 +95,19 @@ function PaTower({ size: [width, height, depth] }: { size: Size }) {
   );
 }
 
+function LightingSpire({ size: [width, height, depth] }: { size: Size }) {
+  return Array.from({ length: 8 }, (_, index) => {
+    const azimuth = (index * Math.PI) / 4;
+    return (
+      <group key={index} rotation={[0, azimuth, 0]}>
+        <group position={[0, 0, depth / 2]} rotation={[0, 0, Math.PI / 2]}>
+          <Truss size={[height, width * 0.13, depth * 0.08]} />
+        </group>
+      </group>
+    );
+  });
+}
+
 export function ScenicRoomScene({ element }: { element: ScenicRoomElement }) {
   const { id, fixture } = element;
   return (
@@ -105,6 +119,9 @@ export function ScenicRoomScene({ element }: { element: ScenicRoomElement }) {
       {element.kind === "truss" && <Truss size={fixture.size} />}
       {element.kind === "tent" && <Tent size={fixture.size} />}
       {element.kind === "pa_tower" && <PaTower size={fixture.size} />}
+      {element.kind === "round_stage" && <RoundStage size={fixture.size} />}
+      {element.kind === "lighting_spire" && <LightingSpire size={fixture.size} />}
+      {element.kind === "rotating_booth" && <RotatingBooth {...fixture} />}
       {(element.kind === "dj_booth" || element.kind === "stage_deck") && (
         <mesh>
           <boxGeometry args={fixture.size} />

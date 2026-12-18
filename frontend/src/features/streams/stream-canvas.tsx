@@ -8,7 +8,7 @@ import { drawScatter } from "./scatter-renderer";
 import { drawSegments } from "./segment-renderer";
 import { drawAngle } from "./angle-renderer";
 import { ScatterTrail } from "./scatter-trail";
-import { MapStreamScope } from "./map-stream-scope";
+import { MapStreamScope, mapStreamPort } from "./map-stream-scope";
 
 /** Frame notifications only schedule a draw; React handles configuration changes. */
 export function StreamCanvas({
@@ -33,8 +33,7 @@ export function StreamCanvas({
   const backend = useBackend();
   const scope = useContext(MapStreamScope);
   const streamNode = scope?.mapper ?? nodeId;
-  const port = (name: string | undefined) =>
-    name && scope ? `@map/${JSON.stringify([scope.slice, nodeId, name])}` : name;
+  const port = (name: string | undefined) => name && mapStreamPort(scope, nodeId, name);
   const canvas = useRef<HTMLCanvasElement>(null);
   const history = useRef<number[][]>([]);
   const previous = useRef<unknown>(null);
@@ -48,7 +47,14 @@ export function StreamCanvas({
     const value = backend.array(streamNode, data!);
     if (view.kind === "clustering") drawClustering(ctx, width, height, value, clusteringAxes);
     else if (view.kind === "segment-groups" || view.kind === "note-circle")
-      drawSegments(ctx, width, height, value, status ? backend.array(streamNode, status) : null, view.kind === "note-circle");
+      drawSegments(
+        ctx,
+        width,
+        height,
+        value,
+        status ? backend.array(streamNode, status) : null,
+        view.kind === "note-circle",
+      );
     else if (view.kind === "angle") drawAngle(ctx, width, height, value);
     else if (view.kind === "scatter")
       drawScatter(

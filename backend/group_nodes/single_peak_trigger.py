@@ -3,13 +3,13 @@ import numpy as np
 from config import FFT_SIZE
 from backend.components.elements import AnalysableElement
 from backend.components.elements.element_value import ElementValue
-from backend.nodes.group_node import GroupNode
-from backend.nodes.pipelines import AmplitudesNode
-from backend.nodes.pipelines.transforms.operator_node import OperatorPipelineNode
-from backend.nodes.pipelines.transforms.peakfilter_node import PeakFilterNode
-from backend.nodes.pipelines.transforms.threshold_filter_node import ThresholdFilterNode
-from backend.nodes.window.window import WindowNode
-from backend.nodes.windows_fcts.averaged_window_fct import AveragedWindowFct
+from backend.nodes.online.group_node import GroupNode
+from backend.nodes.online.pipelines import AmplitudesNode
+from backend.nodes.online.pipelines.transforms.operator_node import OperatorPipelineNode
+from backend.nodes.online.pipelines.transforms.peakfilter_node import PeakFilterNode
+from backend.nodes.online.pipelines.transforms.threshold_filter_node import ThresholdFilterNode
+from backend.nodes.online.window.window import WindowNode
+from backend.nodes.online.windows_fcts.averaged_window_fct import AveragedWindowFct
 
 class SinglePeakTriggerNode(GroupNode):
     """Isolate the strongest spectral peak above its recent average.

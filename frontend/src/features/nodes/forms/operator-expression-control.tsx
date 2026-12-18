@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 import { useGraph } from "@/api/hooks";
 import { isArrayValue, toJson, type ElementDescriptor, type Endpoint, type NodeDescriptor } from "@/api/protocol";
@@ -7,6 +7,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Terminal } from "../../graph/terminal";
+import { PortView } from "../../streams/port-view";
 import { ArithmeticControl } from "./arithmetic-control";
 import {
   arithmeticNumber as number,
@@ -135,7 +136,7 @@ function Operand({
   );
 }
 
-const columns = "grid grid-cols-[minmax(0,1fr)_2.75rem_minmax(0,1fr)_minmax(0,.9fr)_1.75rem] items-center gap-1";
+const columns = "grid grid-cols-[minmax(0,1fr)_2.75rem_minmax(0,1fr)_minmax(0,.9fr)_3.25rem] items-center gap-1";
 
 export function OperatorExpressionControl({
   node,
@@ -206,10 +207,17 @@ export function OperatorExpressionControl({
       .map(({ name }) => name),
   );
   const visible = (name: string) => showIntermediate || !intermediate.has(name);
-  const binaryInputs = new Set(
-    shapes.flatMap((row, index) => (row && visible(draft.outputs[index].name) ? [row.a, row.b] : [])),
-  );
-  const renderedPorts = new Set<string>();
+  const rowPorts = new Set<string>();
+  const portsByRow = shapes.map((row, index) => {
+    const { name, expression } = draft.outputs[index];
+    if (!row || !expression || !visible(name)) return [];
+    return [row.a, row.b].flatMap((token) => {
+      const port = draft.inputs.find((input) => input.name === token)?.port;
+      if (!port || rowPorts.has(port)) return [];
+      rowPorts.add(port);
+      return [port];
+    });
+  });
 
   function commit(next: Draft) {
     if (JSON.stringify(toJson(next)) === JSON.stringify(toJson(read()))) return;
@@ -290,16 +298,22 @@ export function OperatorExpressionControl({
     if (endpoint) return sourceLabels.get(sourceKey(endpoint)) ?? `${endpoint.nodeId} · ${endpoint.element}`;
     return isArrayValue(input.value) ? `Constant · ${input.value.shape.join(" × ")}` : input.name;
   };
-  const makeTerminal = (name: string, style: string) => {
-    if (renderedPorts.has(name)) return null;
-    renderedPorts.add(name);
-    return <Terminal key={name} endpoint={{ nodeId: node.id, element: name }} direction="input" className={style} />;
+  const inputTerminal = (name: string, style: string) => (
+    <Terminal key={name} endpoint={{ nodeId: node.id, element: name }} direction="input" className={style} />
+  );
+  const outputRow = (name: string, header: (toggle?: ReactNode) => ReactNode) => {
+    const port = node.ports.find((port) => port.name === name && port.direction === "out");
+    return port ? (
+      <PortView key={name} node={node} port={port} header={header} />
+    ) : (
+      <Fragment key={name}>{header()}</Fragment>
+    );
   };
 
   const legacyRows = draft.outputs.map((output, index) => ({ output, index })).filter(({ index }) => !shapes[index]);
   const hasRows = draft.outputs.some(({ name, expression }, index) => expression && shapes[index] && visible(name));
   const listedInputs = draft.inputs.filter(
-    ({ port, name }) => port && (!binaryInputs.has(name) || showPassthrough || connected.has(`${port}_out`)),
+    ({ port }) => port && (!rowPorts.has(port) || showPassthrough || connected.has(`${port}_out`)),
   );
   return (
     <fieldset disabled={disabled} className="space-y-1">
@@ -337,17 +351,15 @@ export function OperatorExpressionControl({
             .map(({ name }) => ({ value: `result:${name}`, label: resultLabel(name) })),
           ...sourceOptions,
         ];
-        const inputPorts = [row.a, row.b].flatMap((token) => {
-          const port = draft.inputs.find(({ name }) => name === token)?.port;
-          return port ? [port] : [];
-        });
         const removable =
           index > 0 &&
           !connected.has(output.name) &&
           !draft.inputs.some((input) => resultOf(input.value) === output.name);
-        return (
-          <div key={output.name} className={`${columns} relative border-t border-border py-1`}>
-            {inputPorts.map((name, at) => makeTerminal(name, `absolute -left-5 ${at === 0 ? "top-1.5" : "top-5"}`))}
+        return outputRow(output.name, (toggle) => (
+          <div className={`${columns} relative border-t border-border py-1`}>
+            {portsByRow[index].map((name, at) =>
+              inputTerminal(name, `absolute -left-5 ${at === 0 ? "top-1.5" : "top-5"}`),
+            )}
             <Operand
               label={`First operand for ${output.name}`}
               value={row.a}
@@ -383,16 +395,19 @@ export function OperatorExpressionControl({
                 if (event.key === "Enter") event.currentTarget.blur();
               }}
             />
-            {removable && (
-              <IconButton
-                label={`Remove ${output.name}`}
-                variant="ghost"
-                size="inline"
-                onClick={() => commit({ ...draft, outputs: draft.outputs.filter((_, at) => at !== index) })}
-              >
-                <X />
-              </IconButton>
-            )}
+            <div className="flex items-center justify-end">
+              {toggle}
+              {removable && (
+                <IconButton
+                  label={`Remove ${output.name}`}
+                  variant="ghost"
+                  size="inline"
+                  onClick={() => commit({ ...draft, outputs: draft.outputs.filter((_, at) => at !== index) })}
+                >
+                  <X />
+                </IconButton>
+              )}
+            </div>
             {portNames.has(output.name) && (
               <Terminal
                 endpoint={{ nodeId: node.id, element: output.name }}
@@ -401,7 +416,7 @@ export function OperatorExpressionControl({
               />
             )}
           </div>
-        );
+        ));
       })}
       <Button variant="dashed" size="sm" onClick={addRow}>
         <Plus /> Add operation
@@ -435,7 +450,7 @@ export function OperatorExpressionControl({
                 className="relative border-b border-border py-1 text-2xs text-muted-foreground"
                 title={inputLabel(input)}
               >
-                {makeTerminal(port, "absolute -left-5 top-1")}
+                {!rowPorts.has(port) && inputTerminal(port, "absolute -left-5 top-1")}
                 <span className="block truncate">{inputLabel(input)}</span>
                 {showOutput && (
                   <Terminal
@@ -447,32 +462,37 @@ export function OperatorExpressionControl({
               </div>
             );
           })}
-          {legacyRows.map(({ output, index }) => (
-            <div key={output.name} className="relative">
-              <details className="rounded border border-border p-1.5 text-2xs">
-                <summary className="cursor-pointer">Saved expression · {resultLabel(output.name)}</summary>
-                <ArithmeticControl
-                  expression={output.expression}
-                  inputs={draft.inputs}
-                  sources={legacySources}
-                  disabled={disabled}
-                  change={(expression, inputs) =>
-                    commit({
-                      inputs,
-                      outputs: draft.outputs.map((item, at) => (at === index ? { ...item, expression } : item)),
-                    })
-                  }
-                />
-              </details>
-              {portNames.has(output.name) && (
-                <Terminal
-                  endpoint={{ nodeId: node.id, element: output.name }}
-                  direction="output"
-                  className="absolute top-2 -right-5"
-                />
-              )}
-            </div>
-          ))}
+          {legacyRows.map(({ output, index }) =>
+            outputRow(output.name, (toggle) => (
+              <div className="relative">
+                <details className="rounded border border-border p-1.5 text-2xs">
+                  <summary className="cursor-pointer">
+                    {toggle && <span className="float-right -my-1">{toggle}</span>}
+                    Saved expression · {resultLabel(output.name)}
+                  </summary>
+                  <ArithmeticControl
+                    expression={output.expression}
+                    inputs={draft.inputs}
+                    sources={legacySources}
+                    disabled={disabled}
+                    change={(expression, inputs) =>
+                      commit({
+                        inputs,
+                        outputs: draft.outputs.map((item, at) => (at === index ? { ...item, expression } : item)),
+                      })
+                    }
+                  />
+                </details>
+                {portNames.has(output.name) && (
+                  <Terminal
+                    endpoint={{ nodeId: node.id, element: output.name }}
+                    direction="output"
+                    className="absolute top-2 -right-5"
+                  />
+                )}
+              </div>
+            )),
+          )}
         </div>
       )}
       {error && (

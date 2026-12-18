@@ -7,7 +7,7 @@ import numpy as np
 from backend.components.elements.element import Element
 from backend.components.elements.parameters import Parameter, ReferenceElement, SequenceElement
 from backend.enums.gradiant.gradiant_mode import GradiantMode
-from backend.nodes.simple.constant_array import ConstantArrayNode
+from backend.nodes.online.simple.constant_array import ConstantArrayNode
 from backend.overrides.CNode import CNode
 from backend.registry.registry import nodes
 

@@ -174,6 +174,7 @@ export function RoomTabs() {
                 name: metadata.name,
                 author: metadata.author,
                 genre: metadata.genre,
+                environment: "indoor",
                 fixtures: [],
                 fixtureGroups: [],
                 scenery: [],

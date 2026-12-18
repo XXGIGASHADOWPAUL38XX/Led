@@ -1,10 +1,10 @@
 import numpy as np
 from backend.updatable.updatable import visual_updatable_objects
 from config import DELAY_UPDATE, FREQ_BINS
-from backend.nodes.controllers import ESP32Node
-from backend.nodes.pipelines.visual import RGBAPipelineNode, SingleColorNode
-from backend.nodes.simple import ConstantArrayNode
-from backend.nodes.visual import LedsNode
+from backend.nodes.online.controllers import ESP32Node
+from backend.nodes.online.pipelines.visual import RGBAPipelineNode, SingleColorNode
+from backend.nodes.online.simple import ConstantArrayNode
+from backend.nodes.online.visual import LedsNode
 from backend.overrides.CNode import CNode
 
 def build_nodes():

@@ -21,7 +21,7 @@ class LedsNodeTests(unittest.TestCase):
         self.assertEqual(self.runtime.catalog.classes['LedsNode'].ui['title'], 'LEDs')
 
     def test_large_neons_exposes_its_rgba_output_as_a_live_room_band(self):
-        template = Path(__file__).resolve().parents[2] / 'templates' / 'large_neons.led'
+        template = Path(__file__).resolve().parents[2] / 'templates' / 'node_templates' / 'large_neons.led'
         self.runtime.load(decode(template.read_bytes())['payload']['graph'])
         lights, = [node for node in self.runtime.nodes.values() if node.nodeName == 'LedsNode']
         source = self.runtime.nodes['XYZ RGBA'].rgba

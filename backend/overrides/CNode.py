@@ -10,6 +10,7 @@ class CNode:
     input_shapes = {}
     output_shapes = {}
     output_sizes = {}
+    playback_sources = {}
     legacy_names = ()
     workspace_side = None
     room_only = False
@@ -103,9 +104,20 @@ class CNode:
         return None
 
     def stream_element(self, name):
+        if name.startswith('@step/'):
+            index, _, port = name.removeprefix('@step/').partition('/')
+            transform = self.output_transforms.get(port)
+            if transform is not None and index.isascii() and index.isdecimal() and len(index) <= 2:
+                index = int(index)
+                if index < len(transform.step_outputs):
+                    return transform.step_outputs[index]
         if name in self.pending_terminals:
             transform = self.output_transforms.get(name)
             return transform.output if transform is not None else vars(self).get(self.terminal_element_name(name))
+
+    def transform_step_shapes(self):
+        return {name: [list(np.shape(item.value)) for item in transform.step_outputs]
+                for name, transform in self.output_transforms.items() if transform.step_outputs}
 
     def stream_value(self, name, element):
         """Return the browser preview of a terminal without changing the graph signal."""

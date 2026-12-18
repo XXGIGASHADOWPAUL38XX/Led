@@ -1,9 +1,10 @@
 from typing import Annotated, Any, ClassVar, Literal
 from pydantic import ConfigDict, Field, field_validator, model_validator
-from backend.nodes.visual.moving_head_beam_node import MovingHeadBeamNode
-from backend.nodes.visual.fixture_group_node import GROUP_MEMBER_LIMIT
+from backend.nodes.online.visual.moving_head_beam_node import MovingHeadBeamNode
+from backend.nodes.online.visual.fixture_group_node import GROUP_MEMBER_LIMIT
 from backend.components.elements.parameters import validate_shape
-from backend.nodes.visual.festival_fixture_nodes import (
+from backend.nodes.online.visual.prism_laser_node import PrismLaserNode
+from backend.nodes.online.visual.festival_fixture_nodes import (
     MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, StrobeFixtureNode, HazerNode, LedVideoPanelNode,
 )
 from ..schemas import Model, Graph, Finite, TemplateMetadata, Endpoint
@@ -39,6 +40,15 @@ class ShowTrack(ShowModel):
     title: str
     artist: str = ''
     durationMs: Annotated[int, Field(gt=0)]
+    sectionStartsMs: list[int] | None = None
+
+    @model_validator(mode='after')
+    def validate_section_starts(self):
+        starts = self.sectionStartsMs
+        if starts is not None and (starts != sorted(set(starts)) or
+                                   any(start <= 0 or start >= self.durationMs for start in starts)):
+            raise ValueError('Section starts must be ordered within the track')
+        return self
 
 LedCount = Annotated[int, Field(ge=1, le=4096)]
 
@@ -49,7 +59,7 @@ class LedsBandOutput(ShowModel):
 
 
 class MovingHeadOutput(ShowModel):
-    kind: Literal['moving_head_beam', 'moving_head_spot', 'moving_head_wash', 'laser_projector'] = 'moving_head_beam'
+    kind: Literal['moving_head_beam', 'moving_head_spot', 'moving_head_wash', 'laser_projector', 'lightwave_prism_60w'] = 'moving_head_beam'
 
 
 class DeviceOutput(ShowModel):
@@ -68,7 +78,7 @@ class PanelOutput(ShowModel):
 FixtureOutput = Annotated[LedsBandOutput | MovingHeadOutput | DeviceOutput | PanelOutput, Field(discriminator='kind')]
 
 OPTICAL_NODES = {node.fixture_kind: node for node in
-                 (MovingHeadBeamNode, MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode)}
+                 (MovingHeadBeamNode, MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, PrismLaserNode)}
 DEVICE_NODES = {node.fixture_kind: node for node in (StrobeFixtureNode, HazerNode)}
 
 
@@ -97,7 +107,7 @@ class LedsBandFixture(RoomFixture):
 
 
 class MovingHeadFixture(RoomFixture):
-    kind: Literal['moving_head_beam', 'moving_head_spot', 'moving_head_wash', 'laser_projector']
+    kind: Literal['moving_head_beam', 'moving_head_spot', 'moving_head_wash', 'laser_projector', 'lightwave_prism_60w']
     rotation: Point = [25, 0, 0]
     beamWidth: Annotated[Finite, Field(ge=0.25, le=75)] = 5
     intensity: Annotated[Finite, Field(ge=0, le=10)] = 1
@@ -157,9 +167,11 @@ ShowFixture = LedsBandFixture | MovingHeadFixture | DeviceFixture | VideoPanelFi
 
 
 class ScenicElement(RoomFixture):
-    kind: Literal['tent', 'stage_deck', 'dj_booth', 'truss', 'pa_tower']
+    kind: Literal['tent', 'stage_deck', 'dj_booth', 'truss', 'pa_tower',
+                  'round_stage', 'lighting_spire', 'rotating_booth']
     size: Size
     rotation: Point = [0, 0, 0]
+    rotationSpeed: Annotated[Finite, Field(ge=-60, le=60)] = 0
 
 
 class FixtureGroup(ShowModel):
@@ -175,6 +187,7 @@ class ShowRoom(ShowModel):
     id: Id
     name: Annotated[str, Field(min_length=1)]
     fixtures: list[ShowFixture] = []
+    environment: Literal['indoor', 'outdoor'] = 'indoor'
     fixtureGroups: list[FixtureGroup] = []
     scenery: list[ScenicElement] = []
     previewLighting: bool = False
@@ -234,6 +247,17 @@ class TemplateClip(ShowModel):
     endMs: Annotated[int, Field(gt=0)]
     bindings: dict[str, str] = {}
 
+class OfflineStageOutput(ShowModel):
+    stageId: Id
+    resultName: Id
+
+
+class PlayerOfflineStage(ShowModel):
+    id: Id
+    templateId: Id
+    inputs: dict[str, OfflineStageOutput] = Field(default_factory=dict)
+
+
 class ShowProject(ShowModel):
     roomId: str | None = None
     author: str | None = None
@@ -245,9 +269,19 @@ class ShowProject(ShowModel):
     rooms: list[ShowRoom] = [ShowRoom(id='default', name='Default room')]
     templates: list[ShowTemplate] = []
     clips: list[TemplateClip] = []
+    offlineStages: list[PlayerOfflineStage] = Field(default_factory=list)
 
     @model_validator(mode='after')
     def validate_schedule(self):
+        earlier = set()
+        stage_templates = set()
+        for stage in self.offlineStages:
+            if stage.id in earlier or stage.templateId in stage_templates:
+                raise ValueError('Each offline template can appear once')
+            if any(binding.stageId not in earlier for binding in stage.inputs.values()):
+                raise ValueError('Offline inputs must come from earlier stages')
+            earlier.add(stage.id)
+            stage_templates.add(stage.templateId)
         for items in (self.sources, self.tracks, self.rooms, self.templates, self.clips):
             if len({item.id for item in items}) != len(items):
                 raise ValueError('IDs must be unique')
@@ -297,6 +331,12 @@ class ShowProject(ShowModel):
 
 class ShowMonitor(Endpoint):
     ready: bool
+    offline: bool = False
+
+
+class OfflineTrackStatus(ShowModel):
+    state: Literal['pending', 'ready', 'error']
+    error: str = ''
 
 
 class ShowTransport(ShowModel):
@@ -309,6 +349,8 @@ class ShowTransport(ShowModel):
     volume: Annotated[Finite, Field(ge=0, le=1)]
     error: str
     readyTrackIds: list[str]
+    offlineTracks: dict[str, OfflineTrackStatus] = Field(default_factory=dict)
+    offlineError: str = ''
     monitor: ShowMonitor | None = None
 
 class ShowRoomStatus(ShowModel):

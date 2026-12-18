@@ -1,8 +1,8 @@
 from backend.updatable.updatable import audio_updatable_objects, visual_updatable_objects
 from config import DELAY_UPDATE, SAMPLE_RATE
-from backend.nodes.buffer import BufferNode
-from backend.nodes.playlist_player import SCPlaylistPlayer
-from backend.nodes.stream.stream_player_node import StreamPlayerNode
+from backend.nodes.online.buffer import BufferNode
+from backend.nodes.online.playlist_player import SCPlaylistPlayer
+from backend.nodes.online.stream.stream_player_node import StreamPlayerNode
 from backend.overrides.CNode import CNode
 
 def build_nodes():

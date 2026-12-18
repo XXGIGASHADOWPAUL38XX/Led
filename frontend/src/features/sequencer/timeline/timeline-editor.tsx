@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { TimelineScale } from "../models/timeline-scale";
 import { showDuration, trackOffsets } from "../models/schedule";
@@ -9,32 +9,45 @@ import { TimelinePlayhead } from "./timeline-playhead";
 import { useTimelineZoom } from "./use-timeline-zoom";
 import { useTimelineShortcuts } from "./use-timeline-shortcuts";
 import { MusicTimelineRow } from "./music-timeline-row";
+import { TimelineScrollRail } from "./timeline-scroll-rail";
 
 export function TimelineEditor() {
   const project = useShowProject(),
     editor = useSequencerEditor();
   const viewport = useRef<HTMLDivElement>(null),
     pending = useRef(0);
-  const label = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ left: 0, width: 1000, sidebar: 240 }),
+  const label = useRef<HTMLDivElement>(null),
+    content = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ left: 0, width: 1000, sidebar: 240, top: 0, height: 0, scrollHeight: 0 }),
     [error, report] = useState("");
   const ready = project !== null;
   const scale = useMemo(() => new TimelineScale(editor.zoom), [editor.zoom]);
+  const updateView = useCallback(() => {
+    const element = viewport.current;
+    if (!element) return;
+    setView({
+      left: element.scrollLeft,
+      width: element.clientWidth,
+      sidebar: label.current?.offsetWidth ?? 240,
+      top: element.scrollTop,
+      height: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+    });
+  }, []);
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
-    const update = () =>
-      setView({ left: element.scrollLeft, width: element.clientWidth, sidebar: label.current?.offsetWidth ?? 240 });
-    const observer = new ResizeObserver(update);
+    const observer = new ResizeObserver(updateView);
     observer.observe(element);
+    if (content.current) observer.observe(content.current);
     if (label.current) observer.observe(label.current);
-    update();
+    updateView();
     return () => {
       observer.disconnect();
       cancelAnimationFrame(pending.current);
     };
-  }, [ready]);
-  const fit = useTimelineZoom(viewport, ready, editor.zoom, editor.setZoom, view.sidebar);
+  }, [ready, updateView]);
+  const { fit, rowHeight } = useTimelineZoom(viewport, label, ready, editor.zoom, editor.setZoom, view.sidebar);
   const shortcuts = useTimelineShortcuts(viewport, scale, report);
   if (!project)
     return (
@@ -48,54 +61,60 @@ export function TimelineEditor() {
   return (
     <section aria-label="Music template timeline" className="flex min-h-48 flex-1 flex-col overflow-hidden">
       <TimelineNavigation fit={() => fit(duration)} />
-      <div
-        ref={viewport}
-        tabIndex={0}
-        aria-label="Timeline editing area"
-        {...shortcuts}
-        data-timeline-scroll
-        className="min-h-0 flex-1 overflow-auto"
-        onScroll={() => {
-          cancelAnimationFrame(pending.current);
-          pending.current = requestAnimationFrame(() => {
-            const element = viewport.current;
-            if (element)
-              setView({
-                left: element.scrollLeft,
-                width: element.clientWidth,
-                sidebar: label.current?.offsetWidth ?? 240,
-              });
-          });
-        }}
-      >
-        <div className="relative min-h-full" style={{ width: `calc(var(--sequencer-sidebar-width) + ${width}px)` }}>
-          <div className="sticky top-0 z-30 grid" style={{ gridTemplateColumns: "var(--sequencer-sidebar-width) 1fr" }}>
+      <div className="flex min-h-0 flex-1">
+        <div
+          ref={viewport}
+          tabIndex={0}
+          aria-label="Timeline editing area"
+          style={{ "--timeline-row-height": `${rowHeight}px` } as CSSProperties}
+          {...shortcuts}
+          data-timeline-scroll
+          className="min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
+          onScroll={() => {
+            cancelAnimationFrame(pending.current);
+            pending.current = requestAnimationFrame(updateView);
+          }}
+        >
+          <div
+            ref={content}
+            className="relative min-h-full"
+            style={{ width: `calc(var(--sequencer-sidebar-width) + ${width}px)` }}
+          >
             <div
-              ref={label}
-              data-music-label
-              className="sticky left-0 z-30 flex items-center border-r border-b border-border bg-card px-3 text-xs text-muted-foreground"
+              className="sticky top-0 z-30 grid"
+              style={{ gridTemplateColumns: "var(--sequencer-sidebar-width) 1fr" }}
             >
-              Music
+              <div
+                ref={label}
+                data-music-label
+                title="Wheel to zoom track rows · Shift-wheel to scroll"
+                className="sticky left-0 z-30 flex items-center border-r border-b border-white/[0.08] bg-card px-4 text-2xs font-medium text-foreground/60"
+              >
+                Music
+              </div>
+              <TimelineRuler scale={scale} duration={duration} left={view.left} width={view.width} />
             </div>
-            <TimelineRuler scale={scale} duration={duration} left={view.left} width={view.width} />
+            {trackOffsets(project.tracks).map(({ track, offset }, index) => (
+              <MusicTimelineRow
+                key={track.id}
+                project={project}
+                track={track}
+                index={index}
+                offset={offset}
+                roomId={roomId}
+                scale={scale}
+                viewportLeft={view.left}
+                viewportWidth={Math.max(0, view.width - view.sidebar)}
+                report={report}
+              />
+            ))}
+            <TimelinePlayhead scale={scale} />
+            {!project.tracks.length && (
+              <p className="p-6 text-xs text-muted-foreground">Import playlist music to build the timeline.</p>
+            )}
           </div>
-          {trackOffsets(project.tracks).map(({ track, offset }, index) => (
-            <MusicTimelineRow
-              key={track.id}
-              project={project}
-              track={track}
-              index={index}
-              offset={offset}
-              roomId={roomId}
-              scale={scale}
-              report={report}
-            />
-          ))}
-          <TimelinePlayhead scale={scale} />
-          {!project.tracks.length && (
-            <p className="p-6 text-xs text-muted-foreground">Import playlist music to build the timeline.</p>
-          )}
         </div>
+        <TimelineScrollRail viewport={viewport} view={view} />
       </div>
       {error && (
         <div

@@ -35,7 +35,7 @@ test("the workspace keeps 3D rendering lazy until the room is opened", async ({ 
 });
 
 test("large_neons includes its 180-LED room band", async ({ workspace, page }) => {
-  await page.getByLabel("Open node template").setInputFiles("../backend/templates/large_neons.led");
+  await page.getByLabel("Open node template").setInputFiles("../backend/templates/node_templates/large_neons.led");
   await expect(page.getByRole("status").filter({ hasText: "Loaded large_neons.led" })).toBeVisible();
   await expect(workspace.node("LEDs")).toBeVisible();
   await page.getByRole("link", { name: "Room preview", exact: true }).click();

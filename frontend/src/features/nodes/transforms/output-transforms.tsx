@@ -1,11 +1,12 @@
-import { useId, useState } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { useBackend } from "@/api/backend-context";
 import type { GraphNode, NodeDescriptor } from "@/api/protocol";
 import { PortView } from "../../streams/port-view";
-import { SelectElement } from "../elements";
+import { SelectElement, SwitchElement } from "../elements";
 
 export type OutputTransforms = NonNullable<GraphNode["transforms"]>;
 export type Step = OutputTransforms[string][number];
@@ -15,21 +16,34 @@ const labels: Record<Kind, string> = {
   average: "Average",
   median: "Median",
   log1p: "Log (1 + x)",
+  abs: "Abs",
+  round: "Round",
   unit_sum: "Normalize sum",
   standard_deviation: "Standard deviation",
+  normalize: "Normalize min–max",
   nonzero_count: "Count nonzero",
   min: "Min",
+  argmin: "Argmin",
   max: "Max",
+  argmax: "Argmax",
+  first: "First",
   sum: "Sum",
+  product: "Product",
+  divide: "Divide",
   remap: "Remap range",
   slice: "Slice",
   select: "Select",
   clip: "Clip",
   threshold: "Threshold",
+  peak_filter: "Peak Filter",
+  interpolate_peak: "Interpolate peak",
   power: "Power",
+  difference: "Difference",
   reshape: "Reshape",
   transpose: "Transpose",
   reverse: "Reverse",
+  sort: "Sort",
+  argsort: "Argsort",
   window: "Window",
 };
 
@@ -38,6 +52,13 @@ const options = kinds.map((value) => ({ value, label: labels[value] }));
 
 function defaultStep(kind: Kind, shape: number[]): Step {
   switch (kind) {
+    case "normalize":
+    case "sort":
+    case "argsort":
+    case "argmin":
+    case "argmax":
+    case "interpolate_peak":
+      return { kind, axis: -1 };
     case "remap":
       return { kind, inputRange: [0, 1], outputRange: [0, 1] };
     case "select":
@@ -46,6 +67,8 @@ function defaultStep(kind: Kind, shape: number[]): Step {
       return { kind, min: 0, max: 1 };
     case "threshold":
       return { kind, cutoff: 0.5 };
+    case "peak_filter":
+      return { kind, axis: -1, peaks: null };
     case "power":
       return { kind, exponent: 2 };
     case "slice":
@@ -60,7 +83,16 @@ function defaultStep(kind: Kind, shape: number[]): Step {
   }
 }
 
-function StepFields({ step, change, microphoneInput }: { step: Step; change: (step: Step) => void; microphoneInput: boolean }) {
+function StepFields({
+  step,
+  change,
+  microphoneInput,
+}: {
+  step: Step;
+  change: (step: Step) => void;
+  microphoneInput: boolean;
+}) {
+  const offline = useBackend().workspace === "offline";
   const values = (label: string, value: number[] | null, set: (value: number[]) => void, placeholder?: string) => (
     <TransformField
       label={label}
@@ -91,15 +123,20 @@ function StepFields({ step, change, microphoneInput }: { step: Step; change: (st
   );
   switch (step.kind) {
     case "log1p":
+    case "abs":
+    case "round":
     case "unit_sum":
-    case "standard_deviation":
-    case "nonzero_count":
       return null;
+    case "nonzero_count":
     case "average":
+    case "standard_deviation":
     case "median":
     case "min":
     case "max":
+    case "first":
     case "sum":
+    case "product":
+    case "divide":
     case "transpose":
       return values(
         step.kind === "transpose" ? "Axis order" : "Axis",
@@ -123,8 +160,41 @@ function StepFields({ step, change, microphoneInput }: { step: Step; change: (st
       );
     case "threshold":
       return number("Cutoff", step.cutoff, (cutoff) => change({ ...step, cutoff: cutoff! }));
+    case "peak_filter":
+      return (
+        <>
+          {number("Axis", step.axis ?? -1, (axis) => change({ ...step, axis: axis! }))}
+          <TransformField
+            label="Peaks"
+            initial={step.peaks?.toString() ?? ""}
+            placeholder="All"
+            commit={(text) => {
+              const peaks = Number(text);
+              if (text.trim() && (!Number.isInteger(peaks) || peaks < 1 || peaks > 4096)) return false;
+              change({ ...step, peaks: text.trim() ? peaks : null });
+              return true;
+            }}
+          />
+          <TransformField
+            label="Neighbors per side"
+            initial={String(step.neighbors ?? 1)}
+            commit={(text) => {
+              const neighbors = Number(text);
+              if (!Number.isSafeInteger(neighbors) || neighbors < 1) return false;
+              change({ ...step, neighbors });
+              return true;
+            }}
+          />
+        </>
+      );
     case "power":
       return number("Exponent", step.exponent, (exponent) => change({ ...step, exponent: exponent! }));
+    case "difference":
+      return (
+        <div className="min-w-0 flex-1">
+          <SwitchElement label="Abs" checked={step.abs ?? true} onCheckedChange={(abs) => change({ ...step, abs })} />
+        </div>
+      );
     case "remap": {
       const range = (key: "inputRange" | "outputRange", label: string) => (
         <TransformField
@@ -154,26 +224,68 @@ function StepFields({ step, change, microphoneInput }: { step: Step; change: (st
         </>
       );
     case "reverse":
-      return number("Axis", step.axis, (axis) => change({ ...step, axis: axis! }));
-    case "reshape":
-      return values("Shape", step.shape, (shape) => change({ ...step, shape }));
-    case "window":
+    case "normalize":
+    case "sort":
+    case "argsort":
+    case "argmin":
+    case "argmax":
+    case "interpolate_peak":
       return (
         <TransformField
-          label="Frame range"
-          invalidMessage={microphoneInput ? "Enter an ordered frame range ending at 0 or earlier for microphone input." : undefined}
-          initial={`${step.start ?? 0}:${step.end ?? 0}`}
+          label="Axis"
+          initial={String(step.axis ?? -1)}
           commit={(text) => {
-            const range = /^\s*(-?\d+)\s*:\s*(-?\d+)\s*$/.exec(text);
-            if (!range) return false;
-            const start = Number(range[1]);
-            const end = Number(range[2]);
-            if (start < -1999 || end < -1000 || end > (microphoneInput ? 0 : 1000) || end < start || end - start >= 1000) return false;
-            change({ ...step, start, end });
+            const axis = Number(text);
+            if (!text.trim() || !Number.isSafeInteger(axis)) return false;
+            change({ ...step, axis });
             return true;
           }}
         />
       );
+    case "reshape":
+      return values("Shape", step.shape, (shape) => change({ ...step, shape }));
+    case "window": {
+      const difference = step.mode === "difference";
+      return (
+        <>
+          {offline && (
+            <TransformField
+              label="Time axis"
+              initial={String(step.axis ?? -1)}
+              commit={(text) => {
+                const axis = Number(text);
+                if (!text.trim() || !Number.isInteger(axis)) return false;
+                change({ ...step, axis });
+                return true;
+              }}
+            />
+          )}
+          <TransformField
+            label="Frame range"
+            invalidMessage={
+              microphoneInput ? "Enter an ordered frame range ending at 0 or earlier for microphone input." : undefined
+            }
+            initial={`${step.start ?? 0}:${step.end ?? 0}`}
+            commit={(text) => {
+              const range = /^\s*(-?\d+)\s*:\s*(-?\d+)\s*$/.exec(text);
+              if (!range) return false;
+              const start = Number(range[1]);
+              const end = Number(range[2]);
+              const valid = difference
+                ? start >= -10000 && start <= 0 && end >= 0 && end <= 10000
+                : start >= -1999 &&
+                  end >= -1000 &&
+                  end <= (microphoneInput ? 0 : 1000) &&
+                  end - start < 1000 &&
+                  start <= end;
+              if (!valid) return false;
+              change({ ...step, start, end });
+              return true;
+            }}
+          />
+        </>
+      );
+    }
   }
 }
 
@@ -238,12 +350,10 @@ export function OutputTransformEditor({
   node,
   save,
   rowOutputs,
-  shown,
 }: {
   node: NodeDescriptor;
   save: (transforms: OutputTransforms) => Promise<unknown>;
   rowOutputs?: ReadonlySet<string>;
-  shown: ReadonlySet<string>;
 }) {
   const ports = node.ports.filter(
     ({ name, transformable }) => node.transforms?.[name]?.length || (transformable && rowOutputs?.has(name)),
@@ -280,8 +390,14 @@ export function OutputTransformEditor({
           onValueChange={setOutput}
         />
       )}
-      <TransformStepsEditor chain={chain} shape={port.shape} pending={pending} change={setDraft} microphoneInput={node.microphoneInput ?? false} />
-      {!shown.has(port.name) && <PortView key={port.name} node={node} port={port} />}
+      <TransformStepsEditor
+        chain={chain}
+        shape={port.shape}
+        pending={pending}
+        change={setDraft}
+        microphoneInput={node.microphoneInput ?? false}
+        preview={draft ? undefined : { node, port: port.name }}
+      />
       {draft && (
         <div className="flex justify-end gap-1">
           <Button
@@ -321,11 +437,13 @@ export function TransformStepsEditor({
   pending,
   change,
   microphoneInput,
+  preview,
 }: {
   chain: Step[];
   shape: number[];
   pending: boolean;
   microphoneInput: boolean;
+  preview?: { node: NodeDescriptor; port: string };
   change: (steps: Step[]) => void;
 }) {
   const replace = (index: number, step: Step) => change(chain.map((value, i) => (i === index ? step : value)));
@@ -337,47 +455,67 @@ export function TransformStepsEditor({
   };
   return (
     <>
-      {chain.map((step, index) => (
-        <div key={`${index}:${step.kind}`} className="space-y-1">
-          <div className="flex items-center justify-between">
-            <span
-              title={
-                step.kind === "window" && step.frameSource
-                  ? `Frame clock · ${step.frameSource.nodeId}.${step.frameSource.element}`
-                  : undefined
-              }
-            >
-              {labels[step.kind]}
-            </span>
-            <div className="flex gap-0.5">
-              <IconButton
-                label={`Move ${labels[step.kind]} up`}
-                disabled={pending || index === 0}
-                onClick={() => move(index, -1)}
+      {chain.map((step, index) => {
+        const key = `${index}:${step.kind}`;
+        const stageShape = preview?.node.transformStepShapes?.[preview.port]?.[index];
+        const row = (toggle?: ReactNode) => (
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <span
+                title={
+                  step.kind === "window" && step.frameSource
+                    ? `Frame clock · ${step.frameSource.nodeId}.${step.frameSource.element}`
+                    : undefined
+                }
               >
-                <ArrowUp />
-              </IconButton>
-              <IconButton
-                label={`Move ${labels[step.kind]} down`}
-                disabled={pending || index === chain.length - 1}
-                onClick={() => move(index, 1)}
-              >
-                <ArrowDown />
-              </IconButton>
-              <IconButton
-                label={`Remove ${labels[step.kind]}`}
-                disabled={pending}
-                onClick={() => change(chain.filter((_, i) => i !== index))}
-              >
-                <X />
-              </IconButton>
+                {labels[step.kind]}
+              </span>
+              <div className="flex gap-0.5">
+                {toggle}
+                <IconButton
+                  label={`Move ${labels[step.kind]} up`}
+                  disabled={pending || index === 0}
+                  onClick={() => move(index, -1)}
+                >
+                  <ArrowUp />
+                </IconButton>
+                <IconButton
+                  label={`Move ${labels[step.kind]} down`}
+                  disabled={pending || index === chain.length - 1}
+                  onClick={() => move(index, 1)}
+                >
+                  <ArrowDown />
+                </IconButton>
+                <IconButton
+                  label={`Remove ${labels[step.kind]}`}
+                  disabled={pending}
+                  onClick={() => change(chain.filter((_, i) => i !== index))}
+                >
+                  <X />
+                </IconButton>
+              </div>
+            </div>
+            <div className="flex min-w-0 items-center gap-1">
+              <StepFields step={step} microphoneInput={microphoneInput} change={(next) => replace(index, next)} />
             </div>
           </div>
-          <div className="flex min-w-0 items-center gap-1">
-            <StepFields step={step} microphoneInput={microphoneInput} change={(next) => replace(index, next)} />
-          </div>
-        </div>
-      ))}
+        );
+        return preview && stageShape ? (
+          <PortView
+            key={key}
+            node={preview.node}
+            port={{
+              name: `@step/${index}/${preview.port}`,
+              direction: "out",
+              displayName: `${labels[step.kind]} output`,
+              shape: stageShape,
+            }}
+            header={row}
+          />
+        ) : (
+          <Fragment key={key}>{row()}</Fragment>
+        );
+      })}
       <SelectElement
         label="Add transform"
         value=""

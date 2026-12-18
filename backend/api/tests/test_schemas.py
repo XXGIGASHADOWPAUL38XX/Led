@@ -10,7 +10,7 @@ from backend.api.runtime import Runtime
 from backend.api.schemas import NodeDescriptor, Snapshot, ViewUi
 from backend.api.tests.test_runtime import graph
 
-TEMPLATES = Path(__file__).resolve().parents[2] / 'templates'
+TEMPLATES = Path(__file__).resolve().parents[2] / 'templates' / 'node_templates'
 
 
 class Session:

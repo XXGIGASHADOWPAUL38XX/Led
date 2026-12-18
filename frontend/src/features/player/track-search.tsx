@@ -1,6 +1,6 @@
 import { Check, Plus } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import type { PlaylistPlayerProps } from "./playlist-player";
 
@@ -19,8 +19,7 @@ export function TrackSearch({ tracks, query, onQueryChange, onSearch, results, o
         }}
         className="flex flex-wrap gap-1.5"
       >
-        <Input
-          type="search"
+        <SearchInput
           aria-label="Search music"
           placeholder="Find a track or artist…"
           value={query}

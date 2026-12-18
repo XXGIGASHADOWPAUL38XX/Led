@@ -22,6 +22,7 @@ const peakIntensity = {
     mmxIntensity(MathUtils.clamp(width, mmxNarrow.angle, mmxWide.angle)) / previewCandela,
   moving_head_wash: () => referenceIntensity,
   laser_projector: () => referenceIntensity,
+  lightwave_prism_60w: () => referenceIntensity,
 } satisfies Record<OpticalFixture["kind"], (width: number) => number>;
 
 export const beamAperture = 0.12;

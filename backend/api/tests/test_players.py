@@ -43,7 +43,7 @@ class PlayerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_search_results_and_add_are_bound_to_the_requesting_client(self):
         result = {'url': 'https://soundcloud.com/artist/new', 'title': 'New', 'uploader': 'Artist', 'duration': 12}
-        with patch('backend.nodes.playlist_player.soundcloud.api.search_tracks', return_value=[result]):
+        with patch('backend.nodes.online.playlist_player.soundcloud.api.search_tracks', return_value=[result]):
             found = await self.handlers.player_search(self.session, parse_command('player.search', {'nodeId': 'player', 'query': 'new'}))
         self.assertEqual(found, {'nodeId': 'player', 'query': 'new', 'tracks': [
             {'id': result['url'], 'title': 'New', 'artist': 'Artist', 'duration': 12}]})

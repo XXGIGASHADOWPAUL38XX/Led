@@ -4,7 +4,8 @@ import { encodeMessage } from "./protocol";
 import { decodeTemplate, encodeTemplate, metadataForFilename, type Template, type TemplateMetadata } from "./template";
 
 export type NodeTemplateOrigin = { kind: "library" | "version"; id: string; roomId: string | null };
-export const nodeTemplateUrl = (name: string) => `/node#${encodeURIComponent(name)}`;
+export const nodeTemplateUrl = (name: string, mode: "online" | "offline" = "online") =>
+  `/node/${mode}#${encodeURIComponent(name)}`;
 export const nodeDocumentKey = (name: string, origin?: NodeTemplateOrigin) => JSON.stringify([name, origin ?? null]);
 type Document = { key: string; metadata: TemplateMetadata; origin?: NodeTemplateOrigin };
 const aborted = () => new DOMException("Node navigation changed", "AbortError");
@@ -16,8 +17,15 @@ export class NodeDocumentStore {
   private pending: Promise<void> = Promise.resolve();
   private active: { key: string; promise: Promise<Document>; controller: AbortController } | null = null;
   private generation = 0;
+  private epoch = -1;
+  private queued = new Map<string, Template>();
+  private saving = false;
+  private saves: Promise<void> = Promise.resolve();
   private backend: BackendStore;
-  constructor(backend: BackendStore) {
+  constructor(
+    backend: BackendStore,
+    private readonly saveFailed: (error: unknown) => void,
+  ) {
     this.backend = backend;
   }
   subscribe(listener: () => void) {
@@ -27,8 +35,40 @@ export class NodeDocumentStore {
     };
   }
   adopt(name: string, origin: NodeTemplateOrigin, metadata: TemplateMetadata) {
-    this.current = { key: nodeDocumentKey(name, origin), metadata, origin };
+    this.activate({ key: nodeDocumentKey(name, origin), metadata, origin });
+  }
+  private activate(document: Document) {
+    this.current = document;
+    this.epoch = this.backend.graphEpoch;
     this.listeners.forEach((listener) => listener());
+    return document;
+  }
+  autosave(document: Document | null) {
+    const origin = document?.origin;
+    if (!document || origin?.kind !== "library" || document !== this.current || this.epoch !== this.backend.graphEpoch)
+      return;
+    const template = this.backend.captureTemplate(document.metadata);
+    if (!template) return;
+    this.queued.set(origin.id, template);
+    if (!this.saving) this.saves = this.writeQueued();
+  }
+  private async writeQueued() {
+    this.saving = true;
+    try {
+      for (const [id, template] of this.queued) {
+        this.queued.delete(id);
+        try {
+          await this.backend.templates.overwrite(id, template);
+        } catch (error) {
+          this.saveFailed(error);
+        }
+      }
+    } finally {
+      this.saving = false;
+    }
+  }
+  waitForSaves() {
+    return this.saves;
   }
   cancel(key: string) {
     if (this.active?.key !== key) return;
@@ -36,7 +76,7 @@ export class NodeDocumentStore {
     this.active.controller.abort();
     this.active = null;
   }
-  async read(name: string, origin: NodeTemplateOrigin | undefined, signal: AbortSignal): Promise<Template> {
+  private async read(name: string, origin: NodeTemplateOrigin | undefined, signal: AbortSignal) {
     if (origin?.kind === "version") {
       const document = await unwrap(
         this.backend.http.GET("/api/v1/sequencer/templates/versions/{templateId}", {
@@ -44,28 +84,40 @@ export class NodeDocumentStore {
           signal,
         }),
       );
-      return decodeTemplate(encodeMessage({ type: "template", payload: document }));
+      return { template: decodeTemplate(encodeMessage({ type: "template", payload: document })), origin };
     }
-    if (origin?.kind === "library") return decodeTemplate(await this.backend.templates.read(origin.id, signal));
-    const { data, error } = await this.backend.http.GET("/api/v1/templates/by-name/{name}", {
+    if (origin?.kind === "library")
+      return { template: decodeTemplate(await this.backend.templates.read(origin.id, signal)), origin };
+    const { data, error, response } = await this.backend.http.GET("/api/v1/templates/by-name/{name}", {
       params: { path: { name } },
       parseAs: "arrayBuffer",
       signal,
     });
     if (error !== undefined) throw Error(refusal(error));
-    return decodeTemplate(data!);
+    const template = decodeTemplate(data!);
+    const id = response.headers.get("X-Template-Id");
+    const resolved = id
+      ? { kind: "library" as const, id: decodeURIComponent(id), roomId: template.metadata?.roomId ?? null }
+      : undefined;
+    return { template, origin: resolved };
   }
   open(name: string, origin?: NodeTemplateOrigin, document?: Template): Promise<Document> {
     const key = nodeDocumentKey(name, origin);
     if (this.active?.key === key) return this.active.promise;
-    if ((!document && this.current?.key === key) || (!origin && !document && this.current?.metadata.name === name))
+    if (
+      !document &&
+      this.epoch === this.backend.graphEpoch &&
+      (this.current?.key === key || (!origin && this.current?.metadata.name === name))
+    )
       return Promise.resolve(this.current!);
     this.active?.controller.abort();
     const controller = new AbortController(),
       generation = ++this.generation,
       previous = this.pending;
     const promise = (async () => {
-      const template = document ?? (await this.read(name, origin, controller.signal));
+      await this.waitForSaves();
+      const loaded = document ? { template: document, origin } : await this.read(name, origin, controller.signal);
+      const { template } = loaded;
       await previous;
       if (generation !== this.generation) throw aborted();
       await this.backend.importTemplate(
@@ -73,9 +125,7 @@ export class NodeDocumentStore {
         template.metadata?.roomId ?? template.roomId ?? origin?.roomId ?? undefined,
       );
       if (generation !== this.generation) throw aborted();
-      this.current = { key, metadata: template.metadata ?? metadataForFilename(name), origin };
-      this.listeners.forEach((listener) => listener());
-      return this.current;
+      return this.activate({ key, metadata: template.metadata ?? metadataForFilename(name), origin: loaded.origin });
     })();
     this.pending = promise.then(
       () => {},

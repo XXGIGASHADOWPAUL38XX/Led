@@ -1,11 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { useBackend } from "@/api/backend-context";
 import { useBackendStatus, useNodeDocument } from "@/api/hooks";
 import { nodeDocumentKey, nodeTemplateUrl, type NodeTemplateOrigin } from "@/api/node-document";
-import { LiveWorkspace } from "./live-workspace";
+import { LiveWorkspace } from "@/features/graph/live-workspace";
 
-export default function WorkspacePage() {
+export function WorkspacePage({
+  templateControls,
+  modeLink,
+  extraControls,
+}: {
+  templateControls: ReactNode;
+  modeLink: ReactNode;
+  extraControls?: ReactNode;
+}) {
   const backend = useBackend(),
     status = useBackendStatus(),
     document = useNodeDocument();
@@ -23,7 +31,10 @@ export default function WorkspacePage() {
       .then((document) => {
         if (active) setResult({ key, error: "" });
         if (active && document.metadata.name !== name)
-          navigate(nodeTemplateUrl(document.metadata.name), { replace: true, state: location.state });
+          navigate(nodeTemplateUrl(document.metadata.name, backend.workspace), {
+            replace: true,
+            state: location.state,
+          });
       })
       .catch((error: Error) => {
         if (active && error.name !== "AbortError") setResult({ key, error: error.message });
@@ -37,8 +48,15 @@ export default function WorkspacePage() {
   const error = result?.key === key ? result.error : "";
   const loading = !!name && document?.key !== key && result?.key !== key;
   if (!name && document)
-    return <Navigate to={nodeTemplateUrl(document.metadata.name)} replace state={{ nodeTemplate: document.origin }} />;
-  const title = name || document?.metadata.name || "Node workspace";
+    return (
+      <Navigate
+        to={nodeTemplateUrl(document.metadata.name, backend.workspace)}
+        replace
+        state={{ nodeTemplate: document.origin }}
+      />
+    );
+  const title =
+    name || document?.metadata.name || (backend.workspace === "offline" ? "Offline workspace" : "Node workspace");
   return (
     <main className="flex h-dvh min-h-0 flex-col overflow-hidden">
       {(loading || error) && <h1 className="px-4 py-3 text-sm font-semibold">{title}</h1>}
@@ -52,7 +70,14 @@ export default function WorkspacePage() {
           {error}
         </p>
       ) : (
-        !loading && <LiveWorkspace title={title} />
+        !loading && (
+          <LiveWorkspace
+            title={title}
+            templateControls={templateControls}
+            modeLink={modeLink}
+            extraControls={extraControls}
+          />
+        )
       )}
     </main>
   );

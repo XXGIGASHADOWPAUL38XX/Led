@@ -160,7 +160,7 @@ test("room-owned templates and isolated players share portable save/load control
   await expect(page.getByRole("button", { name: "Green wash on music one", exact: true })).toBeVisible();
   await checkTimelineEditing(page);
   await page.getByRole("button", { name: "Green wash on music one", exact: true }).dblclick();
-  await expect(page).toHaveURL(/\/node#Green%20wash$/);
+  await expect(page).toHaveURL(/\/node\/online#Green%20wash$/);
   await expect(page.getByRole("heading", { name: "Green wash", exact: true })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Loading node template" })).toHaveCount(0);
   await page.reload();
@@ -219,7 +219,7 @@ test("room-owned templates and isolated players share portable save/load control
   });
   await expect(page.getByRole("status").filter({ hasText: "Loaded program.ledplayer" })).toBeVisible();
   await library.getByRole("button", { name: "Open Green wash", exact: true }).dblclick();
-  await expect(page).toHaveURL(/\/node#Green%20wash$/);
+  await expect(page).toHaveURL(/\/node\/online#Green%20wash$/);
   await expect(page.getByRole("button", { name: "Node templates", exact: true })).toBeVisible();
   await page.goto("/node#Saved%20nodes");
   await expect(page.getByRole("heading", { name: "Saved nodes", exact: true })).toBeVisible();

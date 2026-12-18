@@ -1,7 +1,11 @@
 import type { FieldDefinition } from "./definition.ts";
 import { isArrayValue, type NodeDescriptor } from "../../api/protocol.ts";
 
-export function visibleField(field: Pick<FieldDefinition, "hidden" | "visibleWhen">, node: NodeDescriptor, draft: Record<string, unknown> = {}) {
+export function visibleField(
+  field: Pick<FieldDefinition, "hidden" | "visibleWhen">,
+  node: NodeDescriptor,
+  draft: Record<string, unknown> = {},
+) {
   const condition = field.visibleWhen;
   return (
     !field.hidden &&
@@ -36,6 +40,7 @@ export function compatiblePorts(
     shape: number[];
     accepts?: number[];
     acceptsShapes?: number[][];
+    acceptsEmpty?: boolean;
     adaptiveShape?: boolean;
     variadic?: boolean;
     scalarBroadcast?: number;
@@ -54,7 +59,10 @@ export function compatiblePorts(
   }
   if (target.variadic && !target.accepts) return true;
   if (target.adaptiveShape && !target.accepts)
-    return source.shape.length > 0 && source.shape.every((dimension) => dimension > 0);
+    return (
+      source.shape.length > 0 &&
+      source.shape.every((dimension) => dimension > 0 || (dimension === 0 && target.acceptsEmpty))
+    );
   const shape = target.accepts ?? target.shape;
   return (
     source.shape.length === shape.length &&

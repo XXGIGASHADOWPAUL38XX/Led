@@ -17,10 +17,10 @@ export function TimelinePlayhead({ scale }: { scale: TimelineScale }) {
       ref={line}
       aria-hidden="true"
       data-playhead
-      className="bg-destructive pointer-events-none absolute inset-y-0 z-20 w-px"
+      className="pointer-events-none absolute inset-y-0 z-20 w-px bg-rose-300/80"
       style={{ left: "var(--sequencer-sidebar-width)" }}
     >
-      <div className="bg-destructive -ml-1 size-2 rotate-45" />
+      <div className="-ml-[2.5px] h-1.5 w-1.5 rounded-b-sm bg-rose-300" />
     </div>
   );
 }

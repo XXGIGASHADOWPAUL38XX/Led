@@ -169,7 +169,7 @@ class PlayerAndGenerationRestTests(LiveServer):
         self.assertEqual((await self.client.post('/players/player/seek', json={'position': 0.5})).status_code, 200)
         self.assertFalse((await self.client.post('/players/player/pause')).json()['playing'])
         found = {'url': 'https://soundcloud.com/artist/new', 'title': 'New', 'uploader': 'Artist', 'duration': 3}
-        with patch('backend.nodes.playlist_player.soundcloud.api.search_tracks', return_value=[found]):
+        with patch('backend.nodes.online.playlist_player.soundcloud.api.search_tracks', return_value=[found]):
             results = (await self.client.get('/players/player/search', params={'query': 'new'})).json()
         self.assertEqual([item['id'] for item in results['tracks']], [found['url']])
         other = await self.client.post('/players/player/playlist', json={'trackId': found['url']},

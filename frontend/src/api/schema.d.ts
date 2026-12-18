@@ -466,6 +466,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/offline/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Offline Exports */
+        get: operations["offline_exports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offline/monitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Offline Monitor */
+        post: operations["offline_monitor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offline/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Offline Run */
+        post: operations["offline_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offline/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Offline Tracks */
+        get: operations["offline_tracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offline/waveform": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Offline Waveform */
+        get: operations["offline_waveform"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/players/{nodeId}/pause": {
         parameters: {
             query?: never;
@@ -672,6 +757,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sequencer/tracks/{trackId}/timing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Track Timing */
+        get: operations["get_track_timing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sequencer/transport": {
         parameters: {
             query?: never;
@@ -750,7 +852,471 @@ export interface paths {
         };
         /** Template */
         get: operations["template"];
+        /** Overwrite Template */
+        put: operations["overwrite_template"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Offline Catalog */
+        get: operations["offline_offline_catalog"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Connection */
+        post: operations["offline_add_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/connections/{connectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Connection */
+        delete: operations["offline_remove_connection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/generations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate */
+        post: operations["offline_generate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/generations/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel Generation */
+        delete: operations["offline_cancel_generation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Graph */
+        get: operations["offline_get_graph"];
+        /** Load Graph */
+        put: operations["offline_load_graph"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/graph/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy Nodes */
+        post: operations["offline_copy_nodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/graph/map-group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Group Nodes */
+        post: operations["offline_group_nodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/graph/paste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Paste Nodes */
+        post: operations["offline_paste_nodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/graph/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Move Nodes */
+        patch: operations["offline_move_nodes"];
+        trace?: never;
+    };
+    "/offline/api/v1/graph/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo */
+        post: operations["offline_undo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/node-types/{nodeType}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Describe Node Type */
+        get: operations["offline_describe_node_type"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Node */
+        post: operations["offline_add_node"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/nodes/{nodeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Node */
+        delete: operations["offline_remove_node"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/nodes/{nodeId}/parameters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Configure Node */
+        put: operations["offline_configure_node"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/nodes/{nodeId}/recalibrate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recalibrate Node */
+        post: operations["offline_recalibrate_node"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/nodes/{nodeId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Node */
+        post: operations["offline_start_node"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/nodes/{nodeId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Node */
+        post: operations["offline_stop_node"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/nodes/{nodeId}/subgraph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Subgraph */
+        put: operations["offline_update_subgraph"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/players/{nodeId}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause */
+        post: operations["offline_pause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/players/{nodeId}/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Play */
+        post: operations["offline_play"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/players/{nodeId}/playlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue Track */
+        post: operations["offline_queue_track"];
+        /** Unqueue Track */
+        delete: operations["offline_unqueue_track"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/players/{nodeId}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search */
+        get: operations["offline_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/players/{nodeId}/seek": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Seek */
+        post: operations["offline_seek"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templates */
+        get: operations["offline_templates"];
+        put?: never;
+        /** Save Template */
+        post: operations["offline_save_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/templates/by-name/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Template By Name */
+        get: operations["offline_template_by_name"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offline/api/v1/templates/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Template */
+        get: operations["offline_template"];
+        /** Overwrite Template */
+        put: operations["offline_overwrite_template"];
         post?: never;
         delete?: never;
         options?: never;
@@ -961,6 +1527,19 @@ export interface components {
              */
             kind: "hazer" | "strobe";
         };
+        /** DifferenceTransform */
+        DifferenceTransform: {
+            /**
+             * Abs
+             * @default true
+             */
+            abs?: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "difference";
+        };
         /** ElementDescriptor */
         ElementDescriptor: {
             /**
@@ -1102,7 +1681,7 @@ export interface components {
              * Control
              * @enum {string}
              */
-            control: "port" | "slider" | "switch" | "select" | "segmented" | "axis" | "text" | "color" | "interval" | "array" | "shape" | "number-list" | "curve" | "reference" | "node-reference" | "sequence" | "expression" | "clustering" | "blend" | "stack" | "managed";
+            control: "port" | "slider" | "switch" | "select" | "segmented" | "axis" | "text" | "color" | "interval" | "array" | "shape" | "number-list" | "curve" | "reference" | "node-reference" | "sequence" | "expression" | "clustering" | "blend" | "stack" | "table_mapping" | "offline-result" | "managed";
             /** Hidden */
             hidden?: boolean;
             /**
@@ -1186,6 +1765,15 @@ export interface components {
             recordHistory?: boolean;
             /** Sequence */
             sequence: number;
+        };
+        /** FramePreview */
+        FramePreview: {
+            /** Count */
+            count: number;
+            /** Stride */
+            stride: number;
+            /** Value */
+            value: unknown;
         };
         /** GenerationPreview */
         GenerationPreview: {
@@ -1276,6 +1864,13 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
+             * Playbacktiming
+             * @default null
+             */
+            playbackTiming?: {
+                [key: string]: components["schemas"]["IndexedTimingBinding"];
+            };
+            /**
              * Position
              * @default [
              *       0,
@@ -1298,7 +1893,7 @@ export interface components {
              * @default null
              */
             transforms?: {
-                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"] | components["schemas"]["NormalizeTransform"] | components["schemas"]["PeakFilterTransform"] | components["schemas"]["DifferenceTransform"] | components["schemas"]["SortTransform"] | components["schemas"]["IndexTransform"] | components["schemas"]["InterpolatePeakTransform"])[];
             };
             /** Type */
             type: string;
@@ -1313,6 +1908,13 @@ export interface components {
              */
             parameters: {
                 [key: string]: unknown;
+            };
+            /**
+             * Playbacktiming
+             * @default null
+             */
+            playbackTiming?: {
+                [key: string]: components["schemas"]["IndexedTimingBinding"];
             };
             /**
              * Position
@@ -1337,7 +1939,7 @@ export interface components {
              * @default null
              */
             transforms?: {
-                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"] | components["schemas"]["NormalizeTransform"] | components["schemas"]["PeakFilterTransform"] | components["schemas"]["DifferenceTransform"] | components["schemas"]["SortTransform"] | components["schemas"]["IndexTransform"] | components["schemas"]["InterpolatePeakTransform"])[];
             };
             /** Type */
             type: string;
@@ -1422,6 +2024,49 @@ export interface components {
         HistoryUpdate: {
             /** Canundo */
             canUndo: boolean;
+        };
+        /** IndexTransform */
+        IndexTransform: {
+            /**
+             * Axis
+             * @default -1
+             */
+            axis?: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "argmax" | "argmin" | "argsort";
+        };
+        /** IndexedPortTiming */
+        IndexedPortTiming: {
+            /** Edgesms */
+            edgesMs: number[];
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "indexed";
+        };
+        /** IndexedTimingBinding */
+        IndexedTimingBinding: {
+            /** Axis */
+            axis: number;
+            frameMs: components["schemas"]["Endpoint"];
+            starts: components["schemas"]["Endpoint"];
+        };
+        /** InterpolatePeakTransform */
+        InterpolatePeakTransform: {
+            /**
+             * Axis
+             * @default -1
+             */
+            axis?: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "interpolate_peak";
         };
         /** JevGenerate */
         JevGenerate: {
@@ -1595,7 +2240,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "moving_head_beam" | "moving_head_spot" | "moving_head_wash" | "laser_projector";
+            kind: "moving_head_beam" | "moving_head_spot" | "moving_head_wash" | "laser_projector" | "lightwave_prism_60w";
             /** Name */
             name: string;
             /**
@@ -1643,7 +2288,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "moving_head_beam" | "moving_head_spot" | "moving_head_wash" | "laser_projector";
+            kind: "moving_head_beam" | "moving_head_spot" | "moving_head_wash" | "laser_projector" | "lightwave_prism_60w";
             /** Name */
             name: string;
             /**
@@ -1679,7 +2324,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "laser_projector" | "moving_head_beam" | "moving_head_spot" | "moving_head_wash";
+            kind: "laser_projector" | "lightwave_prism_60w" | "moving_head_beam" | "moving_head_spot" | "moving_head_wash";
         };
         /** MovingHeadOutput */
         "MovingHeadOutput-Output": {
@@ -1687,7 +2332,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "laser_projector" | "moving_head_beam" | "moving_head_spot" | "moving_head_wash";
+            kind: "laser_projector" | "lightwave_prism_60w" | "moving_head_beam" | "moving_head_spot" | "moving_head_wash";
         };
         /** NodeAdd */
         NodeAdd: {
@@ -1810,7 +2455,7 @@ export interface components {
              * @default null
              */
             transforms?: {
-                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"] | components["schemas"]["NormalizeTransform"] | components["schemas"]["PeakFilterTransform"] | components["schemas"]["DifferenceTransform"] | components["schemas"]["SortTransform"] | components["schemas"]["IndexTransform"] | components["schemas"]["InterpolatePeakTransform"])[];
             } | null;
         };
         /** NodeCreated */
@@ -1861,9 +2506,13 @@ export interface components {
              * @default null
              */
             transformGroups?: components["schemas"]["TransformGroup"][];
+            /** Transformstepshapes */
+            transformStepShapes?: {
+                [key: string]: number[][];
+            };
             /** Transforms */
             transforms?: {
-                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"] | components["schemas"]["NormalizeTransform"] | components["schemas"]["PeakFilterTransform"] | components["schemas"]["DifferenceTransform"] | components["schemas"]["SortTransform"] | components["schemas"]["IndexTransform"] | components["schemas"]["InterpolatePeakTransform"])[];
             };
             /** Type */
             type: string;
@@ -1914,7 +2563,7 @@ export interface components {
             transformGroups?: components["schemas"]["TransformGroup"][] | null;
             /** Transforms */
             transforms?: {
-                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+                [key: string]: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"] | components["schemas"]["NormalizeTransform"] | components["schemas"]["PeakFilterTransform"] | components["schemas"]["DifferenceTransform"] | components["schemas"]["SortTransform"] | components["schemas"]["IndexTransform"] | components["schemas"]["InterpolatePeakTransform"])[];
             } | null;
         };
         /** NodeRef */
@@ -1946,6 +2595,110 @@ export interface components {
              * @default true
              */
             recordHistory?: boolean;
+        };
+        /** NormalizeTransform */
+        NormalizeTransform: {
+            /**
+             * Axis
+             * @default -1
+             */
+            axis?: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "normalize";
+        };
+        /** OfflineAnalysis */
+        OfflineAnalysis: {
+            /** Analysisid */
+            analysisId: string;
+            /** Framehops */
+            frameHops: {
+                [key: string]: number;
+            };
+            /** Frames */
+            frames: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["FramePreview"];
+                };
+            };
+            /** Results */
+            results: components["schemas"]["ResultSummary"][];
+            /** Segments */
+            segments: {
+                [key: string]: components["schemas"]["SegmentedArrayPreview"];
+            };
+            /** Timing */
+            timing: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["UniformPortTiming"] | components["schemas"]["IndexedPortTiming"];
+                };
+            };
+            /** Views */
+            views: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        /** OfflineExport */
+        OfflineExport: {
+            /** Id */
+            id: string;
+            /** Inputs */
+            inputs: string[];
+            metadata: components["schemas"]["TemplateMetadata-Output"];
+            /** Results */
+            results: string[];
+            /** Streamresults */
+            streamResults: string[];
+        };
+        /** OfflineMonitor */
+        OfflineMonitor: {
+            /** Analysisid */
+            analysisId?: string | null;
+            monitor?: components["schemas"]["Endpoint"] | null;
+            /** Roomid */
+            roomId: string;
+            /** Trackid */
+            trackId: string;
+        };
+        /** OfflineRun */
+        OfflineRun: {
+            /** Roomid */
+            roomId: string;
+            /** Trackid */
+            trackId: string;
+        };
+        /** OfflineStageOutput */
+        OfflineStageOutput: {
+            /** Resultname */
+            resultName: string;
+            /** Stageid */
+            stageId: string;
+        };
+        /** OfflineTrack */
+        OfflineTrack: {
+            /** Label */
+            label: string;
+            /** Roomid */
+            roomId: string;
+            /** Trackid */
+            trackId: string;
+        };
+        /** OfflineTrackStatus */
+        OfflineTrackStatus: {
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "ready" | "error";
         };
         /** Option */
         Option: {
@@ -1983,6 +2736,29 @@ export interface components {
             /** Nodeids */
             nodeIds: string[];
         };
+        /** PeakFilterTransform */
+        PeakFilterTransform: {
+            /**
+             * Axis
+             * @default -1
+             */
+            axis?: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "peak_filter";
+            /**
+             * Neighbors
+             * @default 1
+             */
+            neighbors?: number;
+            /**
+             * Peaks
+             * @default null
+             */
+            peaks?: number | null;
+        };
         /** PlayerFileMetadata */
         PlayerFileMetadata: {
             /** Author */
@@ -1991,6 +2767,28 @@ export interface components {
             name: string;
             /** Roomid */
             roomId: string;
+        };
+        /** PlayerOfflineStage */
+        "PlayerOfflineStage-Input": {
+            /** Id */
+            id: string;
+            /** Inputs */
+            inputs?: {
+                [key: string]: components["schemas"]["OfflineStageOutput"];
+            };
+            /** Templateid */
+            templateId: string;
+        };
+        /** PlayerOfflineStage */
+        "PlayerOfflineStage-Output": {
+            /** Id */
+            id: string;
+            /** Inputs */
+            inputs: {
+                [key: string]: components["schemas"]["OfflineStageOutput"];
+            };
+            /** Templateid */
+            templateId: string;
         };
         /** PlayerPlay */
         PlayerPlay: {
@@ -2097,6 +2895,11 @@ export interface components {
              */
             accepts?: number[];
             /**
+             * Acceptsempty
+             * @default null
+             */
+            acceptsEmpty?: boolean;
+            /**
              * Acceptsshapes
              * @default null
              */
@@ -2172,7 +2975,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "average" | "max" | "median" | "min" | "sum";
+            kind: "average" | "divide" | "first" | "max" | "median" | "min" | "nonzero_count" | "product" | "standard_deviation" | "sum";
         };
         /** RemapTransform */
         RemapTransform: {
@@ -2201,6 +3004,22 @@ export interface components {
             kind: "reshape";
             /** Shape */
             shape: number[];
+        };
+        /** ResultSummary */
+        ResultSummary: {
+            /**
+             * Hopms
+             * @default 0
+             */
+            hopMs?: number;
+            /** Name */
+            name: string;
+            /** Scalar */
+            scalar?: number | null;
+            /** Shape */
+            shape: number[];
+            /** Value */
+            value: unknown;
         };
         /** ReverseTransform */
         ReverseTransform: {
@@ -2278,7 +3097,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "tent" | "stage_deck" | "dj_booth" | "truss" | "pa_tower";
+            kind: "tent" | "stage_deck" | "dj_booth" | "truss" | "pa_tower" | "round_stage" | "lighting_spire" | "rotating_booth";
             /** Name */
             name: string;
             /**
@@ -2307,6 +3126,11 @@ export interface components {
                 number,
                 number
             ];
+            /**
+             * Rotationspeed
+             * @default 0
+             */
+            rotationSpeed?: number;
             /** Size */
             size: [
                 number,
@@ -2322,7 +3146,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "tent" | "stage_deck" | "dj_booth" | "truss" | "pa_tower";
+            kind: "tent" | "stage_deck" | "dj_booth" | "truss" | "pa_tower" | "round_stage" | "lighting_spire" | "rotating_booth";
             /** Name */
             name: string;
             /**
@@ -2351,6 +3175,11 @@ export interface components {
                 number,
                 number
             ];
+            /**
+             * Rotationspeed
+             * @default 0
+             */
+            rotationSpeed: number;
             /** Size */
             size: [
                 number,
@@ -2380,6 +3209,17 @@ export interface components {
              * @default true
              */
             recordHistory?: boolean;
+        };
+        /** SegmentedArrayPreview */
+        SegmentedArrayPreview: {
+            /** Boundaries */
+            boundaries: unknown;
+            /** Count */
+            count: number;
+            /** Stride */
+            stride: number;
+            /** Value */
+            value: unknown;
         };
         /** SelectTransform */
         SelectTransform: {
@@ -2422,6 +3262,11 @@ export interface components {
             element: string;
             /** Nodeid */
             nodeId: string;
+            /**
+             * Offline
+             * @default false
+             */
+            offline?: boolean;
             /** Ready */
             ready: boolean;
         };
@@ -2461,6 +3306,8 @@ export interface components {
              * @default Untitled show
              */
             name?: string;
+            /** Offlinestages */
+            offlineStages?: components["schemas"]["PlayerOfflineStage-Input"][];
             /** Playerinstanceid */
             playerInstanceId?: string | null;
             /** Roomid */
@@ -2469,6 +3316,7 @@ export interface components {
              * Rooms
              * @default [
              *       {
+             *         "environment": "indoor",
              *         "fixtureGroups": [],
              *         "fixtures": [],
              *         "id": "default",
@@ -2515,6 +3363,8 @@ export interface components {
              * @default Untitled show
              */
             name: string;
+            /** Offlinestages */
+            offlineStages: components["schemas"]["PlayerOfflineStage-Output"][];
             /** Playerinstanceid */
             playerInstanceId: string | null;
             /** Roomid */
@@ -2523,6 +3373,7 @@ export interface components {
              * Rooms
              * @default [
              *       {
+             *         "environment": "indoor",
              *         "fixtureGroups": [],
              *         "fixtures": [],
              *         "id": "default",
@@ -2571,6 +3422,12 @@ export interface components {
             /** Author */
             author?: string | null;
             /**
+             * Environment
+             * @default indoor
+             * @enum {string}
+             */
+            environment?: "indoor" | "outdoor";
+            /**
              * Fixturegroups
              * @default []
              */
@@ -2601,6 +3458,12 @@ export interface components {
         "ShowRoom-Output": {
             /** Author */
             author: string | null;
+            /**
+             * Environment
+             * @default indoor
+             * @enum {string}
+             */
+            environment: "indoor" | "outdoor";
             /**
              * Fixturegroups
              * @default []
@@ -2773,6 +3636,8 @@ export interface components {
             id: string;
             /** Playernodeid */
             playerNodeId: string;
+            /** Sectionstartsms */
+            sectionStartsMs?: number[] | null;
             /** Title */
             title: string;
             /** Trackid */
@@ -2791,6 +3656,8 @@ export interface components {
             id: string;
             /** Playernodeid */
             playerNodeId: string;
+            /** Sectionstartsms */
+            sectionStartsMs: number[] | null;
             /** Title */
             title: string;
             /** Trackid */
@@ -2807,6 +3674,15 @@ export interface components {
             monitor: components["schemas"]["ShowMonitor"] | null;
             /** Occurrenceid */
             occurrenceId: string | null;
+            /**
+             * Offlineerror
+             * @default
+             */
+            offlineError: string;
+            /** Offlinetracks */
+            offlineTracks: {
+                [key: string]: components["schemas"]["OfflineTrackStatus"];
+            };
             /** Playing */
             playing: boolean;
             /** Positionms */
@@ -2869,13 +3745,26 @@ export interface components {
              */
             roomId?: string;
         };
+        /** SortTransform */
+        SortTransform: {
+            /**
+             * Axis
+             * @default -1
+             */
+            axis?: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "sort";
+        };
         /** SpectrumTransform */
         SpectrumTransform: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "log1p" | "nonzero_count" | "standard_deviation" | "unit_sum";
+            kind: "abs" | "log1p" | "round" | "unit_sum";
         };
         /**
          * StateUpdate
@@ -3160,6 +4049,26 @@ export interface components {
             /** Trackid */
             trackId?: string | null;
         };
+        /** TrackTiming */
+        TrackTiming: {
+            /** Barstartsms */
+            barStartsMs: number[];
+            /** Beatstartsms */
+            beatStartsMs: number[];
+            /** Detectedsectionstartsms */
+            detectedSectionStartsMs: number[] | null;
+            /** Sectionstartsms */
+            sectionStartsMs: number[];
+        };
+        /** TrackWaveform */
+        TrackWaveform: {
+            /** Durationms */
+            durationMs: number;
+            /** Peaks */
+            peaks: number[];
+            /** Shape */
+            shape: number[];
+        };
         /** TransformGroup */
         TransformGroup: {
             /** Id */
@@ -3169,7 +4078,7 @@ export interface components {
             /** Source */
             source: string;
             /** Steps */
-            steps: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"])[];
+            steps: (components["schemas"]["ReductionTransform"] | components["schemas"]["RemapTransform"] | components["schemas"]["SliceTransform"] | components["schemas"]["ReshapeTransform"] | components["schemas"]["TransposeTransform"] | components["schemas"]["ReverseTransform"] | components["schemas"]["WindowTransform"] | components["schemas"]["SelectTransform"] | components["schemas"]["ClipTransform"] | components["schemas"]["ThresholdTransform"] | components["schemas"]["PowerTransform"] | components["schemas"]["SpectrumTransform"] | components["schemas"]["NormalizeTransform"] | components["schemas"]["PeakFilterTransform"] | components["schemas"]["DifferenceTransform"] | components["schemas"]["SortTransform"] | components["schemas"]["IndexTransform"] | components["schemas"]["InterpolatePeakTransform"])[];
         };
         /** TransposeTransform */
         TransposeTransform: {
@@ -3183,6 +4092,18 @@ export interface components {
              * @enum {string}
              */
             kind: "transpose";
+        };
+        /** UniformPortTiming */
+        UniformPortTiming: {
+            /** Hopms */
+            hopMs: number;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "uniform";
+            /** Originms */
+            originMs: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -3326,10 +4247,15 @@ export interface components {
             /** Data */
             data?: string;
             /**
+             * Frameaxis
+             * @constant
+             */
+            frameAxis?: 0;
+            /**
              * Kind
              * @enum {string}
              */
-            kind: "bars" | "history" | "waveform" | "color" | "lights" | "trigger" | "meter" | "playlist" | "clustering" | "scatter" | "angle" | "segment-groups" | "note-circle";
+            kind: "bars" | "count-bars" | "history" | "waveform" | "track-waveform" | "segmented-array" | "color" | "lights" | "trigger" | "meter" | "playlist" | "clustering" | "scatter" | "angle" | "segment-groups" | "note-circle";
             /** Label */
             label?: string;
             /** Open */
@@ -3354,6 +4280,11 @@ export interface components {
         /** WindowTransform */
         WindowTransform: {
             /**
+             * Axis
+             * @default null
+             */
+            axis?: number | null;
+            /**
              * End
              * @default 0
              */
@@ -3370,6 +4301,11 @@ export interface components {
              * @enum {string}
              */
             kind: "window";
+            /**
+             * Mode
+             * @default null
+             */
+            mode?: "difference" | null;
             /**
              * Start
              * @default 0
@@ -4261,6 +5197,144 @@ export interface operations {
             };
         };
     };
+    offline_exports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineExport"][];
+                };
+            };
+        };
+    };
+    offline_monitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineMonitor"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineRun"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineAnalysis"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_tracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineTrack"][];
+                };
+            };
+        };
+    };
+    offline_waveform: {
+        parameters: {
+            query: {
+                roomId: string;
+                trackId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackWaveform"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     pause: {
         parameters: {
             query?: never;
@@ -4731,6 +5805,39 @@ export interface operations {
             };
         };
     };
+    get_track_timing: {
+        parameters: {
+            query?: {
+                roomId?: string;
+            };
+            header?: never;
+            path: {
+                trackId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackTiming"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     control_show: {
         parameters: {
             query?: {
@@ -4903,6 +6010,993 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overwrite_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeAsset-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_offline_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogNode"][];
+                };
+            };
+        };
+    };
+    offline_add_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_remove_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_generate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JevGenerate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_cancel_generation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationState"];
+                };
+            };
+        };
+    };
+    offline_get_graph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphState"];
+                };
+            };
+        };
+    };
+    offline_load_graph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphLoad"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_copy_nodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeIds"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Copied"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_group_nodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeIds"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_paste_nodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphPaste"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pasted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_move_nodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_undo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    offline_describe_node_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeType: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDescriptor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_add_node: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_remove_node: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_configure_node: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeParameters"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_recalibrate_node: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_start_node: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_stop_node: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_update_subgraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubgraphBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_pause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_play: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerState"] | components["schemas"]["Loading"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_queue_track: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Track-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Loading"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_unqueue_track: {
+        parameters: {
+            query: {
+                trackId: string;
+            };
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_search: {
+        parameters: {
+            query: {
+                query: string;
+            };
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerResults"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_seek: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Seek"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"][];
+                };
+            };
+        };
+    };
+    offline_save_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeAsset-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_template_by_name: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offline_overwrite_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeAsset-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEntry"];
                 };
             };
             /** @description Validation Error */

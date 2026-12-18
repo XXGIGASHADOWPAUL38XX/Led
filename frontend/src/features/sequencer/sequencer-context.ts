@@ -63,6 +63,14 @@ export function useReadyTracks() {
     () => store.readyTrackIds,
   );
 }
+export function useOfflineTrackReady(trackId: string) {
+  const store = useSequencer();
+  return useSyncExternalStore(
+    useCallback((listener) => store.subscribe("transport", listener), [store]),
+    () => store.transport?.offlineTracks?.[trackId]?.state === "ready",
+    () => false,
+  );
+}
 export function useShowTransport() {
   const store = useSequencer();
   return useSyncExternalStore(

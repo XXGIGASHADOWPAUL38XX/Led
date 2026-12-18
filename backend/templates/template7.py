@@ -3,22 +3,22 @@ from config import DELAY_UPDATE, FREQ_BINS, SAMPLE_RATE
 from backend.enums.cut_side.cut_side_mode import CutSideMode
 from backend.enums.gradiant.gradiant_mode import GradiantMode
 from backend.group_nodes import KickDecayNode
-from backend.nodes.buffer import BufferNode
-from backend.nodes.function.outbounds_fct import OutboundsFctNode
-from backend.nodes.pipelines import AmplitudesNode
-from backend.nodes.pipelines.amplitudes.linear_amplitude_transformer_node import LinearAmplitudesTransformerNode
-from backend.nodes.pipelines.auditory.filter.low_filter import LowFilterPipelineNode
-from backend.nodes.pipelines.auditory.rms import RMSPipelineNode
-from backend.nodes.pipelines.transforms.operator_node import OperatorPipelineNode
-from backend.nodes.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
-from backend.nodes.pipelines.visual import RGBAPipelineNode, RollingNode
-from backend.nodes.playlist_player import SCPlaylistPlayer
-from backend.nodes.rainbow import RainbowNode, GradiantNode
-from backend.nodes.simple import ConstantArrayNode, SinArrayNode
-from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import LedsNode
-from backend.nodes.window.window import WindowNode
-from backend.nodes.windows_fcts import CeilWindowFct
+from backend.nodes.online.buffer import BufferNode
+from backend.nodes.online.function.outbounds_fct import OutboundsFctNode
+from backend.nodes.online.pipelines import AmplitudesNode
+from backend.nodes.online.pipelines.amplitudes.linear_amplitude_transformer_node import LinearAmplitudesTransformerNode
+from backend.nodes.online.pipelines.auditory.filter.low_filter import LowFilterPipelineNode
+from backend.nodes.online.pipelines.auditory.rms import RMSPipelineNode
+from backend.nodes.online.pipelines.transforms.operator_node import OperatorPipelineNode
+from backend.nodes.online.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
+from backend.nodes.online.pipelines.visual import RGBAPipelineNode, RollingNode
+from backend.nodes.online.playlist_player import SCPlaylistPlayer
+from backend.nodes.online.rainbow import RainbowNode, GradiantNode
+from backend.nodes.online.simple import ConstantArrayNode, SinArrayNode
+from backend.nodes.online.stream.stream_player_node import StreamPlayerNode
+from backend.nodes.online.visual import LedsNode
+from backend.nodes.online.window.window import WindowNode
+from backend.nodes.online.windows_fcts import CeilWindowFct
 from backend.overrides.CNode import CNode
 
 def build_nodes():

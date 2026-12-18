@@ -1,4 +1,5 @@
 from collections import OrderedDict
+from dataclasses import dataclass
 import logging
 from math import gcd
 from threading import Event, Thread
@@ -9,6 +10,26 @@ from scipy.signal import resample_poly
 logger = logging.getLogger(__name__)
 PLAYBACK_BUFFER_SECONDS = 0.04
 WRITE_BLOCK_SECONDS = 0.02
+
+
+@dataclass(frozen=True)
+class PCMMonitor:
+    audio: np.ndarray
+    rate: int
+
+    def read(self, output, first, rate):
+        if rate == self.rate:
+            samples = self.audio[first:first + len(output)]
+            output[:len(samples)] = samples
+            output[len(samples):] = 0
+        else:
+            positions = (first + np.arange(len(output))) * (self.rate / rate)
+            start = min(int(positions[0]), len(self.audio) - 1)
+            stop = min(int(positions[-1]) + 2, len(self.audio))
+            samples = self.audio[start:stop]
+            for channel in range(samples.shape[1]):
+                output[:, channel] = np.interp(positions - start, np.arange(len(samples)), samples[:, channel], right=0)
+        return True
 
 
 class ShowAudioOutput:
@@ -94,9 +115,10 @@ class ShowAudioOutput:
 
 class PCMSource:
     """Share correctly resampled PCM between the audio device and all room analyzers."""
-    def __init__(self, audio, rate):
+    def __init__(self, audio, rate, genre=''):
         self.audio = audio
         self.rate = int(rate)
+        self.genre = genre
         self.resampled = OrderedDict()
 
     def at_rate(self, rate):

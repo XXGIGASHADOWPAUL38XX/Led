@@ -152,8 +152,8 @@ def node_selector(element, sources=()):
 
 
 def node_reference(element, sources=()):
-    from backend.nodes.pipelines.amplitudes.amplitude_level_function import AmplitudesLevelFunction
-    from backend.nodes.windows_fcts.window_fct import WindowFct
+    from backend.nodes.online.pipelines.amplitudes.amplitude_level_function import AmplitudesLevelFunction
+    from backend.nodes.online.windows_fcts.window_fct import WindowFct
     value = element.value
     expected = {"amplitudes_level_fct": AmplitudesLevelFunction, "window_function": WindowFct}[element.name]
     return Choice({"original": value, **{source.node.name(): source.node for source in sources

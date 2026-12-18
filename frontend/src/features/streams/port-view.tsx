@@ -1,60 +1,117 @@
-import { useContext, useState } from "react";
+import { useContext, useState, type ReactNode } from "react";
+import { ChartNoAxesCombined } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { useBackend } from "@/api/backend-context";
 import { useViewSettings } from "@/api/hooks";
-import type { NodeDescriptor } from "@/api/protocol";
+import { isArrayValue, type NodeDescriptor } from "@/api/protocol";
 import { viewKey, type ViewSettings } from "@/api/template";
 import type { ViewDefinition } from "../nodes/definition";
 import { ColorElement, IntervalElement, SelectElement, SliderElement, TextElement } from "../nodes/elements";
 import { ArraySliceControls } from "../nodes/array-slice-controls";
 import { arraySlice } from "./array-slice";
 import { seriesColor } from "./canvas-renderer";
-import { MapStreamScope } from "./map-stream-scope";
+import { MapStreamScope, mapStreamPort } from "./map-stream-scope";
 import { portViewMode, SERIES_PER_PAGE } from "./port-view-mode";
 import { StreamCanvas } from "./stream-canvas";
+import { ArrayLineCanvas } from "./array-line-canvas";
+import { OfflineFrameDataContext, OfflinePortDataContext, OfflineTimelineContext } from "./offline-port-data";
+import { OfflineFrameCanvas } from "./offline-frame-canvas";
+import { CountBars } from "./count-bars";
+import { SegmentedArrayView } from "./segmented-array-view";
+import { LiveRankedPairs, RankedPairs } from "./ranked-pairs";
+
+const scalarFormat = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 8 });
 
 export function PortView({
   node,
   port,
   metadata,
   initiallyOpen = false,
+  header,
 }: {
   node: NodeDescriptor;
   port: NodeDescriptor["ports"][number];
   metadata?: ViewDefinition;
   initiallyOpen?: boolean;
+  header?: (toggle: ReactNode) => ReactNode;
 }) {
   const backend = useBackend();
+  const offline = backend.workspace === "offline";
+  const stage = /^@step\/(\d+)\/(.+)$/.exec(port.name);
+  const output = stage?.[2] ?? port.name;
+  const steps = node.transforms?.[output] ?? node.transformGroups?.find(({ id }) => id === output)?.steps;
+  const step = stage ? steps?.[Number(stage[1])] : steps?.at(-1);
+  const rankedAxis =
+    step?.kind === "argmin" || step?.kind === "argmax" || step?.kind === "argsort" ? (step.axis ?? -1) : undefined;
   const scope = useContext(MapStreamScope);
   const owner = scope?.mapper ?? node.id;
+  const streamPort = mapStreamPort(scope, node.id, port.name);
+  const offlineData = useContext(OfflinePortDataContext)[owner]?.[streamPort];
+  const frameData = useContext(OfflineFrameDataContext)[owner]?.[streamPort];
+  const framePreview =
+    frameData && isArrayValue(frameData.value) ? { ...frameData, value: frameData.value } : undefined;
+  const timeline = useContext(OfflineTimelineContext);
+  const timing = timeline?.timing?.[owner]?.[streamPort];
+  const offlineSeries = isArrayValue(offlineData) && offlineData.shape.length <= 2 ? offlineData : undefined;
+  const scalar =
+    offlineSeries?.shape.length === 1 && offlineSeries.data.length === 1 ? offlineSeries.data[0] : undefined;
   const originalKind = metadata?.kind ?? "bars";
   const key = scope ? JSON.stringify([node.id, originalKind, port.name]) : viewKey(originalKind, port.name);
   const settings = useViewSettings(owner, key);
   const setSettings = (changes: Partial<ViewSettings>) => backend.setViewSettings(owner, key, changes);
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState(false);
-  const { shape } = port;
-  const { kind, switchable, series } = portViewMode(shape, metadata, settings.mode);
+  const shape = framePreview?.value.shape.slice(1) ?? offlineSeries?.shape ?? port.shape;
+  const { kind, switchable, series } =
+    rankedAxis !== undefined
+      ? { kind: "bars" as const, switchable: false, series: 1 }
+      : metadata?.kind === "count-bars" || metadata?.kind === "segmented-array"
+        ? { kind: metadata.kind, switchable: false, series: 1 }
+        : offline && framePreview
+          ? {
+              kind: metadata?.kind === "waveform" ? ("waveform" as const) : ("bars" as const),
+              switchable: false,
+              series: 1,
+            }
+          : offline && (shape.length === 1 || offlineSeries)
+            ? { kind: "history" as const, switchable: false, series: shape.length === 2 ? shape[0] : 1 }
+            : portViewMode(shape, metadata, settings.mode);
   const view: ViewDefinition = { ...metadata, kind, data: port.name };
-  const pageCount = Math.ceil(series / SERIES_PER_PAGE);
+  const pageSize = offline ? 8 : SERIES_PER_PAGE;
+  const pageCount = Math.ceil(series / pageSize);
   const currentPage = Math.min(page, Math.max(0, pageCount - 1));
-  const seriesOffset = currentPage * SERIES_PER_PAGE;
-  const rows = Math.min(SERIES_PER_PAGE, series - seriesOffset);
+  const seriesOffset = currentPage * pageSize;
+  const rows = Math.min(pageSize, series - seriesOffset);
   const open = settings.open ?? initiallyOpen;
   const title = settings.title ?? metadata?.label ?? port.displayName ?? port.name;
   const range = settings.range ?? [kind === "waveform" ? -1 : 0, 1];
   const dimensions = kind === "scatter" ? (shape.at(-1) ?? 0) : 0;
-  const legend = kind === "history" || series > 1;
+  const legend = scalar === undefined && (kind === "history" || series > 1);
   const expanded = settings.expanded ?? true;
   const plotSettings = switchable && settings.slice ? { ...settings, slice: undefined } : settings;
-  const slice = kind === "bars" ? arraySlice(shape, plotSettings.slice) : null;
+  const slice = kind === "bars" && rankedAxis === undefined ? arraySlice(shape, plotSettings.slice) : null;
+  const toggle = (
+    <IconButton
+      label={`${open ? "Hide" : "Show"} data view for ${title}`}
+      variant={open ? "default" : "ghost"}
+      size="inline"
+      className="nodrag nopan shrink-0"
+      aria-expanded={open}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setSettings({ open: !open });
+      }}
+    >
+      <ChartNoAxesCombined />
+    </IconButton>
+  );
   return (
-    <div className="nodrag nopan space-y-2">
-      <Button variant="link" size="inline" aria-expanded={open} onClick={() => setSettings({ open: !open })}>
-        {open ? "Hide view" : "Show view"}
-      </Button>
+    <>
+      {header ? header(toggle) : toggle}
       {open && (
-        <div className="space-y-2">
+        <div className="nodrag nopan space-y-2 pt-1">
           {switchable && (
             <SelectElement
               label="Chart"
@@ -91,7 +148,46 @@ export function PortView({
                 onChange={(slice) => setSettings({ slice })}
               />
             )}
-            {expanded && (
+            {expanded &&
+              offline &&
+              (metadata?.kind === "segmented-array" ? (
+                <SegmentedArrayView nodeId={owner} port={streamPort} title={title} settings={settings} />
+              ) : framePreview ? (
+                <OfflineFrameCanvas
+                  preview={framePreview}
+                  title={title}
+                  view={view}
+                  settings={settings}
+                  clock={timeline?.clock}
+                  timing={timing}
+                />
+              ) : isArrayValue(offlineData) && offlineData.data.length === 0 ? (
+                <p className="px-3 py-2 text-xs text-muted-foreground">No values in this output.</p>
+              ) : rankedAxis !== undefined && offlineSeries ? (
+                <RankedPairs pairs={offlineSeries} axis={0} title={title} />
+              ) : kind === "count-bars" && offlineSeries?.shape[1] === 2 ? (
+                <CountBars title={title} pairs={offlineSeries} />
+              ) : typeof offlineData === "string" || scalar !== undefined ? (
+                <output aria-label={title} className="block px-3 pb-2 font-mono text-sm">
+                  {typeof offlineData === "string" ? offlineData || "—" : scalarFormat.format(scalar!)}
+                </output>
+              ) : offlineSeries ? (
+                <ArrayLineCanvas
+                  value={offlineSeries}
+                  title={title}
+                  settings={settings}
+                  clock={timeline?.clock}
+                  timing={timing}
+                  seriesOffset={seriesOffset}
+                  seriesCount={rows}
+                />
+              ) : (
+                <p className="px-3 py-2 text-xs text-muted-foreground">Run analysis to view the track data.</p>
+              ))}
+            {expanded && !offline && rankedAxis !== undefined && (
+              <LiveRankedPairs nodeId={owner} port={streamPort} axis={rankedAxis} title={title} />
+            )}
+            {expanded && !offline && rankedAxis === undefined && (
               <StreamCanvas
                 key={JSON.stringify([node.id, view.kind, view.data, view.status, shape, seriesOffset, scope?.slice])}
                 nodeId={node.id}
@@ -191,7 +287,9 @@ export function PortView({
                       }}
                     />
                   ))}
-                {view.kind !== "color" &&
+                {rankedAxis === undefined &&
+                  view.kind !== "color" &&
+                  view.kind !== "count-bars" &&
                   view.kind !== "trigger" &&
                   view.kind !== "clustering" &&
                   view.kind !== "angle" && (
@@ -219,6 +317,6 @@ export function PortView({
           </details>
         </div>
       )}
-    </div>
+    </>
   );
 }

@@ -1,11 +1,11 @@
 from backend.updatable.updatable import audio_updatable_objects, visual_updatable_objects
 from config import DELAY_UPDATE, FREQ_BINS, SAMPLE_RATE
-from backend.nodes.buffer import BufferNode
-from backend.nodes.features import ChromaPrismNode, CrestFactorNode, EntropyNode, MidSideEnergyNode, OnsetStrengthNode, PitchClassChromaNode, SpectralCentroidNode, SpectralFluxNode, ZeroCrossingRateNode
-from backend.nodes.pipelines import AmplitudesNode
-from backend.nodes.playlist_player import SCPlaylistPlayer
-from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import LedsNode
+from backend.nodes.online.buffer import BufferNode
+from backend.nodes.online.features import ChromaPrismNode, CrestFactorNode, EntropyNode, MidSideEnergyNode, OnsetStrengthNode, PitchClassChromaNode, SpectralCentroidNode, SpectralFluxNode, ZeroCrossingRateNode
+from backend.nodes.online.pipelines import AmplitudesNode
+from backend.nodes.online.playlist_player import SCPlaylistPlayer
+from backend.nodes.online.stream.stream_player_node import StreamPlayerNode
+from backend.nodes.online.visual import LedsNode
 from backend.overrides.CNode import CNode
 
 def build_nodes():

@@ -9,4 +9,8 @@ function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(fieldClassName, "px-2.5 py-1.5 text-xs", className)} {...props} />;
 }
 
-export { Input };
+function SearchInput(props: Omit<ComponentProps<"input">, "type">) {
+  return <Input {...props} type="search" />;
+}
+
+export { Input, SearchInput };

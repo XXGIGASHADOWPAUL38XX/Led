@@ -22,14 +22,16 @@ def isolated_signals():
 def drain_signals():
     if _local_signals.get():
         return
-    while True:
-        try:
-            signal = _pending.get_nowait()
-        except Empty:
-            return
-        with _lock:
-            args, signal._pending_args = signal._pending_args, None
-        signal.emit(*args)
+    with isolated_signals():
+        while True:
+            try:
+                signal = _pending.get_nowait()
+            except Empty:
+                return
+            with _lock:
+                args, signal._pending_args = signal._pending_args, None
+            if args is not None:
+                signal.emit(*args)
 
 
 class Signal:

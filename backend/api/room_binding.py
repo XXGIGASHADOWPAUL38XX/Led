@@ -1,7 +1,7 @@
 """Project a room's audio source and physical fixture ports into its node graphs."""
 from copy import deepcopy
 from dataclasses import dataclass
-from backend.nodes.visual.fixture_group_node import FixtureGroupNode
+from backend.nodes.online.visual.fixture_group_node import FixtureGroupNode
 
 
 @dataclass(frozen=True)

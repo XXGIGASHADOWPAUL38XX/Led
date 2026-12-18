@@ -7,6 +7,7 @@ import type { ArrayValue, Endpoint, Message } from "./protocol.ts";
 export type ShowProject = components["schemas"]["ShowProject-Output"];
 export type PlayerInstance = components["schemas"]["ShowSource-Output"];
 export type ShowTrack = components["schemas"]["ShowTrack-Output"];
+export type TrackTiming = components["schemas"]["TrackTiming"];
 export type ShowRoom = components["schemas"]["ShowRoom-Output"];
 export type ShowFixture = ShowRoom["fixtures"][number];
 export type ShowTemplate = components["schemas"]["ShowTemplate-Output"];
@@ -71,6 +72,14 @@ export class SequencerStore {
   }
   private scope() {
     return { query: { roomId: this.roomId } };
+  }
+  trackTiming(roomId: string, trackId: string, signal?: AbortSignal) {
+    return unwrap(
+      this.http.GET("/api/v1/sequencer/tracks/{trackId}/timing", {
+        params: { path: { trackId }, query: { roomId } },
+        signal,
+      }),
+    );
   }
   subscribe(name: string, listener: Listener) {
     const set = this.listeners.get(name) ?? new Set<Listener>();
@@ -264,6 +273,13 @@ export class SequencerStore {
     return this.run(() =>
       showResponse(
         this.http.POST("/api/v1/sequencer/transport", { params: this.scope(), body: { action, ...options } }),
+      ),
+    );
+  }
+  monitorOffline(trackId: string, monitor: Endpoint | null, analysisId?: string) {
+    return this.run(() =>
+      showResponse(
+        this.http.POST("/api/v1/offline/monitor", { body: { roomId: this.roomId, trackId, monitor, analysisId } }),
       ),
     );
   }

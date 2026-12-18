@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export type AssetKind = "nodes" | "rooms" | "players";
+export type AssetKind = "nodes" | "offline" | "rooms" | "players";
 export type RoomOption = { id: string; name: string };
 
 export function AssetSaveForm({
@@ -34,7 +34,7 @@ export function AssetSaveForm({
           name: String(data.get("name")).trim(),
           author: optional("author"),
           genre: kind === "players" ? null : optional("genre"),
-          roomId: kind !== "rooms" ? optional("roomId") : null,
+          roomId: kind === "nodes" || kind === "players" ? optional("roomId") : null,
           description: metadata.description,
         });
       }}
@@ -53,7 +53,7 @@ export function AssetSaveForm({
             />
           </label>
         ))}
-        {kind !== "rooms" && (
+        {(kind === "nodes" || kind === "players") && (
           <div className="space-y-1.5 text-xs">
             <label htmlFor={`${id}-room`}>Room</label>
             <Select name="roomId" defaultValue={metadata.roomId ?? undefined} required>

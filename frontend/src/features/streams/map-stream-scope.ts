@@ -1,3 +1,8 @@
 import { createContext } from "react";
 
-export const MapStreamScope = createContext<{ mapper: string; slice: number } | null>(null);
+type Mapping = { mapper: string; slice: number };
+export const MapStreamScope = createContext<Mapping | null>(null);
+
+export function mapStreamPort(scope: Mapping | null, nodeId: string, name: string) {
+  return scope ? `@map/${JSON.stringify([scope.slice, nodeId, name])}` : name;
+}

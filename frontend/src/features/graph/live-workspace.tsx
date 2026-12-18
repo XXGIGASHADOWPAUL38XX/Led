@@ -1,11 +1,10 @@
 import { Button } from "@/components/ui/button";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackend } from "@/api/backend-context";
 import { useBackendStatus, useGraph, useGraphEpoch } from "@/api/hooks";
 import { Link } from "react-router";
 import { ReactFlowProvider } from "@xyflow/react";
 import { WorkspaceConnections } from "./workspace-connections";
-import { TemplateControls } from "../templates/template-controls";
 import { JevControls } from "../generation/jev-controls";
 import { WorkspaceCanvas, type CanvasHandle } from "./workspace-canvas";
 import { AddNodeDialog } from "../nodes/add-node-dialog";
@@ -15,7 +14,17 @@ import { CatalogContext } from "../catalog/catalog-context";
 import { useCatalogQuery } from "../catalog/use-catalog-query";
 import { RoomStreamTransport } from "../sequencer/playback/room-stream-transport";
 
-export function LiveWorkspace({ title }: { title: string }) {
+export function LiveWorkspace({
+  title,
+  templateControls,
+  modeLink,
+  extraControls,
+}: {
+  title: string;
+  templateControls: ReactNode;
+  modeLink?: ReactNode;
+  extraControls?: ReactNode;
+}) {
   const backend = useBackend();
   const status = useBackendStatus();
   const snapshot = useGraph();
@@ -49,6 +58,7 @@ export function LiveWorkspace({ title }: { title: string }) {
   }, [backend]);
   const connected = status.connection === "connected";
   const roomId = snapshot?.roomId;
+  const offline = backend.workspace === "offline";
   async function arrange() {
     const current = canvas.current;
     if (!current) return;
@@ -61,10 +71,14 @@ export function LiveWorkspace({ title }: { title: string }) {
   }
   return (
     <CatalogContext value={catalog ?? null}>
-      <section aria-label="Live backend workspace" className="flex min-h-0 flex-1 flex-col">
+      <section
+        aria-label={offline ? "Offline workspace" : "Live backend workspace"}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <header className="flex shrink-0 items-center gap-2 overflow-x-auto px-3 py-2 whitespace-nowrap sm:px-4">
           <h1 className="mr-2 min-w-0 shrink-0 text-sm font-semibold">{title}</h1>
-          <TemplateControls />
+          {templateControls}
+          {modeLink}
           <Button
             variant="outline"
             loading={arranging}
@@ -91,6 +105,7 @@ export function LiveWorkspace({ title }: { title: string }) {
             </Button>
           </div>
         </header>
+        {extraControls}
         {adding &&
           catalog &&
           (adding.groupId ? (
@@ -121,15 +136,17 @@ export function LiveWorkspace({ title }: { title: string }) {
         <footer className="mt-auto flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-card px-3 py-2 sm:px-4">
           {roomId && <RoomStreamTransport key={roomId} roomId={roomId} />}
           <nav aria-label="Workspace tools" className="ml-auto flex flex-wrap items-center gap-2 text-xs">
-            <JevControls />
+            {!offline && <JevControls />}
             {snapshot && <WorkspaceConnections snapshot={snapshot} />}
-            <Link
-              className="rounded text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-              to={`/room#${encodeURIComponent(roomId ?? "default")}`}
-            >
-              Room preview
-            </Link>
-            {!roomId && (
+            {!offline && (
+              <Link
+                className="rounded text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                to={`/room#${encodeURIComponent(roomId ?? "default")}`}
+              >
+                Room preview
+              </Link>
+            )}
+            {!offline && !roomId && (
               <Link
                 className="rounded text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                 to="/player"

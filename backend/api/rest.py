@@ -1,10 +1,11 @@
 """HTTP resources for graph editing; each route runs the same validated command as its WebSocket twin."""
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
-from .protocol import from_json, to_json
+from .protocol import decode, from_json, to_json
 from .router import REFUSALS
 from .schemas import (Command, Connection, ConnectionAdd, Finite, GenerationState, Graph, GraphLoad, GraphMove, GraphPaste,
                       GraphState, JevGenerate, Model, NodeAdd, NodeDescriptor, NodeIds, PlayerResults, PlayerState, TemplateEntry, NodeAsset, SubgraphDefinition, OutputTransforms, TransformGroups)
@@ -56,7 +57,7 @@ class Loading(Model):
     loading: bool
 
 
-def routes(server):
+def routes(server, *, offline=False):
     api = APIRouter(prefix="/api/v1")
 
     @api.get('/templates', response_model=list[TemplateEntry])
@@ -65,14 +66,46 @@ def routes(server):
 
     @api.post('/templates', response_model=TemplateEntry)
     async def save_template(body: NodeAsset):
+        return await persist_template(body)
+
+    @api.put('/templates/{templateId}', response_model=TemplateEntry)
+    async def overwrite_template(templateId: str, body: NodeAsset):
         try:
-            if body.metadata.roomId not in server.runtime.room_bindings:
-                raise ValueError('Choose a room before saving a node template')
+            metadata = NodeAsset.model_validate(decode(server.templates.read(templateId))['payload']).metadata
+        except (KeyError, FileNotFoundError):
+            raise HTTPException(404, 'Unknown node template') from None
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        if body.metadata.roomId != metadata.roomId:
+            raise HTTPException(422, 'The template belongs to a different room')
+        return await persist_template(body.model_copy(update={'metadata': metadata}), templateId)
+
+    async def persist_template(body, template_id=None):
+        try:
             payload = from_json(body.model_dump())
-            payload['graph'] = server.runtime.room_bindings[body.metadata.roomId].normalize(payload['graph'])
+            if offline:
+                from backend.nodes.offline.runtime import graph_runtime, run
+                if body.metadata.roomId is not None:
+                    raise ValueError('Offline graphs do not belong to a room')
+                graph = Graph.model_validate(payload['graph'])
+                if template_id is None:
+                    run(graph)
+                else:
+                    # The editor can save a draft with incomplete analysis wiring.
+                    with graph_runtime(graph, None, None):
+                        pass
+            else:
+                if body.metadata.roomId not in server.runtime.room_bindings:
+                    raise ValueError('Choose a room before saving a node template')
+                payload['graph'] = server.runtime.room_bindings[body.metadata.roomId].normalize(payload['graph'])
             ids = {node['id'] for node in payload['graph']['nodes']}
             payload['ui'] = {key: value for key, value in payload['ui'].items() if key in ids}
-            entry = server.templates.save(NodeAsset.model_validate(payload))
+            asset = NodeAsset.model_validate(payload)
+            if template_id is None:
+                entry = server.templates.save(asset)
+            else:
+                server.templates.write(template_id, asset)
+                entry = TemplateEntry(id=template_id, metadata=asset.metadata)
         except (ValueError, KeyError, TypeError) as error:
             raise HTTPException(422, str(error)) from None
         from .protocol import event
@@ -88,7 +121,8 @@ def routes(server):
             raise HTTPException(422, str(error)) from None
         if entry is None:
             raise HTTPException(404, 'Unknown node template')
-        return Response(server.templates.read(entry.id), media_type='application/octet-stream')
+        return Response(server.templates.read(entry.id), media_type='application/octet-stream',
+                        headers={'X-Template-Id': quote(entry.id, safe='')})
 
     @api.get('/templates/{templateId}', response_class=Response,
              responses={200: {'content': {'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}}}})

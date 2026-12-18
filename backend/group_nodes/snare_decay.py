@@ -3,16 +3,16 @@ import numpy as np
 from config import FFT_SIZE
 from backend.components.elements import AnalysableElement
 from backend.components.elements.element_value import ElementValue
-from backend.nodes.group_node import GroupNode
-from backend.nodes.pipelines import AmplitudesNode
-from backend.nodes.pipelines.amplitudes.avg_frequencies import AvgFrequenciesNode
-from backend.nodes.pipelines.auditory.filter.band_filter import BandFilterPipelineNode
-from backend.nodes.pipelines.auditory.rms import RMSPipelineNode
-from backend.nodes.pipelines.transforms.clip_node import ClipNode
-from backend.nodes.pipelines.transforms.operator_node import OperatorPipelineNode
-from backend.nodes.trigger.trigger import TriggerNode
-from backend.nodes.window.window import WindowNode
-from backend.nodes.windows_fcts.max_window_fct import MaxWindowFct
+from backend.nodes.online.group_node import GroupNode
+from backend.nodes.online.pipelines import AmplitudesNode
+from backend.nodes.online.pipelines.amplitudes.avg_frequencies import AvgFrequenciesNode
+from backend.nodes.online.pipelines.auditory.filter.band_filter import BandFilterPipelineNode
+from backend.nodes.online.pipelines.auditory.rms import RMSPipelineNode
+from backend.nodes.online.pipelines.transforms.clip_node import ClipNode
+from backend.nodes.online.pipelines.transforms.operator_node import OperatorPipelineNode
+from backend.nodes.online.trigger.trigger import TriggerNode
+from backend.nodes.online.window.window import WindowNode
+from backend.nodes.online.windows_fcts.max_window_fct import MaxWindowFct
 
 class SnareDecayNode(GroupNode):
     """Combine band energy and spectral change into a trigger pipeline.

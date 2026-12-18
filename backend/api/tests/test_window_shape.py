@@ -66,7 +66,7 @@ class WindowShapeTests(unittest.IsolatedAsyncioTestCase):
             self.runtime.configure('history', {'shape': [65536, 65536]})
 
     def test_saved_template8_cycles_speeds_and_window_shape(self):
-        path = Path(__file__).resolve().parents[2] / 'templates' / 'template8.led'
+        path = Path(__file__).resolve().parents[2] / 'templates' / 'node_templates' / 'template8.led'
         graph = decode(path.read_bytes())['payload']['graph']
         self.assertEqual([node['parameters']['cycle'] for node in graph['nodes'] if node['type'] == 'Gradiant'], [1, 1])
         self.assertEqual([node['parameters']['roll_speed'] for node in graph['nodes'] if node['type'] == 'RollingNode'], [1, -1])

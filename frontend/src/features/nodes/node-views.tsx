@@ -7,6 +7,7 @@ import type { NodeDescriptor } from "@/api/protocol";
 import type { ViewDefinition } from "./definition";
 import { DataElement, PlaylistPlayer, SelectElement } from "./elements";
 import { PortView } from "../streams/port-view";
+import { TrackWaveformView } from "../streams/track-waveform-view";
 
 export function ArrayPortInspector({ node, shown }: { node: NodeDescriptor; shown: ReadonlySet<string> }) {
   const [open, setOpen] = useState(false);
@@ -21,17 +22,29 @@ export function ArrayPortInspector({ node, shown }: { node: NodeDescriptor; show
     >
       <summary className="cursor-pointer">Inspect array</summary>
       {open && (
-        <>
-          {ports.length > 1 && (
-            <SelectElement
-              label="Array port"
-              value={port.name}
-              options={ports.map(({ name }) => ({ value: name, label: name }))}
-              onValueChange={setSelected}
-            />
+        <PortView
+          key={port.name}
+          node={node}
+          port={port}
+          initiallyOpen
+          header={(toggle) => (
+            <div className="flex items-center gap-1">
+              <div className="min-w-0 flex-1">
+                {ports.length > 1 ? (
+                  <SelectElement
+                    label="Array port"
+                    value={port.name}
+                    options={ports.map(({ name }) => ({ value: name, label: name }))}
+                    onValueChange={setSelected}
+                  />
+                ) : (
+                  (port.displayName ?? port.name)
+                )}
+              </div>
+              {toggle}
+            </div>
           )}
-          <PortView key={port.name} node={node} port={port} initiallyOpen />
-        </>
+        />
       )}
     </details>
   );
@@ -101,18 +114,33 @@ export function NodeView({
   if (view.kind === "playlist") return <LivePlaylist nodeId={node.id} />;
   const port = node.ports.find((port) => port.name === view.data);
   if (!port) return null;
+  if (view.kind === "track-waveform")
+    return <TrackWaveformView nodeId={node.id} port={port.name} label={view.label ?? port.name} />;
   return (
-    <div className="space-y-2 border-t border-white/5 pt-2">
-      {!hidePort && (
-        <DataElement
-          label={view.label ?? port.name}
-          endpoint={{ nodeId: node.id, element: port.name }}
-          direction={port.direction === "out" ? "output" : "input"}
-          shape={port.shape}
-          unit={view.unit}
-        />
-      )}
-      <PortView node={node} port={port} metadata={view} />
+    <div className="border-t border-white/5 pt-2">
+      <PortView
+        node={node}
+        port={port}
+        metadata={view}
+        initiallyOpen={view.kind === "segmented-array" && view.open}
+        header={(toggle) =>
+          hidePort ? (
+            <div className="flex items-center justify-between gap-1">
+              {view.label ?? port.name}
+              {toggle}
+            </div>
+          ) : (
+            <DataElement
+              label={view.label ?? port.name}
+              endpoint={{ nodeId: node.id, element: port.name }}
+              direction={port.direction === "out" ? "output" : "input"}
+              shape={port.shape}
+              unit={view.unit}
+              action={toggle}
+            />
+          )
+        }
+      />
     </div>
   );
 }

@@ -1,0 +1,61 @@
+from backend.components.elements.parameters import Parameter
+import numpy as np
+
+from config import SAMPLE_RATE, FFT_SIZE
+
+from backend.components.elements import AnalysableElement
+from backend.components.elements.element_value import ElementValue
+from backend.nodes.shared.lowpass import butter_lowpass
+from backend.overrides.array_input_node import ArrayInputNode
+from backend.nodes.online.pipelines.auditory.filter.filter import Filter
+
+class LowFilterPipelineNode(ArrayInputNode, Filter):
+    """Apply a first-order Butterworth low-pass filter to audio.
+
+    Input `buffer_data` adopts its source shape on connection. Editable
+    `shape` must match connected data; output `data` preserves that shape.
+    Mono or multichannel arrays are filtered along the last (sample) axis.
+    Configure `lowpass_freq` in Hz, within (0, SAMPLE_RATE / 2).
+    Each audio update filters along the sample axis at SAMPLE_RATE;
+    filter state is reset for each block.
+    """
+
+    nodeName = "LowFilter"
+    preserves_shape = True
+    ui = {
+        "title": "Low Filter",
+        "description": "Apply a first-order Butterworth low-pass filter to audio. Input shape adapts when linked and is editable.",
+        "category": "auditory",
+        "fields": [
+            {"name": "buffer_data", "control": "port"},
+            {"name": "shape", "control": "shape", "label": "Input shape", "rebuild": True},
+            {"name": "lowpass_freq", "control": "slider", "unit": "Hz"},
+        ],
+        "views": [{"kind": "bars", "data": "data", "label": "Data", "open": True}],
+    }
+
+    def __init__(
+        self,
+        buffer_data: np.ndarray | None = None,
+        lowpass_freq: float = 1000.0,
+        alias: str | None = None,
+        shape=None,
+    ) -> None:
+        terminals = {
+            "buffer_data": {"io": "in"},
+            "data": {"io": "out"},
+        }
+        super().__init__(self.nodeName, terminals, alias=alias)
+        self.init_array_input('buffer_data', buffer_data, shape, (2, FFT_SIZE))
+        Filter.__init__(self, buffer_data=self.buffer_data)
+
+        self.lowpass_freq = Parameter(self, 'lowpass_freq', lowpass_freq, minimum=20, maximum=1000)
+        self.data = AnalysableElement(self, "data", ElementValue(np.zeros(self.buffer_data.value.shape)))
+
+    butter_lowpass = staticmethod(butter_lowpass)
+
+    def filter_coefficients(self, fs, order=1):
+        return self.butter_lowpass(self.lowpass_freq.value, fs, order)
+
+    def c_update(self):
+        self.data.value[:] = self.apply_filter(self.buffer_data.value, SAMPLE_RATE)

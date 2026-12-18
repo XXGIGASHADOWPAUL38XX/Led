@@ -25,6 +25,7 @@ import {
   emptyViewSettings,
   type DisplayState,
   type ViewSettings,
+  type Template,
   type TemplateMetadata,
 } from "./template.ts";
 
@@ -93,6 +94,7 @@ export class BackendStore {
   constructor(
     baseUrl = "http://127.0.0.1:8000",
     fetch: typeof globalThis.fetch = (request) => globalThis.fetch(request),
+    readonly workspace: "online" | "offline" = "online",
   ) {
     this.http = createHttpClient(baseUrl, tabId(), fetch);
     this.connection = new BackendConnection(
@@ -121,7 +123,9 @@ export class BackendStore {
       },
     );
     this.sequencer = new SequencerStore(this.http, this.connection);
-    this.nodeDocuments = new NodeDocumentStore(this);
+    this.nodeDocuments = new NodeDocumentStore(this, (error) =>
+      this.fail(`Auto-save failed: ${error instanceof Error ? error.message : String(error)}`),
+    );
   }
 
   private headers() {
@@ -157,6 +161,12 @@ export class BackendStore {
   private fail(error: unknown) {
     this.status = { ...this.status, error: error instanceof Error ? error.message : String(error) };
     this.emit("status");
+  }
+  private async editGraph<T>(request: Promise<{ data?: T; error?: unknown; response: Response }>) {
+    const document = this.nodeDocuments.current;
+    const result = await this.attempt(request);
+    if (result !== undefined) this.nodeDocuments.autosave(document);
+    return result;
   }
 
   /** Playlist players over HTTP; their state streams back in frames and player.update events. */
@@ -195,14 +205,14 @@ export class BackendStore {
   /** Graph edits over HTTP; their effects reach every tab, this one included, as WebSocket patches. */
   readonly graph = {
     groupNodes: (nodeIds: string[]) =>
-      this.attempt(this.http.POST("/api/v1/graph/map-group", { body: { nodeIds }, headers: this.headers() })),
-    undo: () => this.attempt(this.http.POST("/api/v1/graph/undo", { headers: this.headers() })),
+      this.editGraph(this.http.POST("/api/v1/graph/map-group", { body: { nodeIds }, headers: this.headers() })),
+    undo: () => this.editGraph(this.http.POST("/api/v1/graph/undo", { headers: this.headers() })),
     copy: (nodeIds: string[]) =>
       this.attempt(this.http.POST("/api/v1/graph/copy", { body: { nodeIds }, headers: this.headers() })),
     paste: (graph: Graph, position: [number, number]) =>
-      this.attempt(this.http.POST("/api/v1/graph/paste", { body: { graph, position }, headers: this.headers() })),
+      this.editGraph(this.http.POST("/api/v1/graph/paste", { body: { graph, position }, headers: this.headers() })),
     move: (positions: Record<string, [number, number]>, recordHistory = true) =>
-      this.attempt(
+      this.editGraph(
         this.http.PATCH("/api/v1/graph/positions", { body: { positions, recordHistory }, headers: this.headers() }),
       ),
     addNode: (body: {
@@ -211,9 +221,9 @@ export class BackendStore {
       position: [number, number];
       parameters: Record<string, unknown>;
       connections: Connection[];
-    }) => this.attempt(this.http.POST("/api/v1/nodes", { body, headers: this.headers() })),
+    }) => this.editGraph(this.http.POST("/api/v1/nodes", { body, headers: this.headers() })),
     removeNode: (nodeId: string) =>
-      this.attempt(
+      this.editGraph(
         this.http.DELETE("/api/v1/nodes/{nodeId}", { params: { path: { nodeId } }, headers: this.headers() }),
       ),
     configureNode: (
@@ -221,7 +231,7 @@ export class BackendStore {
       parameters: Record<string, unknown>,
       settings?: Pick<GraphNode, "transforms" | "transformGroups">,
     ) =>
-      this.attempt(
+      this.editGraph(
         this.http.PUT("/api/v1/nodes/{nodeId}/parameters", {
           params: { path: { nodeId } },
           body: { parameters, ...settings },
@@ -234,7 +244,7 @@ export class BackendStore {
       subgraph: SubgraphDefinition,
       edit?: SubgraphEdit,
     ) =>
-      this.attempt(
+      this.editGraph(
         this.http.PUT("/api/v1/nodes/{nodeId}/subgraph", {
           params: { path: { nodeId } },
           body: { previous, subgraph, ...edit },
@@ -244,11 +254,11 @@ export class BackendStore {
     runNode: (nodeId: string, action: "start" | "stop" | "recalibrate") =>
       this.attempt(this.http.POST(`/api/v1/nodes/{nodeId}/${action}`, { params: { path: { nodeId } } })),
     connect: (source: Endpoint, target: Endpoint, connectionId?: string) =>
-      this.attempt(
+      this.editGraph(
         this.http.POST("/api/v1/connections", { body: { source, target, connectionId }, headers: this.headers() }),
       ),
     disconnect: (connectionId: string) =>
-      this.attempt(
+      this.editGraph(
         this.http.DELETE("/api/v1/connections/{connectionId}", {
           params: { path: { connectionId } },
           headers: this.headers(),
@@ -328,6 +338,7 @@ export class BackendStore {
   readonly templates = {
     list: () => unwrap(this.http.GET("/api/v1/templates")),
     save: async (template: import("./template").Template) => {
+      await this.nodeDocuments.waitForSaves();
       const entry = await unwrap(
         this.http.POST("/api/v1/templates", {
           body: {
@@ -341,6 +352,13 @@ export class BackendStore {
       );
       return { id: entry.id, bytes: new Uint8Array(await this.templates.read(entry.id)) };
     },
+    overwrite: (templateId: string, template: Template) =>
+      unwrap(
+        this.http.PUT("/api/v1/templates/{templateId}", {
+          params: { path: { templateId } },
+          body: { ...template, metadata: template.metadata!, rooms: template.rooms ?? {} },
+        }),
+      ),
     read: async (templateId: string, signal?: AbortSignal) => {
       const { data, error } = await this.http.GET("/api/v1/templates/{templateId}", {
         params: { path: { templateId } },
@@ -355,15 +373,21 @@ export class BackendStore {
   async exportTemplate(metadata?: TemplateMetadata) {
     const { graph, roomId } = await this.call(this.http.GET("/api/v1/graph"));
     // openapi-fetch widens the schema's [x, y] position tuples to number[]; the backend validated them.
-    const rooms = reconcileRooms(this.roomData, graph as Graph);
-    return encodeTemplate({
+    return encodeTemplate(this.makeTemplate(graph as Graph, roomId, metadata));
+  }
+  captureTemplate(metadata: TemplateMetadata) {
+    if (this.snapshot) return this.makeTemplate(this.snapshot.graph, this.snapshot.roomId, metadata);
+  }
+  private makeTemplate(graph: Graph, roomId?: string | null, metadata?: TemplateMetadata): Template {
+    const rooms = reconcileRooms(this.roomData, graph);
+    return {
       version: 1,
       ...(roomId ? { roomId } : {}),
-      graph: graph as Graph,
+      graph,
       ui: this.display,
       ...(Object.keys(rooms).length ? { rooms } : {}),
       ...(metadata ? { metadata } : {}),
-    });
+    };
   }
   /** View settings of a template being loaded; installed with its snapshot so the first layout sees them. */
   private incomingDisplay: DisplayState | null = null;
@@ -617,6 +641,18 @@ export class BackendStore {
         },
       };
     }
+    const { nodeId, element, value } = message.payload;
+    if (typeof nodeId === "string" && typeof element === "string") {
+      this.snapshot = {
+        ...this.snapshot,
+        graph: {
+          ...this.snapshot.graph,
+          nodes: this.snapshot.graph.nodes.map((item) =>
+            item.id === nodeId ? { ...item, parameters: { ...item.parameters, [element]: value } } : item,
+          ),
+        },
+      };
+    }
     if (node || message.payload.positions) this.emit("graph");
   }
   private receiveHistory(message: Message) {
@@ -642,12 +678,14 @@ export class BackendStore {
   }
 
   async setElement(nodeId: string, element: string, value: unknown) {
+    const document = this.nodeDocuments.current;
     const key = keyOf(nodeId, element);
     const version = ++this.version;
     this.edits.set(key, { version, value });
     const node = this.originals.get(nodeId);
     if (node) this.updateNode(node);
-    await this.command("element.set", { nodeId, element, value });
+    const result = await this.command("element.set", { nodeId, element, value });
+    if (result !== undefined) this.nodeDocuments.autosave(document);
     if (this.edits.get(key)?.version === version) {
       this.edits.delete(key);
       const current = this.originals.get(nodeId);

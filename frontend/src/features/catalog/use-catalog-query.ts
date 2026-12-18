@@ -9,7 +9,7 @@ export function useCatalogQuery() {
   const backend = useBackend();
   const connected = useBackendStatus().connection === "connected";
   return useQuery({
-    queryKey: ["catalog"],
+    queryKey: ["catalog", backend.workspace],
     enabled: connected,
     staleTime: Infinity,
     queryFn: async (): Promise<Catalog> => {

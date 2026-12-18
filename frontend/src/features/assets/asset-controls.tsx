@@ -49,7 +49,7 @@ export function AssetControls({
   const [error, setError] = useState(""),
     [message, setMessage] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const extension = { nodes: ".led", rooms: ".ledroom", players: ".ledplayer" }[kind];
+  const extension = { nodes: ".led", offline: ".led", rooms: ".ledroom", players: ".ledplayer" }[kind];
   useEffect(() => {
     void cache.invalidateQueries({ queryKey: ["assets", kind] });
   }, [cache, kind, revision]);
@@ -80,7 +80,12 @@ export function AssetControls({
       setBusy(false);
     }
   }
-  const label = { nodes: "Node templates", rooms: "Room templates", players: "Player templates" }[kind];
+  const label = {
+    nodes: "Node templates",
+    offline: "Offline nodes",
+    rooms: "Room templates",
+    players: "Player templates",
+  }[kind];
   return (
     <div className="space-y-1 text-xs">
       <Button
@@ -207,7 +212,7 @@ export function AssetControls({
                   Open file…
                 </Button>
                 <Button variant="outline" disabled={busy || disabled} onClick={() => setSaving(true)}>
-                  Save {kind}
+                  {kind === "offline" ? "Export offline node" : `Save ${kind}`}
                 </Button>
               </div>
             </div>

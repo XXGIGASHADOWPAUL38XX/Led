@@ -61,6 +61,9 @@ def copy_nodes(runtime, node_ids):
             for step in chain:
                 if 'frameSource' in step and step['frameSource']['nodeId'] not in selected:
                     step.pop('frameSource')
+        if node.get('playbackTiming'):
+            node['playbackTiming'] = {port: binding for port, binding in node['playbackTiming'].items()
+                                      if all(binding[key]['nodeId'] in selected for key in ('starts', 'frameMs'))}
         fields = dict(runtime._parameters(runtime.nodes[spec['id']]))
         for edge in runtime.graph['connections']:
             target, source = edge['target'], edge['source']
@@ -105,7 +108,7 @@ def paste_nodes(graph, existing_ids, position):
         node['id'] = names[node['id']]
         node['position'] = [node['position'][axis] - origin[axis] + position[axis] for axis in (0, 1)]
         node['parameters'] = remap(node['parameters'])
-        for field in ('transforms', 'transformGroups'):
+        for field in ('transforms', 'transformGroups', 'playbackTiming'):
             if field in node:
                 node[field] = remap(node[field])
     for edge in graph['connections']:

@@ -53,8 +53,8 @@ export function TemplateClipItem({
         data-template-clip={clip.id}
         onFocusCapture={() => editor.selectClip(clip.id)}
         className={cn(
-          "absolute top-3 h-12 rounded-md border bg-primary/15 shadow-sm focus-within:ring-2 focus-within:ring-ring",
-          editor.clipId === clip.id ? "border-primary" : "border-primary/30",
+          "absolute inset-y-[18%] rounded-md border bg-[color-mix(in_oklab,var(--card),var(--primary)_9%)] shadow-sm focus-within:ring-2 focus-within:ring-ring",
+          editor.clipId === clip.id ? "border-primary/85" : "border-primary/35",
           preview?.mode === "move" && !preview.duplicate && "opacity-30",
         )}
         style={{
@@ -77,7 +77,7 @@ export function TemplateClipItem({
             edit();
           }}
           className={cn(
-            "h-full w-full cursor-grab touch-none flex-col items-start justify-center overflow-hidden text-left active:cursor-grabbing",
+            "h-full w-full cursor-grab touch-none flex-col items-start justify-center gap-0.5 overflow-hidden py-0 text-left leading-tight active:cursor-grabbing",
             scale.x(displayed.endMs - displayed.startMs) < 28 ? "px-0" : "px-3",
           )}
           onKeyUp={(event) => {
@@ -88,10 +88,8 @@ export function TemplateClipItem({
           }}
           title={`${template.name} · ${times(displayed)} · Double-click to open nodes · Shift+Enter to edit timing`}
         >
-          <span className="block max-w-full truncate">{template.name}</span>
-          <span className="block max-w-full truncate font-mono text-[9px] text-muted-foreground">
-            {times(displayed)}
-          </span>
+          <span className="block max-w-full truncate font-medium">{template.name}</span>
+          <span className="block max-w-full truncate font-mono text-2xs text-foreground/55">{times(displayed)}</span>
         </Button>
         <Button
           {...interaction.handlers("start")}
@@ -99,7 +97,7 @@ export function TemplateClipItem({
           variant="ghost"
           disabled={status.disabled}
           aria-label={`Resize start of ${template.name}`}
-          className="absolute inset-y-0 left-0 w-2 cursor-ew-resize touch-none rounded-r-none p-0 hover:bg-primary/40"
+          className="absolute inset-y-0 left-0 w-2 cursor-ew-resize touch-none rounded-r-none p-0 hover:bg-primary/20"
         />
         <Button
           {...interaction.handlers("end")}
@@ -107,7 +105,7 @@ export function TemplateClipItem({
           variant="ghost"
           disabled={status.disabled}
           aria-label={`Resize end of ${template.name}`}
-          className="absolute inset-y-0 right-0 w-2 cursor-ew-resize touch-none rounded-l-none p-0 hover:bg-primary/40"
+          className="absolute inset-y-0 right-0 w-2 cursor-ew-resize touch-none rounded-l-none p-0 hover:bg-primary/20"
         />
       </div>
       {preview?.mode === "move" &&
@@ -115,7 +113,7 @@ export function TemplateClipItem({
           <div
             data-clip-preview
             className={cn(
-              "pointer-events-none absolute top-3 z-40 h-12 rounded-md border border-primary bg-card/95 px-2 py-1 shadow-lg",
+              "pointer-events-none absolute inset-y-[18%] z-40 rounded-md border border-primary bg-card/95 px-2 py-1 shadow-lg",
               !preview.valid && "border-destructive text-destructive",
             )}
             style={{

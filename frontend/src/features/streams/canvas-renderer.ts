@@ -26,6 +26,8 @@ export function drawStream(
   settings: ViewSettings,
   history: readonly (readonly number[])[],
   seriesOffset = 0,
+  playhead?: number,
+  backdrop?: (left: number, top: number, width: number, height: number) => void,
 ) {
   const data = samples(value);
   const slice = view.kind === "bars" && isArrayValue(value) ? arraySlice(value.shape, settings.slice) : null;
@@ -47,6 +49,10 @@ export function drawStream(
   ctx.clearRect(0, 0, width, height);
   ctx.font = "10px monospace";
   ctx.fillStyle = "#71717a";
+  if (typeof value === "string") {
+    ctx.fillText(value || "—", 8, 24, Math.max(1, width - 16));
+    return;
+  }
   if (!count) {
     ctx.fillText(`Waiting for ${view.data}…`, 8, 24);
     return;
@@ -120,6 +126,7 @@ export function drawStream(
   ctx.beginPath();
   ctx.rect(left, top, plotWidth, bottom - top);
   ctx.clip();
+  backdrop?.(left, top, plotWidth, bottom - top);
   if (lines) {
     for (let row = 0; row < rows; row++) {
       const channel = seriesOffset + row;
@@ -157,6 +164,15 @@ export function drawStream(
           : gradient;
       ctx.fillRect(left + (p * plotWidth) / points, Math.min(y(n), y(0)), plotWidth / points, Math.abs(y(n) - y(0)));
     }
+  }
+  if (playhead !== undefined && playhead >= 0 && playhead <= 1) {
+    const x = left + plotWidth * playhead;
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, bottom);
+    ctx.stroke();
   }
   ctx.restore();
 }

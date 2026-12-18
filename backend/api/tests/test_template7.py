@@ -8,9 +8,9 @@ import numpy as np
 
 from backend.api.protocol import decode, encode
 from backend.api.runtime import Runtime
-from backend.nodes.stream.stream_player_node import StreamPlayerNode
+from backend.nodes.online.stream.stream_player_node import StreamPlayerNode
 
-TEMPLATE = Path(__file__).resolve().parents[2] / 'templates' / 'template7.led'
+TEMPLATE = Path(__file__).resolve().parents[2] / 'templates' / 'node_templates' / 'template7.led'
 SAMPLE_RATE = 40960
 CHUNK = 2048
 

@@ -4,7 +4,9 @@ import { useBackendNode, useGraph } from "@/api/hooks";
 import { Node } from "./node";
 import { visibleField } from "./configuration";
 import { AudioMonitorControls } from "./audio-monitor-controls";
+import { OfflineStemControls } from "@/features/offline/offline-stem-controls";
 import { NodeFields } from "./node-fields";
+import { OfflineNodeAttachments } from "@/features/online/offline-node-attachments";
 import { ArrayPortInspector, NodeView } from "./node-views";
 import { useCatalog } from "../catalog/catalog-context";
 import type { NodeDescriptor } from "@/api/protocol";
@@ -23,7 +25,7 @@ export function LiveNode({ id, selected, fixed = false }: { id: string; selected
 
 function StreamPlayerCard({ node, selected, fixed }: { node: NodeDescriptor; selected: boolean; fixed: boolean }) {
   const roomId = useGraph()?.roomId;
-  return <NodeCard node={node} selected={selected} fixed={fixed} roomManaged={Boolean(roomId)} />;
+  return <NodeCard node={node} selected={selected} fixed={fixed} roomId={roomId ?? undefined} />;
 }
 
 export function NodeCard({
@@ -33,7 +35,7 @@ export function NodeCard({
   save,
   saveTransforms,
   remove,
-  roomManaged,
+  roomId,
 }: {
   node: NodeDescriptor;
   selected: boolean;
@@ -41,7 +43,7 @@ export function NodeCard({
   save?: (parameters: Record<string, unknown>) => Promise<unknown>;
   saveTransforms?: (settings: TransformSettings) => Promise<unknown>;
   remove?: () => void;
-  roomManaged?: boolean;
+  roomId?: string;
 }) {
   const backend = useBackend();
   const catalog = useCatalog();
@@ -62,6 +64,9 @@ export function NodeCard({
       ),
   );
   for (const group of node.transformGroups ?? []) inlineOutputs.add(group.id);
+  const offlinePorts =
+    roomId && node.type === "StreamPlayer" ? node.ports.filter(({ name }) => name.startsWith("offline:")) : [];
+  for (const port of offlinePorts) inlineOutputs.add(port.name);
   const operatorPipeline = definition.fields.some((field) => field.control === "expression");
   const rowOutputs = new Set<string>();
   if (operatorPipeline) {
@@ -76,7 +81,9 @@ export function NodeCard({
     }
   }
   const views = [
-    ...definition.views.filter((view) => visibleField(view, node)),
+    ...definition.views.filter(
+      (view) => visibleField(view, node) && !(operatorPipeline && rowOutputs.has(view.data ?? "")),
+    ),
     ...node.ports
       .filter(
         (port) =>
@@ -87,7 +94,7 @@ export function NodeCard({
       .map((port) => ({
         kind: "bars" as const,
         data: port.name,
-        label: port.name,
+        label: port.displayName ?? port.name,
         open: false,
       })),
   ];
@@ -99,6 +106,7 @@ export function NodeCard({
   const viewed = new Set(views.flatMap(({ data }) => (data ? [data] : [])));
   const inspected = new Set([
     ...viewed,
+    ...offlinePorts.map(({ name }) => name),
     ...rowOutputs,
     ...Object.keys(node.transforms ?? {}),
     ...(node.transformGroups ?? []).map(({ id }) => id),
@@ -141,20 +149,27 @@ export function NodeCard({
         )}
       </div>
       <NodeFields key={node.id} node={node} definition={definition} save={save} />
-      {!save && definition.monitorOutputs && (
-        <AudioMonitorControls nodeId={id} outputs={definition.monitorOutputs} />
+      {node.type === "StreamPlayer" && !save && (
+        <OfflineNodeAttachments node={node} roomId={roomId} ports={offlinePorts} />
       )}
+      {!save &&
+        definition.monitorOutputs &&
+        (backend.workspace === "offline" ? (
+          <OfflineStemControls node={node} outputs={definition.monitorOutputs} />
+        ) : (
+          <AudioMonitorControls nodeId={id} outputs={definition.monitorOutputs} />
+        ))}
       {node.lookaheadFrames && (
         <p className="text-2xs text-muted-foreground" title="Controlled by a downstream Window transform">
           Lookahead · {node.lookaheadFrames} frames
         </p>
       )}
-      {node.warning && (
+      {node.warning && !(node.type === "StreamPlayer" && node.warning === "Preparing offline results…") && (
         <p role="status" className="text-2xs text-amber-300">
           {node.warning}
         </p>
       )}
-      {!save && !roomManaged && definition.actions && (
+      {!save && !roomId && definition.actions && (
         <div className="flex gap-2">
           {definition.actions.map((action) => (
             <Button
@@ -179,7 +194,6 @@ export function NodeCard({
       ))}
       <OutputTransformEditor
         node={node}
-        shown={viewed}
         rowOutputs={operatorPipeline ? rowOutputs : undefined}
         save={(transforms) => saveProcessing({ transforms })}
       />

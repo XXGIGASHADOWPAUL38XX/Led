@@ -2,16 +2,16 @@
 import numpy as np
 from backend.updatable.updatable import audio_updatable_objects, visual_updatable_objects
 from config import DELAY_UPDATE, FREQ_BINS, SAMPLE_RATE
-from backend.nodes.buffer import BufferNode
-from backend.nodes.features.entropy import EntropyNode
-from backend.nodes.features.spectral_centroid import SpectralCentroidNode
-from backend.nodes.pipelines import AmplitudesNode
-from backend.nodes.pipelines.transforms.operator_node import OperatorPipelineNode
-from backend.nodes.pipelines.visual.rgba_pipeline import RGBAPipelineNode
-from backend.nodes.playlist_player import SCPlaylistPlayer
-from backend.nodes.rainbow import GradiantNode, RainbowNode
-from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import LedsNode, SingleLineChartNode
+from backend.nodes.online.buffer import BufferNode
+from backend.nodes.online.features.entropy import EntropyNode
+from backend.nodes.online.features.spectral_centroid import SpectralCentroidNode
+from backend.nodes.online.pipelines import AmplitudesNode
+from backend.nodes.online.pipelines.transforms.operator_node import OperatorPipelineNode
+from backend.nodes.online.pipelines.visual.rgba_pipeline import RGBAPipelineNode
+from backend.nodes.online.playlist_player import SCPlaylistPlayer
+from backend.nodes.online.rainbow import GradiantNode, RainbowNode
+from backend.nodes.online.stream.stream_player_node import StreamPlayerNode
+from backend.nodes.online.visual import LedsNode, SingleLineChartNode
 from backend.overrides.CNode import CNode
 
 def build_nodes():

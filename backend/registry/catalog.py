@@ -5,16 +5,18 @@ from backend.updatable.updatable import preview_nodes
 
 class NodeCatalog:
     """Inspect registered node constructors and their Elements at runtime."""
-    def __init__(self):
+    def __init__(self, classes=None):
         from backend.registry.registry import nodes
-        from backend.nodes.simple.constant_array import ConstantArrayNode
+        from backend.nodes.online.simple.constant_array import ConstantArrayNode
         from backend.components.elements.parameters import Parameter
 
-        self.classes = {cls.nodeName: cls for cls in nodes}
-        self.aliases = {name: cls.nodeName for cls in nodes for name in cls.legacy_names}
+        selected = nodes if classes is None else classes
+        self.classes = {cls.nodeName: cls for cls in selected}
+        self.aliases = {name: cls.nodeName for cls in selected for name in cls.legacy_names}
         self.defaults, self.descriptions = {}, {}
         self.prototypes = []
         self.by_type = {}
+        self.offline_library = None
         with preview_nodes():
             support = ConstantArrayNode(alias="ConstantArray.support")
             self.prototypes.append(support)
@@ -42,5 +44,6 @@ class NodeCatalog:
                 self.defaults[name] = {key: value for key, value in kwargs.items()
                                        if key not in ("input_datas", "input_booleans")}
                 self.descriptions[name] = f"{inspect.getdoc(cls) or name} Parameters: {', '.join(fields)}"
-            self.defaults["SCPlaylistPlayer"]["playlist_url"] = inspect.signature(
-                self.classes["SCPlaylistPlayer"]).parameters["playlist_url"].default
+            if "SCPlaylistPlayer" in self.classes:
+                self.defaults["SCPlaylistPlayer"]["playlist_url"] = inspect.signature(
+                    self.classes["SCPlaylistPlayer"]).parameters["playlist_url"].default

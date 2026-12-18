@@ -4,6 +4,7 @@ from ..schemas import NodeAsset, TemplateMetadata
 from ..protocol import from_json, to_json, event
 from .models import (ShowSnapshot, ShowProjectEdit, ShowTemplateImport, ShowPlaylistImport,
                      ShowControl, ShowUndo, ShowFrame, ShowProject, ShowPlayerEdit, ShowTemplate, PreparedTemplate)
+from .track_timing import TrackTiming
 
 
 def routes(server):
@@ -31,6 +32,13 @@ def routes(server):
     @api.get('', response_model=ShowSnapshot)
     async def get_show(current=Depends(player)):
         return JSONResponse(to_json(current.snapshot()))
+
+    @api.get('/tracks/{trackId}/timing', response_model=TrackTiming | None)
+    async def get_track_timing(trackId: str, current=Depends(player)):
+        track = next((track for track in current.project.tracks if track.id == trackId), None)
+        if track is None:
+            raise HTTPException(404, 'Unknown track')
+        return current.offline_pipeline.timing(track)
 
     @api.put('', response_model=ShowSnapshot)
     async def replace_show(body: ShowProjectEdit, current=Depends(player)):

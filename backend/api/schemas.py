@@ -24,7 +24,7 @@ class Endpoint(Model):
 
 
 class ReductionTransform(Model):
-    kind: Literal['average', 'median', 'min', 'max', 'sum']
+    kind: Literal['average', 'median', 'min', 'max', 'first', 'sum', 'product', 'divide', 'standard_deviation', 'nonzero_count']
     axes: list[int] | None = None
 
 
@@ -58,13 +58,30 @@ class ThresholdTransform(Model):
     cutoff: Finite
 
 
+class PeakFilterTransform(Model):
+    kind: Literal['peak_filter']
+    axis: int = -1
+    peaks: Annotated[int, Field(ge=1, le=4096)] | None = None
+    neighbors: int = Field(default=1, ge=1)
+
+
 class PowerTransform(Model):
     kind: Literal['power']
     exponent: Finite
 
 
+class DifferenceTransform(Model):
+    kind: Literal['difference']
+    abs: bool = True
+
+
 class SpectrumTransform(Model):
-    kind: Literal['log1p', 'unit_sum', 'standard_deviation', 'nonzero_count']
+    kind: Literal['log1p', 'unit_sum', 'abs', 'round']
+
+
+class NormalizeTransform(Model):
+    kind: Literal['normalize']
+    axis: int = -1
 
 
 class ReshapeTransform(Model):
@@ -82,11 +99,28 @@ class ReverseTransform(Model):
     axis: int
 
 
+class SortTransform(Model):
+    kind: Literal['sort']
+    axis: int = -1
+
+
+class IndexTransform(Model):
+    kind: Literal['argmin', 'argsort', 'argmax']
+    axis: int = -1
+
+
+class InterpolatePeakTransform(Model):
+    kind: Literal['interpolate_peak']
+    axis: int = -1
+
+
 class WindowTransform(Model):
     kind: Literal['window']
-    start: int = Field(default=0, ge=-1999, le=1000)
-    end: int = Field(default=0, ge=-1000, le=1000)
+    start: int = 0
+    end: int = 0
+    mode: Literal['difference'] | None = Field(default=None, exclude_if=lambda value: value is None)
     initial: Finite = 0
+    axis: int | None = Field(default=None, exclude_if=lambda value: value is None)
     frameSource: Endpoint = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='before')
@@ -102,14 +136,19 @@ class WindowTransform(Model):
 
     @model_validator(mode='after')
     def validate_range(self):
-        if not 1 <= self.end - self.start + 1 <= 1000:
+        if self.mode == 'difference':
+            if not (-10000 <= self.start <= 0 <= self.end <= 10000):
+                raise ValueError('Window difference needs a range containing frame 0 within ±10,000 frames')
+        elif not (-1999 <= self.start <= self.end <= 1000 and self.end >= -1000
+                  and self.end - self.start < 1000):
             raise ValueError('A Window needs an ordered range containing 1 to 1000 frames')
         return self
 
 
 TransformSteps = Annotated[list[Annotated[
     ReductionTransform | RemapTransform | SliceTransform | ReshapeTransform | TransposeTransform |
-    ReverseTransform | WindowTransform | SelectTransform | ClipTransform | ThresholdTransform | PowerTransform | SpectrumTransform,
+    ReverseTransform | WindowTransform | SelectTransform | ClipTransform | ThresholdTransform | PowerTransform | SpectrumTransform |
+    NormalizeTransform | PeakFilterTransform | DifferenceTransform | SortTransform | IndexTransform | InterpolatePeakTransform,
     Field(discriminator='kind')]], Field(max_length=16)]
 OutputTransforms = dict[str, TransformSteps]
 
@@ -124,6 +163,12 @@ class TransformGroup(Model):
 TransformGroups = Annotated[list[TransformGroup], Field(max_length=32)]
 
 
+class IndexedTimingBinding(Model):
+    axis: int
+    starts: Endpoint
+    frameMs: Endpoint
+
+
 class GraphNode(Model):
     # The runtime fills position and parameters on every node it holds, so responses always carry them.
     model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
@@ -134,6 +179,7 @@ class GraphNode(Model):
     subgraph: "SubgraphDefinition" = Field(default=None, exclude_if=lambda value: value is None)
     transforms: OutputTransforms = Field(default=None, exclude_if=lambda value: not value)
     transformGroups: TransformGroups = Field(default=None, exclude_if=lambda value: not value)
+    playbackTiming: dict[str, IndexedTimingBinding] = Field(default=None, exclude_if=lambda value: not value)
 
 
 class Connection(Model):
@@ -226,6 +272,7 @@ class PortDescriptor(Model):
     shape: list[int]
     accepts: list[int] = None
     acceptsShapes: list[list[int]] = None
+    acceptsEmpty: bool = None
     adaptiveShape: bool = None
     variadic: bool = None
     scalarBroadcast: int = None
@@ -239,6 +286,7 @@ class NodeDescriptor(Model):
     warning: str = None
     transforms: OutputTransforms = Field(default_factory=dict, exclude_if=lambda value: not value)
     transformGroups: TransformGroups = Field(default=None, exclude_if=lambda value: not value)
+    transformStepShapes: dict[str, list[list[int]]] = Field(default_factory=dict, exclude_if=lambda value: not value)
     workspaceSide: Literal["left", "right"] = None
     managedBy: str = None
     managedRoute: str = None
@@ -263,7 +311,7 @@ class GraphState(Snapshot):
 # --- Catalog: how the editor presents each node type ----------------------------------------------------
 
 ControlKind = Literal["port", "slider", "switch", "select", "segmented", "axis", "text", "color", "interval", "array", "shape", "number-list",
-                      "curve", "reference", "node-reference", "sequence", "expression", "clustering", "blend", "stack", "managed"]
+                      "curve", "reference", "node-reference", "sequence", "expression", "clustering", "blend", "stack", "table_mapping", "offline-result", "managed"]
 Scale = Literal["linear", "logarithmic"]
 
 
@@ -304,7 +352,7 @@ class FieldUi(Model):
 
 
 class ViewUi(Model):
-    kind: Literal["bars", "history", "waveform", "color", "lights", "trigger", "meter", "playlist", "clustering", "scatter", "angle", "segment-groups", "note-circle"]
+    kind: Literal["bars", "count-bars", "history", "waveform", "track-waveform", "segmented-array", "color", "lights", "trigger", "meter", "playlist", "clustering", "scatter", "angle", "segment-groups", "note-circle"]
     data: str = None
     colors: str = None
     status: str = None
@@ -316,6 +364,7 @@ class ViewUi(Model):
     xScale: Scale = None
     xMinField: str = None
     xMaxField: str = None
+    frameAxis: Literal[0] = None
 
     @model_validator(mode='after')
     def validate_scatter_ports(self):

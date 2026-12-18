@@ -28,7 +28,7 @@ export function RoomPreview() {
       </div>
       {runtime && (
         <RoomRuntimeContext value={runtime}>
-          <RoomContext value={{ elements, previewLighting: liveOnly }}>
+          <RoomContext value={{ elements, previewLighting: liveOnly, environment: room?.environment ?? "indoor" }}>
             <Canvas
               frameloop="demand"
               dpr={1}

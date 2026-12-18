@@ -19,7 +19,7 @@ def chains(spec):
 class Request:
     player: str
     ancestors: frozenset
-    source: str
+    port: str
     prefix: list
     end: int
 
@@ -36,15 +36,14 @@ class Lookahead:
 
     def plan(self, specs, dependencies):
         requests, clocks, local = {}, {}, {}
-        window_chains = {
-            owner: [chain for chain in chains(spec) if any(step['kind'] == 'window' for step in chain[2])]
-            for owner, spec in specs.items()
-        }
+        window_chains = {owner: list(chains(spec)) for owner, spec in specs.items()}
+        window_chains = {owner: owner_chains for owner, owner_chains in window_chains.items()
+                         if any(step['kind'] == 'window' for _, _, steps in owner_chains for step in steps)}
         microphones = set()
         for name in nx.topological_sort(dependencies):
             if specs[name]['type'] == 'StreamMic' or any(source in microphones for source in dependencies.predecessors(name)):
                 microphones.add(name)
-        if not any(window_chains.values()):
+        if not window_chains:
             return requests, clocks, {}, microphones
         # The player publishes PCM independently of its constructor inputs.
         graph = dependencies.copy()
@@ -52,16 +51,19 @@ class Lookahead:
         for player in players:
             graph.remove_edges_from(list(graph.in_edges(player)))
         for owner, owner_chains in window_chains.items():
-            if not owner_chains:
-                continue
             ancestors = frozenset(nx.ancestors(graph, owner) | {owner})
             sources = players & ancestors
             if len(sources) == 1:
                 clocks[owner] = next(iter(sources))
+            horizons = {}
             for port, source, steps in owner_chains:
-                horizon = 0
+                horizon = horizons.get(source, 0)
                 for index, step in enumerate(steps):
-                    if step['kind'] != 'window' or step['end'] <= 0:
+                    if step['kind'] != 'window':
+                        continue
+                    if step.get('mode') == 'difference':
+                        raise ValueError(f'{owner}.{port} can only use Window difference offline')
+                    if step['end'] <= 0:
                         continue
                     if owner in microphones:
                         raise ValueError(f'{owner}.{port} cannot use positive Window offsets with live microphone input')
@@ -75,10 +77,10 @@ class Lookahead:
                         node_type = specs[name]['type']
                         if not self.runtime.catalog.classes[node_type].can_lookahead():
                             raise ValueError(f'{owner}.{port} cannot look ahead through {name} ({node_type})')
-                    requests[owner, port, index] = Request(player, ancestors, source, steps[:index], step['end'])
+                    requests[owner, port, index] = Request(player, ancestors, port, steps[:index], step['end'])
                     horizon += step['end']
-                if horizon:
-                    local[owner] = max(local.get(owner, 0), horizon)
+                horizons[port] = horizon
+            local[owner] = max(horizons.values())
 
         upstream = {}
         for name in reversed(list(nx.topological_sort(graph))):
@@ -136,8 +138,19 @@ class Lookahead:
                 for name in ('audio_in', 'sample_rate_in', 'enqueue_token', 'user_callback'):
                     spec['parameters'].pop(name, None)
             if spec['id'] == owner:
-                spec['transforms'] = {request.source: request.prefix} if request.prefix else {}
-                spec['transformGroups'] = []
+                groups = spec.get('transformGroups', [])
+                required = {request.port}
+                for group in reversed(groups):
+                    if group['id'] in required:
+                        required.add(group['source'])
+                spec['transforms'] = {
+                    port: request.prefix if port == request.port else steps
+                    for port, steps in spec.get('transforms', {}).items() if port in required
+                }
+                spec['transformGroups'] = [
+                    {**group, 'steps': request.prefix} if group['id'] == request.port else group
+                    for group in groups if group['id'] in required
+                ]
             specs.append(spec)
         connections = [edge for edge in self.runtime._connections
                        if edge['source']['nodeId'] in request.ancestors
@@ -171,7 +184,7 @@ class Branch:
         self.close()
         self.runtime = type(self.parent)(self.parent.catalog, preview=True, replay=True)
         try:
-            self.runtime.load(self.graph)
+            self.runtime.load(self.graph, offline_outputs=self.parent.offline_outputs)
         except Exception:
             self.close()
             raise
@@ -194,7 +207,7 @@ class Branch:
             if errors:
                 raise ValueError(f"Lookahead {errors[0]['nodeId']}: {errors[0]['message']}")
             if frame >= first:
-                value = self.runtime.element(self.owner, self.request.source).value
+                value = self.runtime.element(self.owner, self.request.port).value
                 if np.shape(value) != shape:
                     raise ValueError('Lookahead changed the Window input shape')
                 self.values[frame] = np.array(value, copy=True)

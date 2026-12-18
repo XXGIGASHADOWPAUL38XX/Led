@@ -19,7 +19,8 @@ from .protocol import MAX_BYTES, decode, encode, event
 from .rest import routes
 from .router import Router
 from .schemas import CatalogNode, Model
-from .templates import TemplateLibrary
+from .templates import TEMPLATE_ROOT, TemplateLibrary
+from .offline import routes as offline_routes
 from .assets import AssetRepository, SavedRoom, SavedPlayer, routes as asset_routes
 from .sequencer.projects import RoomProjects
 from .sequencer.players import RoomPlayers
@@ -60,19 +61,25 @@ class Session:
 
 
 class Server:
-    def __init__(self, runtime, *, templates=None, projects=None):
+    def __init__(self, runtime, *, templates=None, projects=None, offline=False):
         self.runtime = runtime
         self.sessions = set()
         self.catalog = Catalog(runtime.catalog.classes)
         self.templates = TemplateLibrary() if templates is None else templates
-        self.room_assets = AssetRepository(self.templates.directory / "rooms", SavedRoom, "room", ".ledroom")
-        self.player_assets = AssetRepository(self.templates.directory / "players", SavedPlayer, "player", ".ledplayer")
+        self.offline = offline
+        if not offline:
+            runtime.catalog.offline_library = (TemplateLibrary(offline=True) if self.templates.root == TEMPLATE_ROOT
+                                               else TemplateLibrary(self.templates.root / 'offline_node', offline=True))
+        self.room_assets = AssetRepository(self.templates.root / "rooms", SavedRoom, "room", ".ledroom")
+        self.player_assets = AssetRepository(self.templates.root / "players", SavedPlayer, "player", ".ledplayer")
         self.room_players = RoomPlayers(runtime, self.templates, projects)
-        for asset_id in sorted(self.room_assets.paths()):
-            self.room_players.register(self.room_assets.read(asset_id).room)
-        self.room_players.load_projects()
-        self.sequencer = self.room_players.get("default")
-        self.handlers = Handlers(runtime, self.broadcast, lambda: {**runtime.players, **{key: node for player in self.room_players.instances.values() for key, node in player.music.owned.items()}})
+        if not offline:
+            for asset_id in sorted(self.room_assets.paths()):
+                self.room_players.register(self.room_assets.read(asset_id).room)
+            self.room_players.load_projects()
+        self.sequencer = None if offline else self.room_players.get("default")
+        self.handlers = Handlers(runtime, self.broadcast, lambda: {**runtime.players, **{key: node for player in self.room_players.instances.values() for key, node in player.music.owned.items()}},
+                                 activate_room=None if offline else self.room_players.active)
         self.router = Router(self.handlers)
 
     async def broadcast(self, message):
@@ -104,7 +111,8 @@ class Server:
     async def greet(self, session):
         """A new session starts from the current state; commands are never replayed."""
         await session.send(event("graph.snapshot", self.runtime.snapshot(), self.runtime.revision))
-        await session.send(event('show.snapshot', self.sequencer.snapshot(), self.runtime.revision))
+        if self.sequencer is not None:
+            await session.send(event('show.snapshot', self.sequencer.snapshot(), self.runtime.revision))
         await session.send(event("history.update", {"canUndo": bool(self.router.history.entries)}, self.runtime.revision))
         await session.send(event("jev.update", self.router.generation.state, self.runtime.revision))
         if self.router.generation.preview is not None:
@@ -116,6 +124,8 @@ class Server:
             message = decode(packet.get("bytes"))
             request_id = message.get("requestId")
             if message['type'] == 'show.watch':
+                if self.offline:
+                    raise ValueError('Playback belongs to the online workspace')
                 watch = ShowWatch.model_validate(message.get('payload', {}))
                 session.player_room = watch.roomId
                 self.room_players.get(watch.roomId)
@@ -139,7 +149,7 @@ class Server:
                      and manages_analysis(self.runtime, analysis_hop(self.runtime)))
             if owned:
                 drain_signals()
-            else:
+            elif not self.offline:
                 for error in self.runtime.tick():
                     await self.broadcast(event("error", {**error, "processing": True}, self.runtime.revision))
             for player in list(self.room_players.instances.values()):
@@ -184,42 +194,68 @@ class Health(Model):
 
 
 def create_app(server):
+    offline_server = None
+    if server is not None:
+        from backend.nodes.offline.graph_runtime import OfflineRuntime
+        from backend.nodes.offline.runtime import catalog, initial_graph
+        templates = server.runtime.catalog.offline_library
+        runtime = OfflineRuntime(catalog(), preview=True, replay=True)
+        runtime.load(initial_graph())
+        offline_server = Server(runtime, templates=templates, offline=True)
+
     @asynccontextmanager
     async def lifespan(app):
-        processing = asyncio.create_task(server.processing())
+        services = (server, offline_server)
+        processing = [asyncio.create_task(service.processing()) for service in services]
         try:
             yield
         finally:
-            processing.cancel()
-            with suppress(asyncio.CancelledError):
-                await processing
-            await server.router.generation.cancel()
-            server.room_players.close()
-            server.runtime.close()
+            for task in processing:
+                task.cancel()
+            await asyncio.gather(*processing, return_exceptions=True)
+            for service in services:
+                await service.router.generation.cancel()
+                service.room_players.close()
+                service.runtime.close()
 
-    app = FastAPI(title="LED backend", version="1", lifespan=lifespan, generate_unique_id_function=lambda route: route.name)
+    app = FastAPI(title="LED backend", version="1", lifespan=lifespan,
+                  generate_unique_id_function=lambda route: f'offline_{route.name}'
+                  if route.path.startswith('/offline/') else route.name)
     app.add_middleware(CORSMiddleware, allow_origin_regex=LOCAL_ORIGIN, allow_methods=["*"], allow_headers=["*"],
-                       expose_headers=["X-Revision"])
+                       expose_headers=["X-Revision", "X-Template-Id"])
 
     @app.get("/api/v1/health")
     async def health() -> Health:
         return Health(status="ok", revision=server.runtime.revision)
 
+    def catalog_response(request, service):
+        # The catalog only changes with the backend code: clients revalidate and usually get a bodiless 304.
+        headers = {"ETag": service.catalog.etag, "Cache-Control": "no-cache"}
+        if request.headers.get("if-none-match") == service.catalog.etag:
+            return Response(status_code=304, headers=headers)
+        return Response(service.catalog.body, media_type="application/json", headers=headers)
+
     @app.get("/api/v1/catalog", response_model=list[CatalogNode], response_model_exclude_none=True)
     async def catalog(request: Request):
-        # The catalog only changes with the backend code: clients revalidate and usually get a bodiless 304.
-        headers = {"ETag": server.catalog.etag, "Cache-Control": "no-cache"}
-        if request.headers.get("if-none-match") == server.catalog.etag:
-            return Response(status_code=304, headers=headers)
-        return Response(server.catalog.body, media_type="application/json", headers=headers)
+        return catalog_response(request, server)
+
+    @app.get("/offline/api/v1/catalog", response_model=list[CatalogNode], response_model_exclude_none=True)
+    async def offline_catalog(request: Request):
+        return catalog_response(request, offline_server)
 
     app.include_router(routes(server))
+    app.include_router(routes(offline_server, offline=True), prefix='/offline')
+    app.include_router(offline_routes(server, offline_server))
     app.include_router(sequencer_routes(server))
     app.include_router(asset_routes(server))
 
     @app.websocket("/ws")
     async def stream(socket: WebSocket):
         await server.connect(socket)
+
+    @app.websocket("/offline/ws")
+    async def offline_stream(socket: WebSocket):
+        await offline_server.connect(socket)
 
     app.openapi = lambda: document(app)
     return app
@@ -238,7 +274,7 @@ def main():
     ], "connections": [{"id": "buffer-amplitudes", "source": {"nodeId": "buffer-1", "element": "data"},
                         "target": {"nodeId": "amplitudes-1", "element": "buffer"}}]})
     templates = TemplateLibrary()
-    projects = RoomProjects(templates.directory / '.active-players')
+    projects = RoomProjects(templates.root / '.active-players')
     server = Server(runtime, templates=templates, projects=projects)
     if server.room_players.rooms["default"].fixtures:
         runtime.load(runtime.graph, room_id="default")

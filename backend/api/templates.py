@@ -6,15 +6,21 @@ from .schemas import TemplateEntry, TemplateMetadata, NodeAsset
 from .assets import AssetRepository
 
 
+TEMPLATE_ROOT = Path(__file__).resolve().parents[1] / 'templates'
+
+
 class TemplateLibrary(AssetRepository[NodeAsset]):
-    def __init__(self, directory=None, initial=None):
-        root = Path(__file__).resolve().parents[2]
-        super().__init__(Path(directory) if directory is not None else root / 'backend/templates', NodeAsset, 'template', '.led')
-        self.initial = Path(initial) if initial is not None else root / 'frontend/public/templates/init_template.led'
+    def __init__(self, directory=None, initial=None, *, offline=False):
+        self.offline = offline
+        self.root = TEMPLATE_ROOT if directory is None else Path(directory)
+        name = 'offline_node' if offline else 'node_templates'
+        folder = self.root / name if directory is None else self.root
+        super().__init__(folder, NodeAsset, 'template', '.led')
+        self.initial = Path(initial) if initial is not None else TEMPLATE_ROOT / 'node_templates/init_template.led'
 
     def _paths(self):
         paths = {path.name: path for path in self.directory.glob('*.led') if path.is_file()}
-        if self.initial.is_file():
+        if not self.offline and self.initial.is_file():
             paths.setdefault(self.initial.name, self.initial)
         return paths
 

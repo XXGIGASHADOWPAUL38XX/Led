@@ -15,6 +15,18 @@ export function RoomElementsPanel() {
     >
       <h2 className="text-sm font-semibold">Room elements</h2>
       <AddRoomElement />
+      {room && (
+        <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          Open-air venue
+          <Switch
+            checked={room.environment === "outdoor"}
+            disabled={saving}
+            onCheckedChange={(open) => {
+              void save((current) => ({ ...current, environment: open ? "outdoor" : "indoor" })).catch(() => {});
+            }}
+          />
+        </label>
+      )}
       <FixtureGroupsEditor />
       {room?.fixtures.some((fixture) => !grouped.has(fixture.id)) && (
         <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">

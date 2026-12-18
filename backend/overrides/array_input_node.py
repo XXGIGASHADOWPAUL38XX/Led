@@ -25,6 +25,8 @@ class ArrayInputNode(CNode):
         elif element._value_source is None:
             element.value = np.asarray(element.value)
         self.pending_terminals[name]['adaptiveShape'] = True
+        if self.minimum_dimension == 0:
+            self.pending_terminals[name]['acceptsEmpty'] = True
         self.bind_size('shape', **{name: None})
         if self.preserves_shape:
             self.bind_size('shape', **{output_name: None})

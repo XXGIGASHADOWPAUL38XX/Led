@@ -25,7 +25,7 @@ export function AssetLibraryTable({
           <th scope="col">Name</th>
           <th scope="col">Author</th>
           {kind !== "players" && <th scope="col">Genre</th>}
-          {kind !== "rooms" && <th scope="col">Room</th>}
+          {(kind === "nodes" || kind === "players") && <th scope="col">Room</th>}
         </tr>
       </thead>
       <tbody>
@@ -44,7 +44,7 @@ export function AssetLibraryTable({
             </td>
             <td>{metadata.author ?? "—"}</td>
             {kind !== "players" && <td>{metadata.genre ?? "—"}</td>}
-            {kind !== "rooms" && (
+            {(kind === "nodes" || kind === "players") && (
               <td>{rooms.find((room) => room.id === metadata.roomId)?.name ?? metadata.roomId ?? "Choose on load"}</td>
             )}
           </tr>

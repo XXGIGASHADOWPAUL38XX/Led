@@ -7,9 +7,9 @@ import numpy as np
 
 from backend.api.protocol import decode
 from backend.api.runtime import Runtime
-from backend.nodes.stream.stream_player_node import StreamPlayerNode
+from backend.nodes.online.stream.stream_player_node import StreamPlayerNode
 
-TEMPLATE = Path(__file__).resolve().parents[2] / 'templates' / 'template5.led'
+TEMPLATE = Path(__file__).resolve().parents[2] / 'templates' / 'node_templates' / 'template5.led'
 
 
 class Template5Tests(unittest.TestCase):

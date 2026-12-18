@@ -1,14 +1,14 @@
 import numpy as np
 from config import DELAY_UPDATE
-from backend.nodes.pipelines.amplitudes.linear_amplitude_transformer_node import LinearAmplitudesTransformerNode
-from backend.nodes.pipelines.visual.rgba_pipeline import RGBAPipelineNode
+from backend.nodes.online.pipelines.amplitudes.linear_amplitude_transformer_node import LinearAmplitudesTransformerNode
+from backend.nodes.online.pipelines.visual.rgba_pipeline import RGBAPipelineNode
 from backend.updatable.updatable import audio_updatable_objects, visual_updatable_objects
-from backend.nodes.buffer import BufferNode
+from backend.nodes.online.buffer import BufferNode
 from backend.overrides.CNode import CNode
-from backend.nodes.pipelines import AmplitudesNode
-from backend.nodes.rainbow import RainbowNode
-from backend.nodes.stream import StreamMicNode
-from backend.nodes.visual.leds_node import LedsNode
+from backend.nodes.online.pipelines import AmplitudesNode
+from backend.nodes.online.rainbow import RainbowNode
+from backend.nodes.online.stream import StreamMicNode
+from backend.nodes.online.visual.leds_node import LedsNode
 
 def build_nodes():
 

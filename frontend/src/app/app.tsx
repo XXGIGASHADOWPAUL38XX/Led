@@ -1,9 +1,15 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
 
-const WorkspacePage = lazy(() => import("@/features/graph/workspace-page"));
+const OnlineWorkspace = lazy(() => import("@/features/online/online-workspace-page"));
+const OfflineWorkspace = lazy(() => import("@/features/offline/offline-workspace-page"));
 const SequencerPage = lazy(() => import("@/features/sequencer/sequencer-page"));
 const RoomPage = lazy(() => import("@/features/room/room-page"));
+
+function OnlineRedirect() {
+  const { hash, search, state } = useLocation();
+  return <Navigate to={{ pathname: "/node/online", hash, search }} state={state} replace />;
+}
 
 export default function App() {
   return (
@@ -17,7 +23,9 @@ export default function App() {
       >
         <Routes>
           <Route path="/" element={<Navigate to="/player" replace />} />
-          <Route path="/node" element={<WorkspacePage />} />
+          <Route path="/node" element={<OnlineRedirect />} />
+          <Route path="/node/online" element={<OnlineWorkspace />} />
+          <Route path="/node/offline" element={<OfflineWorkspace />} />
           <Route path="/player" element={<SequencerPage />} />
           <Route path="/sequencer" element={<SequencerPage />} />
           <Route path="/room" element={<RoomPage />} />

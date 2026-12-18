@@ -97,7 +97,7 @@ class ShapeCompiler:
         if port in self.shapes:
             expected = self.shapes[port]
             if expected != shape:
-                raise ValueError(f'{port[0]}.{port[1]} has conflicting shapes {expected} and {shape}')
+                raise ValueError(f'{port[0]}.{port[1]} is incompatible with its connection: conflicting shapes {expected} and {shape}')
         else:
             self.shapes[port] = shape
             self.pending.append(port)

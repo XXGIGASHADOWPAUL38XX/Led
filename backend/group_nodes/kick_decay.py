@@ -4,12 +4,12 @@ from config import FFT_SIZE
 from backend.components.elements import AnalysableElement
 from backend.components.elements.element_value import ElementValue
 from backend.enums.gradiant.trigger_mode import TriggerMode
-from backend.nodes.group_node import GroupNode
-from backend.nodes.pipelines.auditory.filter.low_filter import LowFilterPipelineNode
-from backend.nodes.pipelines.auditory.rms import RMSPipelineNode
-from backend.nodes.trigger.trigger import TriggerNode
-from backend.nodes.window.window import WindowNode
-from backend.nodes.windows_fcts.decreasing_avg_window_fct import DecreasingAvgWindowFct
+from backend.nodes.online.group_node import GroupNode
+from backend.nodes.online.pipelines.auditory.filter.low_filter import LowFilterPipelineNode
+from backend.nodes.online.pipelines.auditory.rms import RMSPipelineNode
+from backend.nodes.online.trigger.trigger import TriggerNode
+from backend.nodes.online.window.window import WindowNode
+from backend.nodes.online.windows_fcts.decreasing_avg_window_fct import DecreasingAvgWindowFct
 
 class KickDecayNode(GroupNode):
     """Detect low-frequency attacks and produce a decaying intensity signal.

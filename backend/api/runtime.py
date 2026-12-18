@@ -9,12 +9,13 @@ from pydantic import TypeAdapter
 
 from backend.registry.catalog import NodeCatalog, preview_nodes
 from backend.components.elements.element import Element
-from backend.components.elements.signal import drain_signals
+from backend.components.elements.signal import drain_signals, isolated_signals
 from backend.components.elements.parameters import DataElement, ArrayElement, SequenceElement, Parameter, NodeReferenceElement, ReferenceElement
 from backend.overrides.CNode import CNode
 from backend.components.elements.node_selector.node_selector import NodeSelector
 from backend.transforms.chain import TransformOutput
-from backend.transforms.lookahead import Lookahead
+from backend.transforms.lookahead import Lookahead, chains
+from backend.transforms.online.window import stream_window
 from .cluster_seeds import ClusterSeeds
 from .protocol import encode
 from .fixture_group_routing import fixture_group_connections
@@ -32,6 +33,8 @@ class Runtime:
         self.catalog = catalog if catalog is not None else NodeCatalog()
         self.room_bindings = {}
         self.room_binding = None
+        self.room_offline_outputs = {}
+        self.offline_outputs = None
         self.preview = preview
         self.replay = replay
         self.lookahead = Lookahead(self)
@@ -105,16 +108,14 @@ class Runtime:
         node_id = spec["id"]
         groups = spec.get("transformGroups", [])
         ports = node.pending_terminals
-        group_ids = {group["id"] for group in groups}
-        if len(group_ids) != len(groups) or group_ids.intersection(ports):
+        labels = {group["id"]: group["name"] for group in groups}
+        if len(labels) != len(groups) or labels.keys() & ports.keys():
             raise ValueError(f"{node_id} transform group outputs must have unique IDs")
-        base_outputs = {name for name, options in ports.items() if options["io"] == "out" and not options.get("internal")}
-        chains = [(port, port, chain) for port, chain in spec.get("transforms", {}).items()]
-        chains.extend((group["id"], group["source"], group["steps"]) for group in groups)
+        available = {name for name, options in ports.items() if options["io"] == "out" and not options.get("internal")}
         scheduled = []
-        for name, source_name, chain in chains:
-            if source_name not in base_outputs:
-                raise ValueError(f"{node_id}.{source_name} must be a base output to apply transforms")
+        for name, source_name, chain in chains(spec):
+            if source_name not in available:
+                raise ValueError(f"{node_id}.{name} requires a node output or an earlier transform group, got {source_name}")
             output = node.output_transforms.get(name)
             try:
                 if output is None:
@@ -126,7 +127,9 @@ class Runtime:
                 compiler.observe_output(node_id, name, output.output.value.shape)
             except (ValueError, KeyError) as error:
                 raise ValueError(f"{node_id}.{name} transform: {error}") from error
-        ports.update({group["id"]: {"io": "out", "label": group["name"]} for group in groups})
+            if name in labels:
+                ports[name] = {"io": "out", "label": labels[name]}
+                available.add(name)
         node.transform_groups = groups
         return scheduled
 
@@ -140,15 +143,21 @@ class Runtime:
             return self._resolve(reference, live)
 
         output = TransformOutput(
-            source, source.name if name == source_name else name, chain, resolve,
-            lambda: self.lookahead.clock(node.name()),
-            lambda index, start, end, shape, initial: self.lookahead.frames(
-                (node.name(), name, index), start, end, shape, initial),
+            source, source.name if name == source_name else name, chain,
+            lambda spec, shape, index: self._window(node.name(), name, spec, shape, index, resolve),
         )
         node.output_transforms[name] = output
         return output
 
-    def _build(self, graph, connections, reuse=True):
+    def _plan_windows(self, specs, dependencies):
+        return self.lookahead.plan(specs, dependencies)
+
+    def _window(self, node_id, port, spec, shape, index, resolve):
+        return stream_window(spec, shape, index, resolve, lambda: self.lookahead.clock(node_id),
+                             lambda step, start, end, shape, initial: self.lookahead.frames(
+                                 (node_id, port, step), start, end, shape, initial))
+
+    def _build(self, graph, connections, reuse=True, reuse_stream_player=True):
         specs = {item["id"]: item for item in graph["nodes"]}
         if len(specs) != len(graph["nodes"]) or any(not key or type(key) is not str for key in specs):
             raise ValueError("Node IDs must be unique nonempty strings")
@@ -192,7 +201,7 @@ class Runtime:
             raise ValueError("A subgraph input references an unknown node")
         if not nx.is_directed_acyclic_graph(dependencies):
             raise ValueError("Graph connections and constructor references must be acyclic")
-        lookahead = self.lookahead.plan(specs, dependencies)
+        lookahead = self._plan_windows(specs, dependencies)
         compiler = ShapeCompiler(self.catalog, specs, connections, self.inputs)
         broadcast_sources = {}
 
@@ -214,7 +223,7 @@ class Runtime:
                 index.setdefault(edge["target"]["nodeId"], []).append(edge)
         created = []
         try:
-            with preview_nodes() as (audio_updates, visual_updates):
+            with isolated_signals(), preview_nodes() as (audio_updates, visual_updates):
                 for node_id in nx.topological_sort(dependencies):
                     spec = specs[node_id]
                     fitted = compiler.inferred(node_id, spec["parameters"])
@@ -223,7 +232,8 @@ class Runtime:
                     incoming = incoming_by_node.get(node_id, ())
                     old_incoming = old_incoming_by_node.get(node_id, ())
                     unchanged = (reuse or self.room_binding is not None and node_id == self.room_binding.node_id) and old is not None and node_id in self.nodes and old["type"] == spec["type"] and self._parameter_key(old) == self._parameter_key(spec)
-                    if unchanged and fitted == self.nodes[node_id].compiled_sizes and modes == self.nodes[node_id].shape_modes and incoming == old_incoming and all(live[source] is self.nodes.get(source) for source in dependencies.predecessors(node_id)):
+                    can_reuse = unchanged and (reuse_stream_player or spec["type"] != "StreamPlayer")
+                    if can_reuse and fitted == self.nodes[node_id].compiled_sizes and modes == self.nodes[node_id].shape_modes and incoming == old_incoming and all(live[source] is self.nodes.get(source) for source in dependencies.predecessors(node_id)):
                         live[node_id] = self.nodes[node_id]
                         updates_by_node[node_id] = self.updates_by_node[node_id]
                         for name, output in live[node_id].output_transforms.items():
@@ -346,12 +356,16 @@ class Runtime:
         elif target is not None and type(output) is not type(target):
             raise ValueError("Incompatible element types")
 
-    def load(self, graph, *, replace=False, room_id=None, binding=None):
-        graph = deepcopy(graph)
+    def _migrate_graph(self, graph):
         for spec in list(graph['nodes']):
-            spec['type'] = self.catalog.aliases.get(spec['type'], spec['type'])
-            if spec['type'] in self.catalog.classes:
-                self.catalog.classes[spec['type']].migrate_graph(spec, graph)
+            node_type = self.catalog.aliases.get(spec['type'], spec['type'])
+            if node_type in self.catalog.classes:
+                self.catalog.classes[node_type].migrate_graph(spec, graph)
+            spec['type'] = node_type
+
+    def load(self, graph, *, replace=False, room_id=None, binding=None, offline_outputs=None):
+        graph = deepcopy(graph)
+        self._migrate_graph(graph)
         if binding is None:
             binding = self.room_bindings[room_id] if room_id is not None else self.room_binding
         if binding is not None:
@@ -367,7 +381,16 @@ class Runtime:
                 if cls is not None and cls.room_only and (binding is None or not binding.owns(spec["id"])):
                     raise ValueError("Add this fixture in /room")
         connections = fixture_group_connections(graph, self.catalog)
-        live, updates_by_node, broadcasts, broadcast_shapes, lookahead = self._build(graph, connections, reuse=not replace)
+        if binding is not None:
+            offline_outputs = self.room_offline_outputs.get(binding.id)
+        previous_outputs = self.offline_outputs
+        self.offline_outputs = offline_outputs
+        try:
+            live, updates_by_node, broadcasts, broadcast_shapes, lookahead = self._build(
+                graph, connections, reuse=not replace, reuse_stream_player=previous_outputs == offline_outputs)
+        except BaseException:
+            self.offline_outputs = previous_outputs
+            raise
         self.room_binding = binding
         previous = self.nodes
         for node_id, node in previous.items():
@@ -401,6 +424,18 @@ class Runtime:
     def rebind_room(self, binding):
         graph = binding.project_fixtures(deepcopy(self.graph), self.room_binding.managed_specs())
         return self.load(graph, binding=binding)
+
+    def set_room_offline_outputs(self, room_id, ports):
+        previous = self.room_offline_outputs.get(room_id)
+        if previous == ports:
+            return
+        self.room_offline_outputs[room_id] = ports
+        try:
+            if self.room_binding is not None and self.room_binding.id == room_id:
+                self.load(self.graph)
+        except BaseException:
+            self.room_offline_outputs[room_id] = previous
+            raise
 
     def room_owns(self, node_id):
         return self.room_binding is not None and self.room_binding.owns(node_id)
@@ -520,7 +555,7 @@ class Runtime:
             element = self.element(node_id, name)
             if element._value_source is not None:
                 continue
-            value = element.value
+            value = self._describe_value(element.value)
             specs[node_id].setdefault("parameters", {})[name] = value
             self.lookahead.invalidate(node_id)
             changes.append({"nodeId": node_id, "element": name, "value": value, "node": self.describe(self.nodes[node_id])})
@@ -576,6 +611,7 @@ class Runtime:
         return {"id": node.name(), "type": node.nodeName, "elements": result, **node.child_descriptors(),
                 **({"transforms": transforms} if transforms else {}),
                 **({"transformGroups": node.transform_groups} if groups else {}),
+                **({"transformStepShapes": steps} if (steps := node.transform_step_shapes()) else {}),
                 **({"warning": warning} if warning else {}),
                 **({"microphoneInput": True} if node.name() in self.lookahead.microphone_inputs else {}),
                 **({"lookaheadFrames": frames} if (frames := self.lookahead.upstream.get(node.name())) else {}),
@@ -583,7 +619,7 @@ class Runtime:
                 **({"displayName": fixture_name} if fixture_name is not None else {}),
                 **({"managedBy": self.room_binding.id, "managedRoute": f"/room#{self.room_binding.id}"} if managed else {}),
                 "ports": [{"name": key, "direction": options["io"], "shape": list(np.shape(port.value)),
-                           **({"displayName": options["label"]} if key in groups else {}),
+                           **({"displayName": options["label"]} if "label" in options else {}),
                            **({"transformable": True} if key not in groups and not managed and options["io"] == "out" and
                               np.asarray(port.value).dtype.kind in "biuf" else {}),
                            **({"adaptiveShape": True} if not managed and (options.get("adaptiveShape") or key in node.adaptive_outputs) else {}),
@@ -591,6 +627,7 @@ class Runtime:
                            **({"scalarBroadcast": int(np.prod(shape))}
                               if (shape := self._broadcast_shapes.get((node.name(), key))) is not None else {}),
                            **({"acceptsShapes": options["acceptsShapes"]} if "acceptsShapes" in options else {}),
+                           **({"acceptsEmpty": True} if options.get("acceptsEmpty") else {}),
                            **({"accepts": list(np.shape(port.value) if fixture_name is not None else node.input_shapes[key])}
                               if key in node.input_shapes else {})}
                           for key, options in node.pending_terminals.items() if not options.get("internal")
@@ -618,7 +655,7 @@ class Runtime:
 
     @staticmethod
     def _descriptor_signature(node):
-        return (node.configuration_warning(),
+        return (node.configuration_warning(), node.transform_step_shapes(),
                 [(name, options["io"], np.shape(port.value)) for name, options in node.pending_terminals.items()
                  if not options.get("internal") and (port := node.stream_element(name)) is not None])
 
@@ -642,6 +679,8 @@ class Runtime:
         fields = dict(self._parameters(node))
         if type(parameters) is not dict or parameters.keys() - fields.keys():
             raise ValueError("Unknown node parameters")
+        if self.room_stream(node) and "offline_nodes" in parameters:
+            raise ValueError("Edit the offline pipeline in the room player")
         for name in parameters:
             if not fields[name].editable:
                 raise ValueError(f"{name} is read-only")

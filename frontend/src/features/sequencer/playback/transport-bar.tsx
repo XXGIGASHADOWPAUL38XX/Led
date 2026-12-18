@@ -2,15 +2,25 @@ import { useState } from "react";
 import { Pause, Play, Square, SkipBack, SkipForward } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Slider } from "@/components/ui/slider";
-import { useSequencer, useShowStatus, useShowTransport } from "../sequencer-context";
+import { useSequencer, useShowProject, useShowStatus, useShowTransport } from "../sequencer-context";
 import { ShowSeekControl, type SeekRange } from "./show-seek-control";
 
 export function TransportBar({ compact = false, seekRange }: { compact?: boolean; seekRange?: SeekRange }) {
   const store = useSequencer(),
+    project = useShowProject(),
     transport = useShowTransport(),
     status = useShowStatus();
   const [volume, setVolume] = useState<number | null>(null);
   const disabled = status.disabled || !transport?.durationMs;
+  const trackId = transport?.occurrenceId ?? project?.tracks[0]?.id;
+  const analysis = trackId ? transport?.offlineTracks?.[trackId] : undefined;
+  const playBlock =
+    transport?.offlineError ||
+    (analysis?.state === "pending"
+      ? "Offline analysis is preparing"
+      : analysis?.state === "error"
+        ? analysis.error || "Offline analysis failed"
+        : "");
   return (
     <section
       aria-label="Show transport"
@@ -18,7 +28,7 @@ export function TransportBar({ compact = false, seekRange }: { compact?: boolean
     >
       <IconButton
         label={transport?.playing ? "Pause show" : "Play show"}
-        disabled={disabled}
+        disabled={disabled || (!transport?.playing && Boolean(playBlock))}
         onClick={() => {
           void store.control(transport?.playing ? "pause" : "play");
         }}
@@ -44,6 +54,11 @@ export function TransportBar({ compact = false, seekRange }: { compact?: boolean
         >
           <SkipBack />
         </IconButton>
+      )}
+      {playBlock && !transport?.playing && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {playBlock}
+        </p>
       )}
       {!compact && (
         <IconButton

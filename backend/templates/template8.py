@@ -3,23 +3,23 @@ from backend.updatable.updatable import audio_updatable_objects, visual_updatabl
 from config import DELAY_UPDATE, SAMPLE_RATE
 from backend.enums.gradiant.gradiant_mode import GradiantMode
 from backend.group_nodes import KickDecayNode
-from backend.nodes.broadcast.broadcast_addition import BroadcastAdditionNode
-from backend.nodes.broadcast.broadcast_indexes import BroadcastIndexesNode
-from backend.nodes.buffer import BufferNode
-from backend.nodes.controllers import ESP32Node
-from backend.nodes.function import FunctionNode
-from backend.nodes.pipelines import AmplitudesNode
-from backend.nodes.pipelines.amplitudes.avg_frequencies import AvgFrequenciesNode
-from backend.nodes.pipelines.amplitudes.linear_amplitude_transformer_node import LinearAmplitudesTransformerNode
-from backend.nodes.pipelines.transforms.operator_node import OperatorPipelineNode
-from backend.nodes.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
-from backend.nodes.pipelines.visual import SingleColorNode, RGBAPipelineNode, RollingNode
-from backend.nodes.playlist_player import SCPlaylistPlayer
-from backend.nodes.rainbow import GradiantNode, RainbowNode
-from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import LedsNode
-from backend.nodes.window.window import WindowNode
-from backend.nodes.windows_fcts import DecreasingAvgWindowFct
+from backend.nodes.online.broadcast.broadcast_addition import BroadcastAdditionNode
+from backend.nodes.online.broadcast.broadcast_indexes import BroadcastIndexesNode
+from backend.nodes.online.buffer import BufferNode
+from backend.nodes.online.controllers import ESP32Node
+from backend.nodes.online.function import FunctionNode
+from backend.nodes.online.pipelines import AmplitudesNode
+from backend.nodes.online.pipelines.amplitudes.avg_frequencies import AvgFrequenciesNode
+from backend.nodes.online.pipelines.amplitudes.linear_amplitude_transformer_node import LinearAmplitudesTransformerNode
+from backend.nodes.online.pipelines.transforms.operator_node import OperatorPipelineNode
+from backend.nodes.online.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
+from backend.nodes.online.pipelines.visual import SingleColorNode, RGBAPipelineNode, RollingNode
+from backend.nodes.online.playlist_player import SCPlaylistPlayer
+from backend.nodes.online.rainbow import GradiantNode, RainbowNode
+from backend.nodes.online.stream.stream_player_node import StreamPlayerNode
+from backend.nodes.online.visual import LedsNode
+from backend.nodes.online.window.window import WindowNode
+from backend.nodes.online.windows_fcts import DecreasingAvgWindowFct
 from backend.overrides.CNode import CNode
 
 def build_nodes():

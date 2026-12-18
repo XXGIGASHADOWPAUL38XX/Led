@@ -1,5 +1,5 @@
 """Compile group cables to runtime-only member connections."""
-from backend.nodes.visual.fixture_group_node import FixtureGroupNode, GROUP_MEMBER_LIMIT
+from backend.nodes.online.visual.fixture_group_node import FixtureGroupNode, GROUP_MEMBER_LIMIT
 
 
 def fixture_group_connections(graph, catalog):

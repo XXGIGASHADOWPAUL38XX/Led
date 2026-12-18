@@ -7,9 +7,9 @@ from pathlib import Path
 import numpy as np
 
 from backend.api.runtime import Runtime
-from backend.nodes.simple.constant_array import ConstantArrayNode
-from backend.nodes.visual.single_line_chart import SingleLineChartNode
-from backend.nodes.visual.multi_line_chart import MultiLineChartNode
+from backend.nodes.online.simple.constant_array import ConstantArrayNode
+from backend.nodes.online.visual.single_line_chart import SingleLineChartNode
+from backend.nodes.online.visual.multi_line_chart import MultiLineChartNode
 
 
 class HeadlessTests(unittest.TestCase):

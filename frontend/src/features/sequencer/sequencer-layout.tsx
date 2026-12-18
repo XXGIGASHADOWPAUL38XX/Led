@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { ResizeHandle } from "@/components/ui/resize-handle";
 import { ProjectControls } from "./editor/project-controls";
 import { TemplateLibraryPanel } from "@/features/player/templates/template-library-panel";
+import { OfflinePipelinePanel } from "@/features/player/offline-pipeline/offline-pipeline-panel";
 import { TemplateTargetDialog } from "@/features/player/templates/template-target-dialog";
 import { useTemplateAssignment } from "./editor/use-template-assignment";
 import { RoomTabs } from "./editor/room-tabs";
@@ -69,7 +70,10 @@ export function SequencerLayout() {
         label="Resize preview"
         onResize={(delta) => setPreview((value) => Math.max(220, Math.min(window.innerHeight - 260, value + delta)))}
       />
-      <TimelineEditor />
+      <div className="grid min-h-0 flex-1 grid-cols-[var(--sequencer-sidebar-width)_minmax(0,1fr)]">
+        <OfflinePipelinePanel />
+        <TimelineEditor />
+      </div>
       <RoomTabs />
       {assignmentError && (
         <p role="alert" className="text-destructive p-2 text-xs">

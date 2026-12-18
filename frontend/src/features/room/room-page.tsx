@@ -23,7 +23,7 @@ function RoomView({ roomId }: { roomId: string }) {
         </div>
         <RoomTemplateControls key={roomId} roomId={roomId} workspace />
         <Link
-          to="/node"
+          to="/node/online"
           className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
           <ArrowLeft className="size-3.5" />

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useRoom } from "../room-context";
 import type { RoomElement } from "../elements/main/room-element";
 
@@ -12,14 +12,19 @@ export function RoomElementEditor({
   children: ReactNode;
 }) {
   const { elements } = useRoom();
+  const [opened, setOpened] = useState(false);
   if (elements.length > 12) {
     return (
       <li className="rounded-lg border border-border bg-card p-2.5" data-room-element={element.id}>
-        <details>
+        <details
+          onToggle={(event) => {
+            if (event.currentTarget.open) setOpened(true);
+          }}
+        >
           <summary className="cursor-pointer text-xs font-medium">
             <h3 className="inline">{title}</h3>
           </summary>
-          <div className="mt-3 space-y-3">{children}</div>
+          {opened && <div className="mt-3 space-y-3">{children}</div>}
         </details>
       </li>
     );

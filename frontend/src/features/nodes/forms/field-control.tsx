@@ -8,6 +8,8 @@ import { StackControl, type StackInput } from "./stack-control";
 import { ColorControl } from "./color-control";
 import { BlendControl, type BlendInput } from "./blend-control";
 import { ClusteringControl } from "./clustering-control";
+import { TableMapping } from "../elements/table-mapping";
+import { OfflineResultControl } from "./offline-result-control";
 import type { ClusteringInput } from "../clustering";
 import { Terminal } from "../../graph/terminal";
 import type { Endpoint } from "@/api/protocol";
@@ -444,6 +446,22 @@ export function FieldControl({
       );
     case "managed":
       return <p className="px-1 text-2xs text-muted-foreground">{label} · managed by Python</p>;
+    case "table_mapping":
+      return <TableMapping label={label} saved={String(element.value)} disabled={common.disabled} onApply={commit} />;
+    case "offline-result":
+      return (
+        <OfflineResultControl
+          assetId={String(value ?? "")}
+          resultName={String(
+            parameters.result_name ?? node.elements.find(({ name }) => name === "result_name")?.value ?? "",
+          )}
+          disabled={common.disabled}
+          onChange={(source) => {
+            onParametersChange?.(source);
+            onCommit?.();
+          }}
+        />
+      );
     case "text":
       return text;
     default:

@@ -85,7 +85,10 @@ function scenicOption(
     description: "Set its placement and dimensions in the room.",
     add: (room, name) => ({
       ...room,
-      scenery: [...room.scenery, { kind, name, id: id("scenery"), size, position, rotation: [0, 0, 0] }],
+      scenery: [
+        ...room.scenery,
+        { kind, name, id: id("scenery"), size, position, rotation: [0, 0, 0], rotationSpeed: 0 },
+      ],
     }),
   };
 }
@@ -109,6 +112,7 @@ export const roomElementOptions = [
   opticalOption("moving_head_spot", "Moving-head spot", 15),
   opticalOption("moving_head_wash", "Moving-head wash", 44),
   opticalOption("laser_projector", "Laser projector", 0.4),
+  opticalOption("lightwave_prism_60w", "Lightwave Prism 60 W", 0.25),
   deviceOption("strobe", "LED strobe", "Flash or illuminate steadily using rate, dimmer and color inputs."),
   deviceOption("hazer", "Hazer", "Control the density of visible light shafts in the room."),
   fixtureOption("led_video_panel", "LED video panel", "Display a streamed RGB image.", () => ({
@@ -124,6 +128,9 @@ export const roomElementOptions = [
   scenicOption("dj_booth", "DJ booth", [5, 1.1, 0.9], [0, 1.25, -5.8]),
   scenicOption("truss", "Truss", [12, 0.4, 0.4], [0, 5.4, -7]),
   scenicOption("pa_tower", "PA tower", [1.15, 6, 0.9], [6.8, 0, -4.8]),
+  scenicOption("round_stage", "Round stage", [10, 0.8, 10], [0, 0.4, 0]),
+  scenicOption("lighting_spire", "Lighting spire", [3, 10, 3], [0, 5, 0]),
+  scenicOption("rotating_booth", "Rotating DJ booth", [4, 1.1, 4], [0, 1.35, 0]),
 ];
 
 export function roomSceneElements(room: ShowRoom | undefined): RoomSceneElement[] {

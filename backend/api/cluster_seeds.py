@@ -8,9 +8,9 @@ from threading import Event
 import numpy as np
 
 from backend.components.elements.signal import isolated_signals
-from backend.nodes.features.segment_clustering import OnsetIntervals
-from backend.nodes.features.segment_fit import fit_intervals
-from backend.nodes.stream.music_stem_runtime import track_stems
+from backend.nodes.online.features.segment_clustering import OnsetIntervals
+from backend.nodes.online.features.segment_fit import fit_intervals
+from backend.nodes.online.stream.music_stem_runtime import track_stems
 from backend.transforms.lookahead import chains
 
 
@@ -39,11 +39,12 @@ class SeedJob:
     results: dict = None
 
 
-def analyze_seed(runtime_type, catalog, graph, player_id, span, targets, stems, cancelled):
+def analyze_seed(runtime_type, catalog, graph, player_id, span, targets, stems, cancelled,
+                 offline_outputs=None, offline_results=None):
     with isolated_signals():
         runtime = runtime_type(catalog, preview=True, replay=True)
         try:
-            runtime.load(graph)
+            runtime.load(graph, offline_outputs=offline_outputs)
             player = runtime.nodes[player_id]
             player.stem_snapshot = stems
             cursors = [OnsetIntervals() for _ in targets]
@@ -54,7 +55,7 @@ def analyze_seed(runtime_type, catalog, graph, player_id, span, targets, stems, 
                 if cancelled.is_set():
                     return {}
                 frame = span.frame + offset
-                player.publish_frame(span.at_frame(frame))
+                player.publish_frame(span.at_frame(frame), offline_results)
                 errors = runtime.tick()
                 if errors:
                     raise ValueError(f"{errors[0]['nodeId']}: {errors[0]['message']}")
@@ -168,7 +169,8 @@ class ClusterSeeds:
                     return
                 stems = archive.snapshot()
             job.future = _executor.submit(analyze_seed, type(self.runtime), self.runtime.catalog, job.graph,
-                                          name, job.span, job.targets, stems, job.cancelled)
+                                          name, job.span, job.targets, stems, job.cancelled,
+                                          self.runtime.offline_outputs, player.offline.group_results)
         if job.future is not None and job.future.done():
             try:
                 job.results = job.future.result()

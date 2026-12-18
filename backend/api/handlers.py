@@ -11,9 +11,10 @@ from .schemas import SubgraphDefinition
 
 
 class Handlers:
-    def __init__(self, runtime, broadcast, players=None):
+    def __init__(self, runtime, broadcast, players=None, activate_room=None):
         self.runtime, self.broadcast = runtime, broadcast
         self.players = players if players is not None else lambda: runtime.players
+        self.activate_room = activate_room
         # Each client may only queue tracks its own last search returned: (origin, player id) -> entries.
         self.search_results = {}
 
@@ -38,6 +39,8 @@ class Handlers:
         return {"nodeIds": list(names.values())}
 
     async def graph_load(self, session, payload):
+        if self.activate_room is not None and payload["roomId"] is not None:
+            self.activate_room(payload["roomId"])
         if "connects" in payload["graph"]:
             return await self._apply(lambda: self.runtime.load_template(payload["graph"], replace=True, room_id=payload["roomId"]), replace=True)
         return await self._apply(lambda: self.runtime.load(payload["graph"], replace=True, room_id=payload["roomId"]), replace=True)
@@ -271,7 +274,7 @@ class Handlers:
         return await self._player_update(node)
 
     async def player_search(self, session, payload):
-        from backend.nodes.playlist_player.soundcloud.api import search_tracks
+        from backend.nodes.online.playlist_player.soundcloud.api import search_tracks
         node = self._player(payload)
         results = await asyncio.to_thread(search_tracks, payload["query"], node._ydl_opts(), 10)
         if self.players().get(payload["nodeId"]) is not node:

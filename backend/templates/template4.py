@@ -1,13 +1,13 @@
 import numpy as np
 from config import DELAY_UPDATE
 from backend.updatable.updatable import audio_updatable_objects, visual_updatable_objects
-from backend.nodes.controllers import ESP32Node
-from backend.nodes.simple import ConstantArrayNode
+from backend.nodes.online.controllers import ESP32Node
+from backend.nodes.online.simple import ConstantArrayNode
 from backend.overrides.CNode import CNode
-from backend.nodes.pipelines.visual import RollingNode, RGBAPipelineNode
-from backend.nodes.rainbow import RainbowNode
-from backend.nodes.stream import StreamMicNode
-from backend.nodes.visual.leds_node import LedsNode
+from backend.nodes.online.pipelines.visual import RollingNode, RGBAPipelineNode
+from backend.nodes.online.rainbow import RainbowNode
+from backend.nodes.online.stream import StreamMicNode
+from backend.nodes.online.visual.leds_node import LedsNode
 
 def build_nodes():
 

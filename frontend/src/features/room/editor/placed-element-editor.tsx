@@ -26,7 +26,12 @@ export function PlacedElementEditor({
           };
           void save((room) => {
             if (element.family === "scenery") {
-              const updated = { ...element.fixture, ...placement, size: fixtureVector(fields, "size") };
+              const updated = {
+                ...element.fixture,
+                ...placement,
+                size: fixtureVector(fields, "size"),
+                rotationSpeed: Number(fields.get("rotationSpeed") ?? element.fixture.rotationSpeed),
+              };
               return { ...room, scenery: room.scenery.map((item) => (item.id === fixture.id ? updated : item)) };
             }
             const updated =
@@ -44,6 +49,15 @@ export function PlacedElementEditor({
         }}
       >
         <PlacementFields position={fixture.position} rotation={fixture.rotation} size={size} />
+        {element.family === "scenery" && element.kind === "rotating_booth" && (
+          <FixtureNumber
+            name="rotationSpeed"
+            label="Rotation (°/s)"
+            value={element.fixture.rotationSpeed}
+            min={-60}
+            max={60}
+          />
+        )}
         {element.family === "video" && (
           <div className="grid grid-cols-2 gap-2">
             <FixtureNumber name="rows" label="Pixel rows" value={element.fixture.rows} min={1} max={128} step={1} />

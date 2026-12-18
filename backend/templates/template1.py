@@ -1,18 +1,18 @@
 from config import DELAY_UPDATE, SAMPLE_RATE
 from backend.enums.gradiant.gradiant_mode import GradiantMode
 from backend.group_nodes import KickDecayNode
-from backend.nodes.function.outbounds_fct import OutboundsFctNode
-from backend.nodes.pipelines.transforms.operator_node import OperatorPipelineNode
-from backend.nodes.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
-from backend.nodes.pipelines.visual import RGBAPipelineNode, RollingNode
+from backend.nodes.online.function.outbounds_fct import OutboundsFctNode
+from backend.nodes.online.pipelines.transforms.operator_node import OperatorPipelineNode
+from backend.nodes.online.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
+from backend.nodes.online.pipelines.visual import RGBAPipelineNode, RollingNode
 from backend.updatable.updatable import audio_updatable_objects, visual_updatable_objects
-from backend.nodes.buffer import BufferNode
-from backend.nodes.visual import LedsNode
+from backend.nodes.online.buffer import BufferNode
+from backend.nodes.online.visual import LedsNode
 from backend.overrides.CNode import CNode
-from backend.nodes.playlist_player import SCPlaylistPlayer
-from backend.nodes.rainbow import GradiantNode, RainbowNode
-from backend.nodes.simple import ConstantArrayNode, SinArrayNode
-from backend.nodes.stream.stream_player_node import StreamPlayerNode
+from backend.nodes.online.playlist_player import SCPlaylistPlayer
+from backend.nodes.online.rainbow import GradiantNode, RainbowNode
+from backend.nodes.online.simple import ConstantArrayNode, SinArrayNode
+from backend.nodes.online.stream.stream_player_node import StreamPlayerNode
 
 def build_nodes():
     sc_playlist_player_node = SCPlaylistPlayer(alias='sc_playlist_player_node')

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { CoreElement } from "./core-element";
 import type { Endpoint } from "@/api/protocol";
 import { Terminal } from "../../graph/terminal";
@@ -9,9 +9,10 @@ export type DataElementProps = {
   shape: readonly number[];
   unit?: string;
   endpoint?: Endpoint;
+  action?: ReactNode;
 };
 
-export function DataElement({ label, direction, shape, unit, endpoint }: DataElementProps) {
+export function DataElement({ label, direction, shape, unit, endpoint, action }: DataElementProps) {
   const id = useId();
   return (
     <CoreElement id={id} label={label}>
@@ -26,6 +27,7 @@ export function DataElement({ label, direction, shape, unit, endpoint }: DataEle
       >
         <span>{shape.join(" × ")}</span>
         {unit && <span>{unit}</span>}
+        {action}
       </span>
     </CoreElement>
   );

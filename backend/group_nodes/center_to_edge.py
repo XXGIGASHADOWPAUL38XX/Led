@@ -3,12 +3,12 @@ import numpy as np
 from config import FREQ_BINS
 from backend.components.elements import AnalysableElement
 from backend.components.elements.element_value import ElementValue
-from backend.nodes.function.outbounds_fct import OutboundsFctNode
-from backend.nodes.group_node import GroupNode
-from backend.nodes.pipelines.transforms.operator_node import OperatorPipelineNode
-from backend.nodes.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
-from backend.nodes.window.window import WindowNode
-from backend.nodes.windows_fcts.decreasing_avg_window_fct import DecreasingAvgWindowFct
+from backend.nodes.online.function.outbounds_fct import OutboundsFctNode
+from backend.nodes.online.group_node import GroupNode
+from backend.nodes.online.pipelines.transforms.operator_node import OperatorPipelineNode
+from backend.nodes.online.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
+from backend.nodes.online.window.window import WindowNode
+from backend.nodes.online.windows_fcts.decreasing_avg_window_fct import DecreasingAvgWindowFct
 
 class CenterToEdgeNode(GroupNode):
     """Turn a trigger pulse into a fading center-to-edge intensity profile.

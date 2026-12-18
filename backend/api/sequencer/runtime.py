@@ -4,7 +4,7 @@ from time import monotonic
 import numpy as np
 from pydantic import TypeAdapter
 from config import SEQUENCER_FRAME_MS
-from backend.nodes.stream.music_stem_runtime import CACHE_CHUNKS, CHUNK, RATE as MUSIC_STEM_RATE
+from backend.nodes.online.stream.music_stem_runtime import CACHE_CHUNKS, CHUNK, RATE as MUSIC_STEM_RATE
 from ..runtime import Runtime
 from .models import FixtureOutput
 
@@ -26,15 +26,17 @@ def fixture_outputs(runtime):
         outputs[key] = FIXTURE_OUTPUT.validate_python(spec)
     return outputs
 
-def feed_room_audio(runtime, source, position, changed_track):
+def feed_room_audio(runtime, source, position, changed_track, offline_results=None):
     for node in runtime.nodes.values():
         if node.nodeName == 'RoomAudio':
             node.sample_rate.value = source.rate
             if changed_track:
                 node.audio.value = source.audio[int(position * source.rate):]
+                node.genre.value = source.genre
                 node.enqueue_token.value += 1
         elif node.nodeName == 'StreamPlayer':
-            node.publish_audio(source.at_rate(int(node.sample_rate.value)), position, discontinuity=changed_track)
+            node.publish_audio(source.at_rate(int(node.sample_rate.value)), position, discontinuity=changed_track,
+                               original=(source.audio, source.rate), genre=source.genre, offline_results=offline_results)
         elif node.nodeName == 'StreamMic':
             block = source.block(position, int(node.sample_rate.value), node.chunk.value.shape[0])
             node.chunk.value[:] = block.mean(axis=1)
@@ -54,7 +56,7 @@ class AnalysisProgress:
     errors: list
 
 
-def advance_room_analysis(runtime, source, position, previous, current, reset, hop):
+def advance_room_analysis(runtime, source, position, previous, current, reset, hop, offline_results=None):
     """Advance due analysis frames while leaving time for the next UI frame."""
     first = current if reset or previous is None else previous + 1
     stem_nodes = [node for node in runtime.nodes.values() if node.nodeName == 'MusicStems']
@@ -75,13 +77,13 @@ def advance_room_analysis(runtime, source, position, previous, current, reset, h
     if not ready:
         return None
     if hop == SEQUENCER_FRAME_MS and not stem_nodes:
-        feed_room_audio(runtime, source, position, reset)
+        feed_room_audio(runtime, source, position, reset, offline_results)
         return AnalysisProgress(current, runtime.tick())
 
     errors = []
     deadline = monotonic() + SEQUENCER_FRAME_MS / 2000
     for frame in range(first, last + 1):
-        feed_room_audio(runtime, source, frame * hop / 1000, reset and frame == first)
+        feed_room_audio(runtime, source, frame * hop / 1000, reset and frame == first, offline_results)
         errors.extend(runtime.tick())
         if monotonic() >= deadline:
             return AnalysisProgress(frame, errors)
@@ -107,9 +109,9 @@ class RoomPlayback:
         self.error = ''
         self.last_block = None
 
-    def activate(self, clip, template, discontinuity=False):
+    def activate(self, clip, template, discontinuity=False, *, offline_outputs=None):
         clip_id = clip.id if clip else None
-        signature = (clip.id, clip.templateId, tuple(sorted(clip.bindings.items()))) if clip else None
+        signature = (clip.id, clip.templateId, tuple(sorted(clip.bindings.items())), offline_outputs) if clip else None
         if self.signature == signature and not discontinuity:
             return
         self.clip_id = clip_id
@@ -118,14 +120,15 @@ class RoomPlayback:
         self.error = ''
         self.last_block = None
         try:
-            self.runtime.load(deepcopy(template.graph.model_dump()) if template else {'nodes': [], 'connections': []}, replace=True)
+            self.runtime.load(deepcopy(template.graph.model_dump()) if template else {'nodes': [], 'connections': []},
+                              replace=True, offline_outputs=offline_outputs)
             excluded = {node for node in self.runtime.nodes.values() if node.nodeName in HARDWARE}
             self.runtime.updates = [node for node in self.runtime.updates if node not in excluded]
         except (ValueError, TypeError, KeyError) as error:
             self.runtime.load({'nodes': [], 'connections': []}, replace=True)
             self.error = str(error)
 
-    def tick(self, source, position, occurrence):
+    def tick(self, source, position, occurrence, offline_results=None):
         hop = analysis_hop(self.runtime)
         key = (occurrence, int(position * 1000 / hop))
         if key == self.last_block:
@@ -134,7 +137,7 @@ class RoomPlayback:
         previous = self.last_block
         reset = previous is None or previous[0] != occurrence or key[1] < previous[1]
         progress = advance_room_analysis(self.runtime, source, position, previous[1] if previous else None,
-                                         key[1], reset, hop)
+                                         key[1], reset, hop, offline_results)
         if progress is None:
             self._apply_errors(poll_analysis(self.runtime))
             return

@@ -19,7 +19,7 @@ from threadpoolctl import threadpool_limits
 
 from backend.api.protocol import decode, encode
 from backend.api.runtime import Runtime
-from backend.nodes.pipelines.transforms.dimensional_flattening_node import DimensionalFlatteningNode
+from backend.nodes.online.pipelines.transforms.dimensional_flattening_node import DimensionalFlatteningNode
 
 
 def calibrate(template, playlist_json, audio_dir, output, max_iter=5000):
@@ -102,7 +102,7 @@ def calibrate(template, playlist_json, audio_dir, output, max_iter=5000):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--template', type=Path, default=Path('backend/templates/template_clustering.led'))
+    parser.add_argument('--template', type=Path, default=Path('backend/templates/node_templates/template_clustering.led'))
     parser.add_argument('--playlist-json', type=Path, required=True)
     parser.add_argument('--audio-dir', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)

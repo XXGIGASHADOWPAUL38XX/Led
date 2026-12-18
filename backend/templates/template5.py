@@ -5,16 +5,16 @@ from config import DELAY_UPDATE, FREQ_BINS, SAMPLE_RATE
 from backend.components.elements import AnalysableElement
 from backend.components.elements.element import Element
 from backend.components.elements.element_value import ElementValue
-from backend.nodes.buffer import BufferNode
-from backend.nodes.controllers import ESP32Node
-from backend.nodes.pipelines import AmplitudesNode
-from backend.nodes.pipelines.auditory.filter.low_filter import LowFilterPipelineNode
-from backend.nodes.pipelines.auditory.rms import RMSPipelineNode
-from backend.nodes.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
-from backend.nodes.playlist_player import SCPlaylistPlayer
-from backend.nodes.simple import ConstantArrayNode
-from backend.nodes.stream.stream_player_node import StreamPlayerNode
-from backend.nodes.visual import LedsNode
+from backend.nodes.online.buffer import BufferNode
+from backend.nodes.online.controllers import ESP32Node
+from backend.nodes.online.pipelines import AmplitudesNode
+from backend.nodes.online.pipelines.auditory.filter.low_filter import LowFilterPipelineNode
+from backend.nodes.online.pipelines.auditory.rms import RMSPipelineNode
+from backend.nodes.online.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
+from backend.nodes.online.playlist_player import SCPlaylistPlayer
+from backend.nodes.online.simple import ConstantArrayNode
+from backend.nodes.online.stream.stream_player_node import StreamPlayerNode
+from backend.nodes.online.visual import LedsNode
 from backend.overrides.CNode import CNode
 
 class HarmonicTideNode(VisualPipeline, CNode):

@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/input";
 import { useTemplateLibrary } from "@/features/templates/use-template-library";
 import { TemplateLibraryItem } from "./template-library-item";
 
@@ -32,9 +32,8 @@ export function TemplateLibraryPanel({
         <label htmlFor={id} className="sr-only">
           Search templates
         </label>
-        <Input
+        <SearchInput
           id={id}
-          type="search"
           placeholder="Search templates…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}

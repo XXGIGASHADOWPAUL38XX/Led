@@ -14,6 +14,7 @@ export type RoomSurface = {
   v: Vector;
   normal: Vector;
   color: string;
+  hidden?: boolean;
 };
 
 /** Geometry and lightmap parameterization share the same surface definitions. */
@@ -109,6 +110,12 @@ export const roomSurfaces: readonly RoomSurface[] = [
     color: "#181b23",
   },
 ];
+
+export const openAirSurfaces: readonly RoomSurface[] = roomSurfaces.map((surface) =>
+  surface.id === "floor"
+    ? { ...surface, size: [120, 120], u: [120, 0, 0], v: [0, 0, -120] }
+    : { ...surface, hidden: true, normal: [0, 0, 0] },
+);
 
 export function roomSurfaceLayout(stage?: {
   position: Vector;

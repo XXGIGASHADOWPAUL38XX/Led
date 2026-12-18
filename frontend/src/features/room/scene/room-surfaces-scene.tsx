@@ -35,5 +35,7 @@ function Surface({ surface, index }: { surface: RoomSurface; index: number }) {
 }
 
 export function RoomSurfacesScene({ surfaces }: { surfaces: readonly RoomSurface[] }) {
-  return surfaces.map((surface, index) => <Surface key={surface.id} surface={surface} index={index} />);
+  return surfaces.map((surface, index) =>
+    surface.hidden ? null : <Surface key={surface.id} surface={surface} index={index} />,
+  );
 }

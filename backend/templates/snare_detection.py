@@ -1,19 +1,19 @@
 """Live feature dashboard for experimenting with snare detection."""
 from backend.updatable.updatable import audio_updatable_objects, visual_updatable_objects
 from config import DELAY_UPDATE, FREQ_BINS, MAX_FREQUENCY, MIN_FREQUENCY, SAMPLE_RATE
-from backend.nodes.buffer import BufferNode
-from backend.nodes.features import SpectralCentroidNode
-from backend.nodes.pipelines import AmplitudesNode
-from backend.nodes.pipelines.auditory.filter import BandFilterPipelineNode
-from backend.nodes.pipelines.transforms.clip_node import ClipNode
-from backend.nodes.pipelines.transforms.operator_node import OperatorPipelineNode
-from backend.nodes.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
-from backend.nodes.playlist_player import SCPlaylistPlayer
-from backend.nodes.stream import StreamPlayerNode
-from backend.nodes.visual import MultiLineChartNode
-from backend.nodes.window.window import WindowNode
+from backend.nodes.online.buffer import BufferNode
+from backend.nodes.online.features import SpectralCentroidNode
+from backend.nodes.online.pipelines import AmplitudesNode
+from backend.nodes.online.pipelines.auditory.filter import BandFilterPipelineNode
+from backend.nodes.online.pipelines.transforms.clip_node import ClipNode
+from backend.nodes.online.pipelines.transforms.operator_node import OperatorPipelineNode
+from backend.nodes.online.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
+from backend.nodes.online.playlist_player import SCPlaylistPlayer
+from backend.nodes.online.stream import StreamPlayerNode
+from backend.nodes.online.visual import MultiLineChartNode
+from backend.nodes.online.window.window import WindowNode
 from backend.overrides.CNode import CNode
-from backend.nodes.windows_fcts import AveragedWindowFct
+from backend.nodes.online.windows_fcts import AveragedWindowFct
 
 def build_nodes():
     sc_playlist_player_node = SCPlaylistPlayer(cache=True, alias='sc_playlist_player_node')

@@ -3,7 +3,7 @@ from collections import OrderedDict
 import numpy as np
 from .audio import PCMSource
 from copy import deepcopy
-from backend.nodes.playlist_player.soundcloud.player import SCPlaylistPlayer
+from backend.nodes.online.playlist_player.soundcloud.player import SCPlaylistPlayer
 from backend.registry.catalog import preview_nodes
 from .models import ShowSource
 
@@ -103,9 +103,10 @@ class MusicLibrary:
             if index < 0 or node._tracks[index] is None:
                 raise ValueError('Music is still preparing or unavailable. Retry playback, or reload its source playlist.')
             audio, rate = node._tracks[index]
+            genre = node.track_genre(node._entries[index])
         key = (node, track.trackId)
-        if key not in self.pcm or self.pcm[key].audio is not audio:
-            self.pcm[key] = PCMSource(audio, rate)
+        if key not in self.pcm or self.pcm[key].audio is not audio or self.pcm[key].genre != genre:
+            self.pcm[key] = PCMSource(audio, rate, genre)
         self.pcm.move_to_end(key)
         while len(self.pcm) > 2:
             self.pcm.popitem(last=False)
@@ -125,8 +126,8 @@ class MusicLibrary:
         index = self.index(node, track.trackId)
         if index < 0:
             return
-        entry = deepcopy(node._entries[index])
-        self.pending[key] = self.workers.submit(node._add_worker, entry, node._events)
+        entry = node._entries[index]
+        self.pending[key] = self.workers.submit(node._add_worker, entry, node._events, existing=True)
 
     def tick(self):
         for node in self.owned.values():

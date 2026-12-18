@@ -12,7 +12,7 @@ export function AudioMonitorControls({ nodeId, outputs }: { nodeId: string; outp
     useCallback((listener) => store.subscribe("transport", listener), [store]),
     () => {
       const monitor = store.transport?.monitor;
-      return roomId === store.roomId && monitor?.nodeId === nodeId
+      return roomId === store.roomId && monitor?.nodeId === nodeId && !monitor.offline
         ? `${monitor.element}:${monitor.ready ? "ready" : "pending"}`
         : "";
     },
@@ -21,21 +21,47 @@ export function AudioMonitorControls({ nodeId, outputs }: { nodeId: string; outp
 
   if (!roomId) return null;
   return (
+    <MonitorButtons
+      outputs={outputs}
+      selected={selected}
+      disabled={disabled || roomId !== store.roomId}
+      onSelect={(element) => void store.control("monitor", { monitor: { nodeId, element } })}
+    />
+  );
+}
+
+export function MonitorButtons({
+  outputs,
+  selected,
+  disabled,
+  unavailable,
+  onSelect,
+}: {
+  outputs: Record<string, string>;
+  selected: string;
+  disabled: boolean;
+  unavailable?: string[];
+  onSelect: (element: string) => void;
+}) {
+  return (
     <div className="nodrag nopan flex flex-wrap gap-1" role="group" aria-label="Playback monitor">
       {Object.entries(outputs).map(([element, label]) => {
         const ready = selected === `${element}:ready`;
         const pending = selected === `${element}:pending`;
+        const needsAnalysis = unavailable?.includes(element);
         return (
           <Button
             key={element}
             variant={ready || pending ? "default" : "outline"}
             size="sm"
-            disabled={disabled || roomId !== store.roomId}
+            disabled={disabled || needsAnalysis}
             loading={pending}
             aria-label={`Monitor ${label}`}
             aria-pressed={ready || pending}
-            title={pending ? "Waiting for stem audio" : undefined}
-            onClick={() => void store.control("monitor", { monitor: { nodeId, element } })}
+            title={
+              needsAnalysis ? "Run analysis to listen to this stem" : pending ? "Waiting for stem audio" : undefined
+            }
+            onClick={() => onSelect(element)}
           >
             {!pending && <Volume2 />}
             {label}
