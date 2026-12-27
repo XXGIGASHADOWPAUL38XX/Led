@@ -120,9 +120,11 @@ export function OfflinePipelinePanel() {
                 )}
                 {entry && index === stages.length - 1 && (
                   <p className="break-words text-muted-foreground">
-                    {entry.streamResults.length
-                      ? `Stream Player outputs · ${entry.streamResults.join(" · ")}`
-                      : "No Stream Player outputs enabled"}
+                    {entry.results.includes("Frame RGB")
+                      ? "Player track colors"
+                      : entry.streamResults.length
+                        ? `Stream Player outputs · ${entry.streamResults.join(" · ")}`
+                        : "No Stream Player outputs enabled"}
                   </p>
                 )}
                 {entry && (

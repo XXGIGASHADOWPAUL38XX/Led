@@ -40,6 +40,32 @@ def zero_crossing_rate(audio):
     return (signs[..., 1:] != signs[..., :-1]).mean(axis=(-2, -1))
 
 
+def mono_zero_crossing_count(audio):
+    if not audio.shape[-2] or audio.shape[-1] < 2:
+        return np.zeros(audio.shape[:-2], dtype=np.intp)
+    polarity = audio.mean(axis=-2, dtype=float) >= 0
+    return np.count_nonzero(polarity[..., 1:] != polarity[..., :-1], axis=-1)
+
+
+def mid_side_waveforms(audio):
+    if audio.shape[-2] != 2:
+        raise ValueError('Mid/Side Energy requires two audio channels')
+    left = audio[..., 0, :]
+    right = audio[..., 1, :]
+    return (left + right) * 0.5, (left - right) * 0.5
+
+
+def mean_square(waveform):
+    if not waveform.shape[-1]:
+        return np.zeros(waveform.shape[:-1])
+    return np.mean(waveform ** 2, axis=-1)
+
+
+def mid_side_energy(audio):
+    mid, side = mid_side_waveforms(audio)
+    return np.stack((mean_square(mid), mean_square(side)), axis=-1)
+
+
 def spectral_centroid(amplitudes, frequencies):
     size = min(amplitudes.shape[-1], frequencies.size)
     amplitudes = np.maximum(amplitudes[..., :size], 0)

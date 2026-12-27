@@ -1,3 +1,4 @@
+import { useSequencer } from "@/features/sequencer/sequencer-context";
 import { GripVertical, Plus } from "lucide-react";
 import type { TemplateEntry } from "@/api/template";
 import { Button } from "@/components/ui/button";
@@ -16,8 +17,9 @@ export function TemplateLibraryItem({
   onAssign: () => void;
 }) {
   const navigate = useNavigate();
+  const store = useSequencer();
   const open = () =>
-    navigate(nodeTemplateUrl(entry.metadata.name), {
+    navigate(nodeTemplateUrl(entry.metadata.name, "online", { playerId: store.playerId ?? undefined }), {
       state: { nodeTemplate: { kind: "library", id: entry.id, roomId: entry.metadata.roomId } },
     });
   return (

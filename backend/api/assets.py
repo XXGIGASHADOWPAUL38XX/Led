@@ -193,7 +193,9 @@ def routes(server):
             for room in project.rooms:
                 if room.id not in server.room_players.rooms:
                     server.room_players.register(room)
-            project = server.room_players.get(project.roomId)._bound_project(project)
+            from .sequencer.offline_analysis import PreparedOfflinePipeline
+            plan = PreparedOfflinePipeline.build(server.runtime.catalog.offline_library, project.offlineStages)
+            project = server.room_players.get(project.roomId)._bound_project(project, offline_outputs=plan.ports)
             body = body.model_copy(update={'project': project})
         except (ValueError, TypeError, KeyError) as error:
             raise HTTPException(422, str(error)) from None

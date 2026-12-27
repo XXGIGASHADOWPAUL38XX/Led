@@ -2,6 +2,7 @@
 import asyncio
 from copy import deepcopy
 from uuid import uuid4
+from backend.transforms.remap import PREFIX as REMAP_PREFIX
 
 from .protocol import encode, event
 from .clipboard import copy_nodes, paste_nodes
@@ -39,11 +40,25 @@ class Handlers:
         return {"nodeIds": list(names.values())}
 
     async def graph_load(self, session, payload):
-        if self.activate_room is not None and payload["roomId"] is not None:
-            self.activate_room(payload["roomId"])
-        if "connects" in payload["graph"]:
-            return await self._apply(lambda: self.runtime.load_template(payload["graph"], replace=True, room_id=payload["roomId"]), replace=True)
-        return await self._apply(lambda: self.runtime.load(payload["graph"], replace=True, room_id=payload["roomId"]), replace=True)
+        room_id, player_id = payload["roomId"], payload["playerId"]
+        room_only = payload["roomOnly"]
+        if (room_only and player_id is not None) or (player_id is not None and room_id is None):
+            raise ValueError("Choose either a player or a room-only template")
+
+        def rebuild():
+            previous = self.runtime.workspace_player_id, self.runtime.workspace_room_only
+            if self.activate_room is not None and room_id is not None and not room_only:
+                self.activate_room(room_id, player_id)
+            self.runtime.workspace_player_id = player_id
+            self.runtime.workspace_room_only = room_only
+            try:
+                load = self.runtime.load_template if "connects" in payload["graph"] else self.runtime.load
+                return load(payload["graph"], replace=True, room_id=room_id)
+            except BaseException:
+                self.runtime.workspace_player_id, self.runtime.workspace_room_only = previous
+                raise
+
+        return await self._apply(rebuild, replace=True)
 
     async def node_add(self, session, payload):
         node_type = payload["nodeType"]
@@ -167,7 +182,9 @@ class Handlers:
         target = edge["target"]
         node = runtime.nodes[target["nodeId"]]
         spec = next(item for item in graph["nodes"] if item["id"] == target["nodeId"])
-        target["element"], renamed = node.connect_input(target["element"], edge["source"], spec.setdefault("parameters", {}))
+        renamed = {}
+        if not target["element"].startswith(REMAP_PREFIX):
+            target["element"], renamed = node.connect_input(target["element"], edge["source"], spec.setdefault("parameters", {}))
         for existing in graph["connections"]:
             source = existing["source"]
             if source["nodeId"] == target["nodeId"] and source["element"] in renamed:
@@ -188,7 +205,8 @@ class Handlers:
         nodes = {node["id"]: node for node in graph["nodes"]}
         removed_outputs = set()
         for edge in graph["connections"]:
-            if edge["id"] not in connection_ids or edge["target"] == keep_target:
+            if (edge["id"] not in connection_ids or edge["target"] == keep_target
+                    or edge["target"]["element"].startswith(REMAP_PREFIX)):
                 continue
             parameters = nodes[edge["target"]["nodeId"]].setdefault("parameters", {})
             node = runtime.nodes[edge["target"]["nodeId"]]

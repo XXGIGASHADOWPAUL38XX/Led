@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { useBackend } from "@/api/backend-context";
 import { useBackendStatus, useNodeDocument } from "@/api/hooks";
-import { nodeDocumentKey, nodeTemplateUrl, type NodeTemplateOrigin } from "@/api/node-document";
+import { nodeDocumentKey, nodeTemplateUrl, playerContext, type NodeTemplateOrigin } from "@/api/node-document";
 import { LiveWorkspace } from "@/features/graph/live-workspace";
 
 export function WorkspacePage({
@@ -22,16 +22,17 @@ export function WorkspacePage({
   const [result, setResult] = useState<{ key: string; error: string } | null>(null);
   const name = location.hash ? decodeURIComponent(location.hash.slice(1)) : "";
   const origin = (location.state as { nodeTemplate?: NodeTemplateOrigin } | null)?.nodeTemplate;
-  const key = nodeDocumentKey(name, origin);
+  const context = useMemo(() => playerContext(location.search), [location.search]);
+  const key = nodeDocumentKey(name, origin, context);
   useEffect(() => {
     if (!name || status.connection !== "connected") return;
     let active = true;
     void backend.nodeDocuments
-      .open(name, origin)
+      .open(name, origin, undefined, context)
       .then((document) => {
         if (active) setResult({ key, error: "" });
         if (active && document.metadata.name !== name)
-          navigate(nodeTemplateUrl(document.metadata.name, backend.workspace), {
+          navigate(nodeTemplateUrl(document.metadata.name, backend.workspace, context), {
             replace: true,
             state: location.state,
           });
@@ -43,14 +44,14 @@ export function WorkspacePage({
       active = false;
       backend.nodeDocuments.cancel(key);
     };
-  }, [backend, key, name, origin, status.connection, navigate, location.state]);
+  }, [backend, context, key, name, origin, status.connection, navigate, location.state]);
 
   const error = result?.key === key ? result.error : "";
   const loading = !!name && document?.key !== key && result?.key !== key;
   if (!name && document)
     return (
       <Navigate
-        to={nodeTemplateUrl(document.metadata.name, backend.workspace)}
+        to={nodeTemplateUrl(document.metadata.name, backend.workspace, document.context)}
         replace
         state={{ nodeTemplate: document.origin }}
       />

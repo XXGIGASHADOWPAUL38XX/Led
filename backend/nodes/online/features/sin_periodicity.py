@@ -4,6 +4,7 @@ import numpy as np
 from backend.pipelines.pipeline import AudioPipeline
 from backend.components.elements import AnalysableElement
 from backend.components.elements.element_value import ElementValue
+from backend.nodes.shared.frame_metrics import mono_zero_crossing_count
 from backend.overrides.CNode import CNode
 
 class SinPeriodicityNode(CNode, AudioPipeline):
@@ -30,10 +31,4 @@ class SinPeriodicityNode(CNode, AudioPipeline):
         self.data = AnalysableElement(self, "data", ElementValue(np.zeros(1)))
 
     def c_update(self):
-        data = np.asarray(self.buffer_data.value, dtype=float)
-        if data.size == 0:
-            self.data.value[...] = 0.0
-            return
-        polarity = np.where(data.mean(axis=0) >= 0, 1, -1)
-
-        self.data.value[...] = np.count_nonzero(np.diff(polarity))
+        self.data.value[...] = mono_zero_crossing_count(self.buffer_data.value)

@@ -1,4 +1,6 @@
 """Cluster whole-track feature rows and find sustained label changes."""
+from math import prod
+
 import numpy as np
 from scipy.spatial.distance import pdist
 
@@ -23,9 +25,9 @@ class OfflineClustering(CNode, AudioUpdatable):
     map_compatible = False
     ui = {
         'title': 'Clustering',
-        'description': 'Group similar feature rows across the track and mark changes that persist.',
+        'description': 'Group similar rows across the track, comparing every position in each row.',
         'category': 'features',
-        'fields': [{'name': 'profiles', 'control': 'port', 'label': 'Rows × Features'},
+        'fields': [{'name': 'profiles', 'control': 'port', 'label': 'Rows × Features…'},
                    {'name': 'similarity_cutoff', 'control': 'slider', 'label': 'Similarity cutoff'},
                    {'name': 'minimum_rows', 'control': 'slider', 'label': 'Rows to confirm', 'step': 1}],
         'views': [{'kind': 'history', 'data': 'data', 'label': 'Cluster labels', 'open': True},
@@ -46,8 +48,10 @@ class OfflineClustering(CNode, AudioUpdatable):
 
     def c_update(self):
         rows = np.asarray(self.profiles.value)
-        if rows.ndim != 2 or not rows.shape[1] or rows.dtype.kind not in 'biuf' or not np.isfinite(rows).all() or np.any(rows < 0):
-            raise ValueError('Clustering requires a rows × features matrix of finite nonnegative values')
+        width = prod(rows.shape[1:])
+        if rows.ndim < 2 or not width or rows.dtype.kind not in 'biuf' or not np.isfinite(rows).all() or np.any(rows < 0):
+            raise ValueError('Clustering requires rows of finite nonnegative features')
+        rows = rows.reshape(len(rows), width)
         # Convert Bray–Curtis to the weighted Jaccard distance used by Similarity.
         distances = pdist(rows, metric='braycurtis')
         np.nan_to_num(distances, copy=False, nan=0.0)

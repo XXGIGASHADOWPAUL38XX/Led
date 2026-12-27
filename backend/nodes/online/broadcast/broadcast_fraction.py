@@ -1,13 +1,12 @@
-from backend.components.elements.parameters import Parameter, DataElement
+from backend.components.elements.parameters import Parameter
 import numpy as np
 
 from backend.updatable.updatable import AudioUpdatable
 from config import FREQ_BINS
 from backend.components.elements import AnalysableElement
-from backend.components.elements.element_value import ElementValue
-from backend.overrides.CNode import CNode
+from backend.overrides.array_input_node import ArrayInputNode
 
-class BroadcastFractionNode(CNode, AudioUpdatable):
+class BroadcastFractionNode(ArrayInputNode, AudioUpdatable):
     """Select a movable contiguous slice along the first array axis.
 
     Inputs `input_data`, `input`, and `interval_input` define the source and
@@ -37,11 +36,12 @@ class BroadcastFractionNode(CNode, AudioUpdatable):
 
     def __init__(
         self,
-        input_data: np.ndarray = np.zeros(FREQ_BINS),
+        input_data: np.ndarray | None = None,
         fraction: float = 1.,
         interval_input: tuple[int, int] = (0, 1),
         input: float = 1,
         alias: str | None = None,
+        shape=None,
     ) -> None:
         terminals = {
             "input_data": {"io": "in"},
@@ -51,39 +51,31 @@ class BroadcastFractionNode(CNode, AudioUpdatable):
         }
         super().__init__(self.nodeName, terminals, alias=alias)
 
-        self.input_data = DataElement(self, 'input_data', ElementValue(input_data))
+        self.init_array_input('input_data', input_data, shape, (FREQ_BINS,))
         self.fraction = Parameter(self, 'fraction', fraction, minimum=0, maximum=1)
         self.interval_input = Parameter(self, 'interval_input', interval_input, kind='interval')
         self.input = Parameter(self, 'input', input, minimum=0, maximum=1)
 
-        self.data = AnalysableElement(self, "data", ElementValue(np.zeros(self._data_shape())))
-        
-        self.fraction.valueChanged.connect(self.on_fraction_change)
+        self.data = AnalysableElement(self, "data", np.zeros(self.output_shape()))
 
-    def _data_shape(self):
-        return (
-            int(round(self.input_data.value.shape[0] * float(self.fraction.value))),
-            *self.input_data.value.shape[1:],
-        )
+    def output_shape(self):
+        size, *trailing = self.input_data.value.shape
+        return (int(size * float(np.asarray(self.fraction.value).item())), *trailing)
 
-    def on_fraction_change(self, *_args):
-        try:
-            if isinstance(self.fraction.value, str):
-                self.fraction.value = float(self.fraction.value)
-        except (TypeError, ValueError):
-            self.fraction.value = 1.
-        self.data.value = np.zeros(self._data_shape())
+    def parameters_changed(self, name):
+        super().parameters_changed(name)
+        if name == 'fraction':
+            self.data.value = np.zeros(self.output_shape())
 
     def c_update(self):
-        if self.data.value.shape != self._data_shape():
-            self.data.value = np.zeros(self._data_shape())
-
+        shape = self.output_shape()
+        if self.data.value.shape != shape:
+            self.data.value = np.zeros(shape)
         scale_position = np.clip(
             (self.input.value - self.interval_input.value[0]) / (self.interval_input.value[1] - self.interval_input.value[0]),
             0,
             1
         )
 
-        window_length = int(self.fraction.value * self.input_data.value.shape[0])
-        c = int(((1 - self.fraction.value) * scale_position * self.input_data.value.shape[0]).item())
-        self.data.value[:] = self.input_data.value[c:c+window_length]
+        start = int(((1 - self.fraction.value) * scale_position * self.input_data.value.shape[0]).item())
+        self.data.value[:] = self.input_data.value[start:start + shape[0]]

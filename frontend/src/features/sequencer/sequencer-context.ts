@@ -27,13 +27,13 @@ export type EditorState = {
 export const SequencerContext = createContext<EditorState | null>(null);
 export const useSequencerEditor = () => useRequiredContext(SequencerContext, "useSequencerEditor");
 export const useSequencer = () => useBackend().sequencer;
-export function useRoomPlayback(roomId: string) {
+export function useRoomPlayback(roomId: string, playerId: string | null = null) {
   const store = useSequencer();
   useEffect(() => {
     const off = store.listen();
-    void store.activateRoom(roomId);
+    void store.activateRoom(roomId, playerId);
     return off;
-  }, [store, roomId]);
+  }, [store, roomId, playerId]);
   return store;
 }
 export function useShowProject() {
@@ -63,12 +63,20 @@ export function useReadyTracks() {
     () => store.readyTrackIds,
   );
 }
-export function useOfflineTrackReady(trackId: string) {
+export function useOfflineTimingRevision(trackId: string) {
   const store = useSequencer();
   return useSyncExternalStore(
     useCallback((listener) => store.subscribe("transport", listener), [store]),
-    () => store.transport?.offlineTracks?.[trackId]?.state === "ready",
-    () => false,
+    () => store.transport?.offlineTracks?.[trackId]?.timingRevision ?? 0,
+    () => 0,
+  );
+}
+export function usePlaylistAnalysis() {
+  const store = useSequencer();
+  return useSyncExternalStore(
+    useCallback((listener) => store.subscribe("playlist-analysis", listener), [store]),
+    () => store.playlistAnalysis,
+    () => null,
   );
 }
 export function useShowTransport() {

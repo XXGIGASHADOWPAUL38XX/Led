@@ -55,36 +55,42 @@ class Analysis:
 @dataclass(frozen=True)
 class Output:
     data: np.ndarray
-    hop_ms: int
+    hop_ms: float
     stream: bool = True
 
     def frame(self, elapsed_ms):
         if not self.hop_ms:
             return self.data
-        index = min(max(0, int(elapsed_ms / self.hop_ms)), len(self.data) - 1)
+        index = min(max(0, int(elapsed_ms / self.hop_ms + 1e-9)), len(self.data) - 1)
         return self.data[index:index + 1] if self.data.ndim == 1 else self.data[index]
 
 
 @cache
 def catalog():
     from backend.nodes.offline.beat_grid import BeatGrid
+    from backend.nodes.offline.cluster_projection import OfflineClusterProjection
     from backend.nodes.offline.clustering import OfflineClustering
+    from backend.nodes.offline.feature_sequencer_recognition import FeatureSequencerRecognition
     from backend.nodes.offline.frame_difference import OfflineFrameDifference
     from backend.nodes.offline.frame_features import FEATURE_NODES
+    from backend.nodes.offline.frequency_bands import OfflineFrequencyBands
     from backend.nodes.offline.lowpass import OfflineLowpass
     from backend.nodes.offline.music_stems import OfflineMusicStems
     from backend.nodes.offline.nonzero_distances import OfflineNonzeroDistances
     from backend.nodes.offline.recurrence import OfflineRecurrence
+    from backend.nodes.offline.rgb_projection import OfflinePCA
+    from backend.nodes.offline.sequencer_recognition import SequencerRecognition
+    from backend.nodes.offline.stack import OfflineStackNode
     from backend.nodes.offline.tempo_window import TempoWindow
     from backend.nodes.online.pipelines.transforms.map_subgraph_node import MapSubgraphNode
     from backend.nodes.online.pipelines.transforms.operator_node import OperatorPipelineNode
-    from backend.nodes.online.pipelines.transforms.stack_node import StackNode
     from backend.nodes.online.pipelines.transforms.value_transformer import ValueTransformerPipelineNode
     from backend.nodes.online.simple.constant_array import ConstantArrayNode
 
     return NodeCatalog((TrackInput, ResultInput, Result, ConstantArrayNode, OperatorPipelineNode, ValueTransformerPipelineNode,
-                        StackNode, TransformNode, MapSubgraphNode, CorrelateNode, SimilarityNode, MapValueNode,
+                        OfflineStackNode, TransformNode, MapSubgraphNode, CorrelateNode, SimilarityNode, MapValueNode,
                         TempoWindow, OfflineFrameDifference, BeatGrid, SegmentArray, OfflineClustering,
+                        OfflineClusterProjection, OfflinePCA, OfflineFrequencyBands, SequencerRecognition, FeatureSequencerRecognition,
                         OfflineLowpass, OfflineMusicStems, OfflineNonzeroDistances, OfflineRecurrence, *FEATURE_NODES))
 
 
@@ -96,12 +102,12 @@ def initial_graph():
 
 
 @contextmanager
-def graph_runtime(graph, audio, rate, genre='', inputs=None):
+def graph_runtime(graph, audio, rate, genre='', inputs=None, *, track_id=''):
     from backend.nodes.offline.graph_runtime import OfflineRuntime
 
     with isolated_signals():
         runtime = OfflineRuntime(catalog(), preview=True, replay=True)
-        token = track.set((audio, rate, genre) if audio is not None else None)
+        token = track.set((audio, rate, genre, track_id) if audio is not None else None)
         result_token = prior_results.set(inputs)
         try:
             runtime.load(graph.model_dump())
@@ -128,7 +134,7 @@ def results(runtime, *, required):
         value = np.atleast_1d(value)
         if value.dtype.kind not in 'biuf' or not np.isfinite(value).all():
             raise ValueError(f'Result {name} must contain finite numeric values')
-        hop_ms = int(node.hop_ms.value)
+        hop_ms = node.series_hop()
         if hop_ms and not value.size:
             raise ValueError(f'Timed result {name} needs at least one frame')
         found[name] = Output(value.copy(), hop_ms, node.stream_output.value)
@@ -160,10 +166,10 @@ def segment_preview(signal, boundaries):
     return SegmentPreview(np.stack((low, high)), boundaries, count, stride)
 
 
-def run(graph, audio=None, rate=None, *, genre='', include_views=False, inputs=None):
+def run(graph, audio=None, rate=None, *, genre='', track_id='', include_views=False, inputs=None):
     from backend.nodes.offline.music_stems import OfflineMusicStems
 
-    with graph_runtime(graph, audio, rate, genre, inputs) as runtime:
+    with graph_runtime(graph, audio, rate, genre, inputs, track_id=track_id) as runtime:
         tracks = [node for node in runtime.nodes.values() if node.nodeName == TrackInput.nodeName]
         if len(tracks) != 1:
             raise ValueError('Use one Track Input node')
@@ -218,8 +224,10 @@ def run(graph, audio=None, rate=None, *, genre='', include_views=False, inputs=N
             ports = {}
             framed_ports = {view['data'] for view in node.ui['views'] if view.get('frameAxis') == 0}
             line_ports = {view['data'] for view in node.ui['views']
-                          if view['kind'] in {'history', 'waveform', 'count-bars'} and 'data' in view}
-            names = [name for name, options in node.pending_terminals.items() if options['io'] == 'out' and not options.get('internal')]
+                          if view['kind'] in {'history', 'waveform', 'count-bars', 'sequence-grid'} and 'data' in view}
+            view_status = {view['status'] for view in node.ui['views'] if view.get('status')}
+            names = [name for name, options in node.pending_terminals.items()
+                     if options['io'] == 'out' and (not options.get('internal') or name in view_status)]
             names.extend(f'@step/{index}/{port}' for port, output in node.output_transforms.items()
                          for index in range(len(output.step_outputs)))
             for name in names:

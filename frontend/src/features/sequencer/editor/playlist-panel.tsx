@@ -9,7 +9,7 @@ import { TrackSearch } from "@/features/player/track-search";
 import type { Track } from "@/features/player/music-player";
 import { useSequencer, useShowProject, useShowStatus } from "../sequencer-context";
 
-export function PlaylistPanel() {
+export function PlaylistPanel({ onImported }: { onImported: () => void }) {
   const backend = useBackend(),
     store = useSequencer(),
     project = useShowProject(),
@@ -43,7 +43,14 @@ export function PlaylistPanel() {
             key={JSON.stringify(source)}
             source={source}
             disabled={status.disabled}
-            onSave={(source) => store.configurePlayer(source)}
+            onSave={async (source) => {
+              const loaded = await store.configurePlayer(source);
+              if (loaded) {
+                setOpen(false);
+                onImported();
+              }
+              return loaded;
+            }}
           />
           {!source && legacy.length > 0 && (
             <div className="my-4 space-y-2">
@@ -86,15 +93,20 @@ export function PlaylistPanel() {
               <p className="my-3 text-xs text-muted-foreground">
                 {player?.loading ? "Loading music…" : `${player?.tracks.length ?? 0} tracks available`}
               </p>
-              <Button
-                disabled={!player?.tracks.length || status.disabled || player.loading}
-                loading={status.busy}
-                onClick={async () => {
-                  if (await store.importPlaylist(playerId)) setOpen(false);
-                }}
-              >
-                Import music
-              </Button>
+              {!source && (
+                <Button
+                  disabled={!player?.tracks.length || status.disabled || player.loading}
+                  loading={status.busy}
+                  onClick={async () => {
+                    if (await store.importPlaylist(playerId)) {
+                      setOpen(false);
+                      onImported();
+                    }
+                  }}
+                >
+                  Import music
+                </Button>
+              )}
             </>
           )}
           {status.error && (

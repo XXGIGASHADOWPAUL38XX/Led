@@ -1,2 +1,2 @@
 - when adding a node with ctrl a, both the search add and the added node should be added in the cursor position
-- 
+- Add fixture-specific hardware DMX encoders for named automation inputs. Map SŌL I Blinder controls to its Extended 21-channel personality, validate shutter modes and 16-bit values against the manual, and verify on hardware. Handle virtual swatch effects, dimmer curves and delays, and fixture setup commands in the hardware profile. Preserve the existing raw DMX bridge.

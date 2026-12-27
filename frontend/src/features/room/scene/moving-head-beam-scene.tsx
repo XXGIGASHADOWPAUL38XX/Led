@@ -1,19 +1,18 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useContext, useEffect, useMemo, useRef } from "react";
-import { Color, MathUtils, Vector3, type Group, type MeshBasicMaterial } from "three";
+import { Color, Euler, MathUtils, Quaternion, Vector3, type Group, type MeshBasicMaterial } from "three";
 import { BeamPreviewContext } from "../beam-preview-context";
 import type { OpticalFixtureElement } from "../elements/main/fixture-elements";
 import { useRoom } from "../room-context";
 import { degrees as angle, scalar, signalColor, useFixtureSignals } from "./fixture-signals";
 import { BeamHaze, beamHazeGeometry } from "./beam-haze";
-import { BeamLighting, beamRange, roomLightRange } from "./beam-lighting";
+import { BeamLighting, beamRange, laserLightRange, roomLightRange } from "./beam-lighting";
 import { beamAperture, beamOptics } from "./beam-optics";
 import { useRoomLighting } from "./lighting-context";
 
 const signals = ["pan", "tilt", "dimmer", "color"] as const;
 const spotSignals = [...signals, "gobo"];
 const previewColors = ["#91a3ff", "#44b1ff", "#ff6560", "#d08dff"].map((value) => new Color(value));
-const laserRays = [-3, -2, -1, 1, 2, 3];
 
 export function MovingHeadBeamScene({ element }: { element: OpticalFixtureElement }) {
   const { fixture, id } = element;
@@ -21,8 +20,9 @@ export function MovingHeadBeamScene({ element }: { element: OpticalFixtureElemen
   const isSpot = fixture.kind === "moving_head_spot";
   const isWash = fixture.kind === "moving_head_wash";
   const isLaser = fixture.kind === "laser_projector";
+  const range = isLaser ? laserLightRange : roomLightRange;
   const optics = useMemo(() => beamOptics(fixture.beamWidth, fixture.kind), [fixture.beamWidth, fixture.kind]);
-  const previewPan = previewLighting(id, "pan");
+  const previewPan = !isLaser && previewLighting(id, "pan");
   const previewTilt = previewLighting(id, "tilt");
   const previewDimmer = previewLighting(id, "dimmer");
   const usePreviewColor = previewLighting(id, "color");
@@ -45,6 +45,8 @@ export function MovingHeadBeamScene({ element }: { element: OpticalFixtureElemen
       beam: new BeamLighting(),
       origin: new Vector3(),
       direction: new Vector3(),
+      mountRotation: new Quaternion(),
+      roomAim: new Euler(0, 0, 0, "YXZ"),
       offset: new Vector3(),
       color: new Color(),
       appearance: isWash ? null : new BeamHaze(),
@@ -74,10 +76,18 @@ export function MovingHeadBeamScene({ element }: { element: OpticalFixtureElemen
   useFrame(() => {
     const assembly = head.current!;
     const haze = shaft.current!;
-    const { beam, color, direction, offset, origin } = resources;
-    const pan = previewPan ? -fixture.position[0] * 2 : scalar(backend.array(id, "pan"));
-    yoke.current!.rotation.y = angle(test?.pan ?? pan);
-    assembly.rotation.x = angle(test?.tilt ?? (previewTilt ? 0 : scalar(backend.array(id, "tilt"))));
+    const { beam, color, direction, mountRotation, offset, origin, roomAim } = resources;
+    const swivel = yoke.current!;
+    const pan = angle(test?.pan ?? (previewPan ? -fixture.position[0] * 2 : scalar(backend.array(id, "pan"))));
+    const tilt = angle(test?.tilt ?? (previewTilt ? 0 : scalar(backend.array(id, "tilt"))));
+    if (isLaser) {
+      // Express the desired room-space aim in the mounted fixture's local coordinates.
+      swivel.getWorldQuaternion(mountRotation).invert();
+      assembly.quaternion.setFromEuler(roomAim.set(tilt, pan, 0)).premultiply(mountRotation);
+    } else {
+      swivel.rotation.y = pan;
+      assembly.rotation.x = tilt;
+    }
     if (usePreviewColor && !test) color.copy(previewColor);
     else signalColor(color, test ? null : backend.array(id, "color"));
     const dimmer = test
@@ -103,12 +113,12 @@ export function MovingHeadBeamScene({ element }: { element: OpticalFixtureElemen
     const gobo = isSpot ? (previewGobo ? 1 : MathUtils.clamp(Math.round(scalar(backend.array(id, "gobo"))), 0, 2)) : 0;
     const density = roomLighting.hazeDensity;
     if (haze.visible && appearance) {
-      const distance = beamRange(origin, direction, offset, roomLighting.surfaces);
+      const distance = beamRange(origin, direction, offset, roomLighting.surfaces, range);
       const radius = beamAperture + distance * optics.slope;
-      for (const ray of haze.children) ray.scale.set(radius, radius, distance);
+      haze.scale.set(radius, radius, distance);
       appearance.update(color, optics.intensity, density, optics.outer, gobo);
     }
-    beam.setProfile(origin, direction, color, roomLightRange, optics, density, gobo);
+    beam.setProfile(origin, direction, color, range, optics, density, gobo);
   }, -2);
 
   return (
@@ -139,11 +149,7 @@ export function MovingHeadBeamScene({ element }: { element: OpticalFixtureElemen
             <meshBasicMaterial ref={lens} color={unlitLens} toneMapped={false} />
           </mesh>
           <group ref={shaft} position={[0, 0, 0.32]} visible={false}>
-            {geometry &&
-              appearance &&
-              (isLaser ? [0, ...laserRays] : [0]).map((ray) => (
-                <mesh key={ray} geometry={geometry} material={appearance} rotation={[0, angle(ray * 3.5), 0]} />
-              ))}
+            {geometry && appearance && <mesh geometry={geometry} material={appearance} />}
           </group>
         </group>
       </group>

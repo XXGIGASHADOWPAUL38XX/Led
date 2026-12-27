@@ -6,6 +6,7 @@ import { useBackend } from "@/api/backend-context";
 import { useViewSettings } from "@/api/hooks";
 import { isArrayValue, type NodeDescriptor } from "@/api/protocol";
 import { viewKey, type ViewSettings } from "@/api/template";
+import { parseTransformStepPort } from "@/api/transform-step-port";
 import type { ViewDefinition } from "../nodes/definition";
 import { ColorElement, IntervalElement, SelectElement, SliderElement, TextElement } from "../nodes/elements";
 import { ArraySliceControls } from "../nodes/array-slice-controls";
@@ -20,6 +21,8 @@ import { OfflineFrameCanvas } from "./offline-frame-canvas";
 import { CountBars } from "./count-bars";
 import { SegmentedArrayView } from "./segmented-array-view";
 import { LiveRankedPairs, RankedPairs } from "./ranked-pairs";
+import { OfflineRgbTimeline } from "./offline-rgb-timeline";
+import { OfflineSequenceGrid } from "./offline-sequence-grid";
 
 const scalarFormat = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 8 });
 
@@ -34,20 +37,21 @@ export function PortView({
   port: NodeDescriptor["ports"][number];
   metadata?: ViewDefinition;
   initiallyOpen?: boolean;
-  header?: (toggle: ReactNode) => ReactNode;
+  header?: (toggle: ReactNode, shape?: number[]) => ReactNode;
 }) {
   const backend = useBackend();
   const offline = backend.workspace === "offline";
-  const stage = /^@step\/(\d+)\/(.+)$/.exec(port.name);
-  const output = stage?.[2] ?? port.name;
+  const stage = parseTransformStepPort(port.name);
+  const output = stage?.output ?? port.name;
   const steps = node.transforms?.[output] ?? node.transformGroups?.find(({ id }) => id === output)?.steps;
-  const step = stage ? steps?.[Number(stage[1])] : steps?.at(-1);
+  const step = stage ? steps?.[stage.index] : steps?.at(-1);
   const rankedAxis =
     step?.kind === "argmin" || step?.kind === "argmax" || step?.kind === "argsort" ? (step.axis ?? -1) : undefined;
   const scope = useContext(MapStreamScope);
   const owner = scope?.mapper ?? node.id;
   const streamPort = mapStreamPort(scope, node.id, port.name);
-  const offlineData = useContext(OfflinePortDataContext)[owner]?.[streamPort];
+  const offlinePorts = useContext(OfflinePortDataContext)[owner];
+  const offlineData = offlinePorts?.[streamPort];
   const frameData = useContext(OfflineFrameDataContext)[owner]?.[streamPort];
   const framePreview =
     frameData && isArrayValue(frameData.value) ? { ...frameData, value: frameData.value } : undefined;
@@ -57,6 +61,9 @@ export function PortView({
   const scalar =
     offlineSeries?.shape.length === 1 && offlineSeries.data.length === 1 ? offlineSeries.data[0] : undefined;
   const originalKind = metadata?.kind ?? "bars";
+  const rgbTimeline = offline && originalKind === "rgb-timeline";
+  const sequenceGrid = offline && originalKind === "sequence-grid";
+  const grid = sequenceGrid && metadata?.status ? offlinePorts?.[metadata.status] : undefined;
   const key = scope ? JSON.stringify([node.id, originalKind, port.name]) : viewKey(originalKind, port.name);
   const settings = useViewSettings(owner, key);
   const setSettings = (changes: Partial<ViewSettings>) => backend.setViewSettings(owner, key, changes);
@@ -66,8 +73,8 @@ export function PortView({
   const { kind, switchable, series } =
     rankedAxis !== undefined
       ? { kind: "bars" as const, switchable: false, series: 1 }
-      : metadata?.kind === "count-bars" || metadata?.kind === "segmented-array"
-        ? { kind: metadata.kind, switchable: false, series: 1 }
+      : rgbTimeline || sequenceGrid || originalKind === "count-bars" || originalKind === "segmented-array"
+        ? { kind: originalKind, switchable: false, series: 1 }
         : offline && framePreview
           ? {
               kind: metadata?.kind === "waveform" ? ("waveform" as const) : ("bars" as const),
@@ -109,7 +116,7 @@ export function PortView({
   );
   return (
     <>
-      {header ? header(toggle) : toggle}
+      {header ? header(toggle, sequenceGrid ? offlineSeries?.shape : shape) : toggle}
       {open && (
         <div className="nodrag nopan space-y-2 pt-1">
           {switchable && (
@@ -152,6 +159,28 @@ export function PortView({
               offline &&
               (metadata?.kind === "segmented-array" ? (
                 <SegmentedArrayView nodeId={owner} port={streamPort} title={title} settings={settings} />
+              ) : sequenceGrid ? (
+                isArrayValue(offlineData) && isArrayValue(grid) ? (
+                  offlineData.shape[0] ? (
+                    <OfflineSequenceGrid
+                      value={offlineData}
+                      frames={Number(grid.data[0])}
+                      hopMs={Number(grid.data[1])}
+                      title={title}
+                      clock={timeline?.clock}
+                    />
+                  ) : (
+                    <p className="px-3 py-2 text-xs text-muted-foreground">No recurring patterns at this cutoff.</p>
+                  )
+                ) : (
+                  <p className="px-3 py-2 text-xs text-muted-foreground">Run analysis to find recurring patterns.</p>
+                )
+              ) : rgbTimeline ? (
+                framePreview ? (
+                  <OfflineRgbTimeline preview={framePreview} title={title} clock={timeline?.clock} timing={timing} />
+                ) : (
+                  <p className="px-3 py-2 text-xs text-muted-foreground">Run analysis to view the track colors.</p>
+                )
               ) : framePreview ? (
                 <OfflineFrameCanvas
                   preview={framePreview}
@@ -288,6 +317,8 @@ export function PortView({
                     />
                   ))}
                 {rankedAxis === undefined &&
+                  !sequenceGrid &&
+                  !rgbTimeline &&
                   view.kind !== "color" &&
                   view.kind !== "count-bars" &&
                   view.kind !== "trigger" &&

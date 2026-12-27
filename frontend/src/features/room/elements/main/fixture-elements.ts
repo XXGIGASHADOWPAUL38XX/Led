@@ -2,7 +2,7 @@ import type { ShowFixture, ShowRoom } from "@/api/sequencer";
 import { RoomElement } from "./room-element";
 
 export type OpticalFixture = Extract<ShowFixture, { beamWidth: number }>;
-export type DeviceFixture = Extract<ShowFixture, { kind: "strobe" | "hazer" }>;
+export type DeviceFixture = Extract<ShowFixture, { kind: "strobe" | "hazer" | "elation_sol_i_blinder" }>;
 export type VideoPanelFixture = Extract<ShowFixture, { kind: "led_video_panel" }>;
 export type Scenery = ShowRoom["scenery"][number];
 

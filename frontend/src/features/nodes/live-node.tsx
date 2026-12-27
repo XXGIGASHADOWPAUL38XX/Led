@@ -12,6 +12,7 @@ import { useCatalog } from "../catalog/catalog-context";
 import type { NodeDescriptor } from "@/api/protocol";
 import { OutputTransformEditor } from "./transforms/output-transforms";
 import { TransformGroupEditor, type TransformSettings } from "./transforms/transform-groups";
+import { remapPrefix } from "./transforms/remap-range";
 
 export function LiveNode({ id, selected, fixed = false }: { id: string; selected: boolean; fixed?: boolean }) {
   const node = useBackendNode(id);
@@ -64,8 +65,7 @@ export function NodeCard({
       ),
   );
   for (const group of node.transformGroups ?? []) inlineOutputs.add(group.id);
-  const offlinePorts =
-    roomId && node.type === "StreamPlayer" ? node.ports.filter(({ name }) => name.startsWith("offline:")) : [];
+  const offlinePorts = node.ports.filter(({ offlineGroup }) => offlineGroup);
   for (const port of offlinePorts) inlineOutputs.add(port.name);
   const operatorPipeline = definition.fields.some((field) => field.control === "expression");
   const rowOutputs = new Set<string>();
@@ -110,6 +110,7 @@ export function NodeCard({
     ...rowOutputs,
     ...Object.keys(node.transforms ?? {}),
     ...(node.transformGroups ?? []).map(({ id }) => id),
+    ...node.ports.filter(({ name }) => name.startsWith(remapPrefix)).map(({ name }) => name),
   ]);
   return (
     <Node
@@ -123,6 +124,7 @@ export function NodeCard({
         .filter(
           (port) =>
             port.direction === "in" &&
+            !port.name.startsWith(remapPrefix) &&
             !shown.has(port.name) &&
             !definition.fields.some((field) => field.portsPrefix && port.name.startsWith(field.portsPrefix)),
         )

@@ -5,13 +5,13 @@ import numpy as np
 from backend.components.elements.element import Element
 
 
-def validate_shape(shape, minimum=1):
+def validate_shape(shape, minimum=1, *, max_elements=4_194_304):
     values = np.asarray(shape)
     if values.ndim != 1 or not 1 <= values.size <= 16 or values.dtype.kind not in 'iuf' or not np.isfinite(values).all() or np.any((values < minimum) | (values > 65536) | (values != np.floor(values))):
         raise ValueError(f'Input shape must contain 1–16 integer dimensions between {minimum} and 65536')
     dimensions = tuple(int(value) for value in values)
-    if np.prod(dimensions, dtype=object) > 4_194_304:
-        raise ValueError('Input shape exceeds 4,194,304 elements')
+    if np.prod(dimensions, dtype=object) > max_elements:
+        raise ValueError(f'Input shape exceeds {max_elements:,} elements')
     return dimensions
 
 

@@ -6,6 +6,7 @@ import networkx as nx
 import numpy as np
 
 from backend.api.protocol import encode
+from .remap import PREFIX as REMAP_PREFIX, controls as remap_controls
 
 
 def chains(spec):
@@ -152,10 +153,14 @@ class Lookahead:
                     for group in groups if group['id'] in required
                 ]
             specs.append(spec)
+        owner_spec = next(spec for spec in specs if spec['id'] == owner)
+        controls = {name for _, _, steps in chains(owner_spec) for step in steps for name, _, _ in remap_controls(step)}
         connections = [edge for edge in self.runtime._connections
                        if edge['source']['nodeId'] in request.ancestors
                        and edge['target']['nodeId'] in request.ancestors
-                       and edge['target']['nodeId'] != request.player]
+                       and edge['target']['nodeId'] != request.player
+                       and (edge['target']['nodeId'] != owner or not edge['target']['element'].startswith(REMAP_PREFIX)
+                            or edge['target']['element'] in controls)]
         return {'nodes': specs, 'connections': connections}
 
     def close(self):

@@ -9,7 +9,7 @@ import type { ShowProject, ShowTrack } from "@/api/sequencer";
 import { formatTime } from "@/features/player/format-time";
 import { TimelineScale } from "../models/timeline-scale";
 import {
-  useOfflineTrackReady,
+  useOfflineTimingRevision,
   useSequencer,
   useSequencerEditor,
   useShowStatus,
@@ -49,15 +49,23 @@ export function MusicTimelineRow({
   const assign = useTemplateAssignment(report);
   const [dropRange, setDropRange] = useState<TimeRange | null>(null);
   const ready = useReadyTracks().includes(track.id);
-  const offlineReady = useOfflineTrackReady(track.id);
+  const timingRevision = useOfflineTimingRevision(track.id);
   const timingQuery = useQuery({
-    queryKey: ["track-timing", roomId, track.id, track.trackId, project.offlineStages],
+    queryKey: ["track-timing", roomId, track.id, track.trackId, project.offlineStages, timingRevision, store.playerId],
     queryFn: ({ signal }) => store.trackTiming(roomId, track.id, signal),
-    enabled: Boolean(roomId && offlineReady),
+    enabled: Boolean(roomId && timingRevision),
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === roomId &&
+      query.queryKey[2] === track.id &&
+      query.queryKey[3] === track.trackId &&
+      query.queryKey[6] === store.playerId &&
+      JSON.stringify(query.queryKey[4]) === JSON.stringify(project.offlineStages)
+        ? previous
+        : undefined,
   });
-  const timing = offlineReady ? timingQuery.data : null;
+  const timing = timingRevision ? timingQuery.data : null;
   const starts = useMemo(() => {
-    if (!timing) return emptyStarts;
+    if (!timing?.sectionsReady) return emptyStarts;
     if (!track.sectionStartsMs) return timing.detectedSectionStartsMs ?? timing.sectionStartsMs;
     const bars = new Set(timing.barStartsMs);
     return track.sectionStartsMs.filter((start) => bars.has(start));
@@ -109,30 +117,37 @@ export function MusicTimelineRow({
           </Button>
           <p className="truncate px-1 text-2xs text-foreground/55">
             {[track.artist, formatTime(track.durationMs / 1000)].filter(Boolean).join(" · ")}
-            {!ready && " · Audio unavailable or preparing"}
+            {!ready &&
+              (project.playlistRevision != null && !track.audioObjectKey && !track.soundcloudUrl
+                ? " · Add audio to play"
+                : " · Audio unavailable or preparing")}
           </p>
         </div>
         <div className="grid shrink-0 grid-cols-2 gap-0.5 rounded-md bg-background/35 p-0.5">
-          <IconButton
-            label={`Move ${track.title} earlier`}
-            size="inline"
-            variant="ghost"
-            className={trackControl}
-            disabled={index === 0 || status.disabled}
-            onClick={() => reorder(-1)}
-          >
-            <ArrowUp className="size-3" />
-          </IconButton>
-          <IconButton
-            label={`Move ${track.title} later`}
-            size="inline"
-            variant="ghost"
-            className={trackControl}
-            disabled={index === project.tracks.length - 1 || status.disabled}
-            onClick={() => reorder(1)}
-          >
-            <ArrowDown className="size-3" />
-          </IconButton>
+          {project.playlistRevision == null && (
+            <>
+              <IconButton
+                label={`Move ${track.title} earlier`}
+                size="inline"
+                variant="ghost"
+                className={trackControl}
+                disabled={index === 0 || status.disabled}
+                onClick={() => reorder(-1)}
+              >
+                <ArrowUp className="size-3" />
+              </IconButton>
+              <IconButton
+                label={`Move ${track.title} later`}
+                size="inline"
+                variant="ghost"
+                className={trackControl}
+                disabled={index === project.tracks.length - 1 || status.disabled}
+                onClick={() => reorder(1)}
+              >
+                <ArrowDown className="size-3" />
+              </IconButton>
+            </>
+          )}
           <IconButton
             label={`Assign template to ${track.title}`}
             size="inline"
@@ -143,22 +158,25 @@ export function MusicTimelineRow({
           >
             <Plus className="size-3" />
           </IconButton>
-          <IconButton
-            label={`Remove ${track.title} occurrence`}
-            size="inline"
-            variant="destructive"
-            className={trackControl}
-            disabled={status.disabled}
-            onClick={() => {
-              void store.save({
-                ...project,
-                tracks: project.tracks.filter((item) => item.id !== track.id),
-                clips: project.clips.filter((clip) => clip.occurrenceId !== track.id),
-              });
-            }}
-          >
-            <X className="size-3" />
-          </IconButton>
+          {project.playlistRevision == null && (
+            <IconButton
+              label={`Remove ${track.title} occurrence`}
+              size="inline"
+              variant="destructive"
+              className={trackControl}
+              disabled={status.disabled}
+              onClick={() => {
+                const tracks = project.tracks.filter((item) => item.id !== track.id);
+                void store.save({
+                  ...project,
+                  tracks,
+                  clips: project.clips.filter((clip) => clip.occurrenceId !== track.id),
+                });
+              }}
+            >
+              <X className="size-3" />
+            </IconButton>
+          )}
         </div>
       </div>
       <div
@@ -201,7 +219,9 @@ export function MusicTimelineRow({
           <MusicGridLayer
             bars={timing.barStartsMs}
             beats={timing.beatStartsMs}
+            spectrum={timing.spectrum}
             starts={starts}
+            sectionsReady={timing.sectionsReady}
             offset={offset}
             durationMs={track.durationMs}
             scale={scale}

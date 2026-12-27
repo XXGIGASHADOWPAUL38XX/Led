@@ -31,8 +31,8 @@ def fixture_group_connections(graph, catalog):
     connections = list(graph['connections'])
     targets = {(edge['target']['nodeId'], edge['target']['element']) for edge in connections}
     for edge in graph['connections']:
-        if edge['source']['nodeId'] in groups:
-            raise ValueError('Fixture groups only accept inputs')
+        if edge['source']['nodeId'] in groups and edge['source']['element'] != 'position':
+            raise ValueError('Fixture groups only expose their Position output')
         group_id, signal = edge['target']['nodeId'], edge['target']['element']
         if group_id not in groups:
             continue

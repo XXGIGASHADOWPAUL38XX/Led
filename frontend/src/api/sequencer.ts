@@ -1,3 +1,4 @@
+import { playlistApi, type PlaylistSelection } from "./playlists.ts";
 import type { components } from "./schema";
 import type { createHttpClient } from "./client.ts";
 import { unwrap } from "./client.ts";
@@ -16,6 +17,7 @@ export type ShowSnapshot = components["schemas"]["ShowSnapshot"];
 export type ShowTransport = components["schemas"]["ShowTransport"];
 export type ShowFrame = components["schemas"]["ShowFrame"];
 export type ShowRoomStatus = components["schemas"]["ShowRoomStatus"];
+export type PlaylistAnalysisProgress = components["schemas"]["PlaylistAnalysisProgress"];
 
 // openapi-fetch widens fixed-length position tuples; the backend validates the generated contract.
 const showResponse = async (request: Promise<{ data?: unknown; error?: unknown; response: Response }>) =>
@@ -28,10 +30,12 @@ export const initialRoomStatus: ShowRoomStatus = { roomId: "", activeClipId: nul
 /** Shares the backend connection; project revisions and streamed room output have separate selectors. */
 export class SequencerStore {
   roomId = "default";
+  playerId: string | null = null;
   private generation = 0;
   private session = 0;
   snapshot: ShowSnapshot | null = null;
   transport: ShowTransport | null = null;
+  playlistAnalysis: PlaylistAnalysisProgress | null = null;
   receivedAt = 0;
   readyTrackIds: readonly string[] = [];
   status = initialShowStatus;
@@ -52,12 +56,14 @@ export class SequencerStore {
     this.http = http;
     this.connection = connection;
   }
-  async activateRoom(roomId: string) {
-    if (roomId !== this.roomId) {
+  async activateRoom(roomId: string, playerId: string | null = null) {
+    if (roomId !== this.roomId || playerId !== this.playerId) {
       this.roomId = roomId;
+      this.playerId = playerId;
       this.generation++;
       this.snapshot = null;
       this.transport = null;
+      this.playlistAnalysis = null;
       this.arrays.clear();
       this.rooms.clear();
       this.readyTrackIds = [];
@@ -65,21 +71,21 @@ export class SequencerStore {
       this.firstSnapshot = true;
       this.mirror = null;
       this.status = initialShowStatus;
-      for (const name of ["project", "transport", "ready", "status"]) this.emit(name);
+      for (const name of ["project", "transport", "playlist-analysis", "ready", "status"]) this.emit(name);
       this.syncWatch();
     }
     await this.refresh();
   }
   private scope() {
-    return { query: { roomId: this.roomId } };
+    return { query: { roomId: this.roomId, playerId: this.playerId ?? undefined } };
   }
-  trackTiming(roomId: string, trackId: string, signal?: AbortSignal) {
-    return unwrap(
+  async trackTiming(roomId: string, trackId: string, signal?: AbortSignal) {
+    return (await unwrap(
       this.http.GET("/api/v1/sequencer/tracks/{trackId}/timing", {
         params: { path: { trackId }, query: { roomId } },
         signal,
       }),
-    );
+    )) as TrackTiming | null;
   }
   subscribe(name: string, listener: Listener) {
     const set = this.listeners.get(name) ?? new Set<Listener>();
@@ -120,7 +126,12 @@ export class SequencerStore {
     queueMicrotask(() => {
       this.scheduled = false;
       if (!this.connected || (!this.viewers && this.mirror === null)) return;
-      const body = { roomId: this.roomId, enabled: this.viewers > 0, roomIds: [...this.roomUsers.keys()].sort() };
+      const body: components["schemas"]["ShowWatch"] = {
+        roomId: this.roomId,
+        playerId: this.playerId,
+        enabled: this.viewers > 0,
+        roomIds: [...this.roomUsers.keys()].sort(),
+      };
       const token = JSON.stringify(body);
       if (token === this.mirror) return;
       this.mirror = token;
@@ -135,7 +146,7 @@ export class SequencerStore {
     });
   }
   receiveSnapshot(snapshot: ShowSnapshot) {
-    if (snapshot.roomId !== this.roomId) return;
+    if (snapshot.roomId !== this.roomId || (snapshot.playerId ?? null) !== this.playerId) return;
     if (!this.firstSnapshot && this.snapshot && snapshot.revision < this.snapshot.revision) return;
     if (this.firstSnapshot || !this.snapshot || snapshot.revision !== this.snapshot.revision) {
       this.snapshot = snapshot;
@@ -169,6 +180,11 @@ export class SequencerStore {
       this.emit("ready");
     }
     this.transport = transport;
+    const analysis = transport.playlistAnalysis ?? null;
+    if (this.playlistAnalysis?.id !== analysis?.id || this.playlistAnalysis?.revision !== analysis?.revision) {
+      this.playlistAnalysis = analysis;
+      this.emit("playlist-analysis");
+    }
     this.receivedAt = performance.now();
     this.emit("transport");
     return true;
@@ -180,7 +196,7 @@ export class SequencerStore {
     this.emit(`room:${room.roomId}`);
   }
   receiveFrame(frame: ShowFrame) {
-    if (frame.roomId !== this.roomId) return;
+    if (frame.roomId !== this.roomId || (frame.playerId ?? null) !== this.playerId) return;
     if (!this.snapshot || frame.revision !== this.snapshot.revision) {
       void this.refresh();
       return;
@@ -245,7 +261,9 @@ export class SequencerStore {
     const generation = this.generation;
     this.setStatus({ busy: true, error: "" });
     try {
-      this.receiveSnapshot(await request());
+      const snapshot = await request();
+      if (generation !== this.generation) return false;
+      this.receiveSnapshot(snapshot);
       return true;
     } catch (error) {
       if (generation !== this.generation) return false;
@@ -283,6 +301,54 @@ export class SequencerStore {
       ),
     );
   }
+  listPlaylists() {
+    return playlistApi(this.http, this.playerId ?? undefined).list();
+  }
+  selectPlaylist(selection: PlaylistSelection) {
+    return this.run(() =>
+      showResponse(
+        playlistApi(this.http, this.playerId ?? undefined).select(this.roomId, this.snapshot!.revision, selection),
+      ),
+    );
+  }
+  previewSoundCloud(url: string, kind: "track" | "playlist") {
+    return playlistApi(this.http, this.playerId ?? undefined).preview(url, kind);
+  }
+  importSoundCloud(previewId: string, trackIds: string[]) {
+    return this.run(() =>
+      showResponse(
+        playlistApi(this.http, this.playerId ?? undefined).import(
+          this.roomId,
+          this.snapshot!.revision,
+          previewId,
+          trackIds,
+        ),
+      ),
+    );
+  }
+  removePlaylist(playlistRevision: number) {
+    return this.run(() =>
+      showResponse(
+        playlistApi(this.http, this.playerId ?? undefined).remove(
+          this.roomId,
+          this.snapshot!.revision,
+          playlistRevision,
+        ),
+      ),
+    );
+  }
+  addPlaylistTrack(file: File) {
+    return this.run(() =>
+      showResponse(playlistApi(this.http, this.playerId ?? undefined).add(this.roomId, this.snapshot!.revision, file)),
+    );
+  }
+  orderPlaylist(itemIds: string[]) {
+    return this.run(() =>
+      showResponse(
+        playlistApi(this.http, this.playerId ?? undefined).order(this.roomId, this.snapshot!.revision, itemIds),
+      ),
+    );
+  }
   configurePlayer(source: PlayerInstance) {
     return this.run(() =>
       showResponse(
@@ -303,6 +369,11 @@ export class SequencerStore {
       ),
     );
   }
+  preparePlaylist() {
+    return this.run(() =>
+      showResponse(this.http.POST("/api/v1/sequencer/playlist/analysis", { params: this.scope() })),
+    );
+  }
   async prepareLibraryTemplate(
     templateId: string,
     roomId: string,
@@ -314,7 +385,7 @@ export class SequencerStore {
     try {
       const asset = await unwrap(
         this.http.GET("/api/v1/sequencer/templates/{templateId}", {
-          params: { path: { templateId }, query: { roomId } },
+          params: { path: { templateId }, query: { roomId, playerId: this.playerId ?? undefined } },
         }),
       );
       if (generation !== this.generation) return null;

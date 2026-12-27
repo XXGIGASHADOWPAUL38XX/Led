@@ -9,18 +9,19 @@ from backend.updatable.updatable import AudioUpdatable
 class StackGroup:
     """A compiled stacking operation with a reusable output buffer."""
 
-    def __init__(self, inputs, axis, broadcast, bind, path=()):
+    def __init__(self, inputs, axis, broadcast, bind, path=(), *, shape_limit=None):
         if type(inputs) is not list or len(inputs) > 64 or len(path) >= 16:
             raise ValueError('Stack supports up to 64 inputs per group and 16 levels')
         if path and not inputs:
             raise ValueError('Add an input to each Stack group')
         self.groups = []
         self.sources = []
+        self.shape_limit = shape_limit
         for index, source in enumerate(inputs):
             child_path = (*path, index)
             if type(source) is dict:
                 group = StackGroup(source.get('inputs'), source.get('axis', 0), source.get('broadcast', False),
-                                   bind, child_path)
+                                   bind, child_path, shape_limit=shape_limit)
                 self.groups.append(group)
                 self.sources.append(group)
             else:
@@ -40,15 +41,22 @@ class StackGroup:
         self.bounds = (-rank, rank - 1) if arrays else (-16, 15)
         if type(axis) not in (int, float) or not self.bounds[0] <= axis <= self.bounds[1] or axis != int(axis):
             raise ValueError(f'Stack axis must be an integer from {self.bounds[0]} to {self.bounds[1]}')
-        self.axis = int(axis) % rank
+        self.requested_axis = int(axis)
+        self.axis = self.requested_axis % rank
         dtype = np.result_type(*arrays) if arrays else float
         shape = (1,)
         if inputs:
-            shape = validate_shape((*self.input_shape[:self.axis], len(inputs), *self.input_shape[self.axis:]))
+            shape = self.output_shape(self.input_shape, self.axis, len(inputs), dtype)
         for source in self.sources:
             if source.value is None:
                 source.value = np.zeros(self.input_shape, dtype=dtype)
         self.value = np.zeros(shape, dtype=dtype)
+
+    def output_shape(self, input_shape, axis, count, dtype):
+        shape = (*input_shape[:axis], count, *input_shape[axis:])
+        if self.shape_limit is None:
+            return validate_shape(shape)
+        return validate_shape(shape, max_elements=self.shape_limit // np.dtype(dtype).itemsize)
 
     def update(self):
         if not self.sources:
@@ -56,6 +64,19 @@ class StackGroup:
         for group in self.groups:
             group.update()
         arrays = [np.asarray(source.value) for source in self.sources]
+        shapes = [array.shape for array in arrays]
+        if not self.broadcast and len(set(shapes)) > 1:
+            raise ValueError('Stack inputs must have matching shapes. Enable broadcasting for compatible shapes.')
+        input_shape = np.broadcast_shapes(*shapes) if self.broadcast else shapes[0]
+        dtype = np.result_type(*arrays)
+        if input_shape != self.input_shape or dtype != self.value.dtype:
+            rank = len(input_shape) + 1
+            if not -rank <= self.requested_axis < rank:
+                raise ValueError(f'Stack axis must be an integer from {-rank} to {rank - 1}')
+            axis = self.requested_axis % rank
+            shape = self.output_shape(input_shape, axis, len(arrays), dtype)
+            self.value = np.empty(shape, dtype=dtype)
+            self.input_shape, self.axis = input_shape, axis
         if self.broadcast:
             arrays = [np.broadcast_to(array, self.input_shape) for array in arrays]
         np.stack(arrays, axis=self.axis, out=self.value)
@@ -65,6 +86,7 @@ class StackNode(CNode, AudioUpdatable):
     """Stack an ordered tree of inputs along each group's chosen axis."""
 
     nodeName = 'Stack'
+    shape_limit = None
     ui = {
         'title': 'Stack',
         'description': 'Stack inputs along a new axis. Nest groups to stack along multiple axes.',
@@ -84,7 +106,7 @@ class StackNode(CNode, AudioUpdatable):
         self.inputs = SequenceElement(self, 'inputs', inputs, register_in_node=False)
         self.inputs.input_ports = []
         self.add_element = DataElement(self, 'add_element', None, register_in_node=False)
-        self.group = StackGroup(inputs, axis, broadcast, self._bind_input)
+        self.group = StackGroup(inputs, axis, broadcast, self._bind_input, shape_limit=self.shape_limit)
         low, high = self.group.bounds
         self.axis = Parameter(self, 'axis', axis, minimum=low, maximum=high, integer=True)
         self.broadcast = Parameter(self, 'broadcast', broadcast, kind='boolean')
@@ -110,8 +132,12 @@ class StackNode(CNode, AudioUpdatable):
             raise ValueError('Configure Stack to edit its inputs or axis')
 
     def c_update(self):
+        buffer = self.group.value
         self.group.update()
-        self.data.valueChanged.emit(self.data.value)
+        if self.group.value is buffer:
+            self.data.valueChanged.emit(self.data.value)
+        else:
+            self.data.value = self.group.value
 
     def connect_input(self, name, source, parameters):
         inputs = parameters.setdefault('inputs', [])

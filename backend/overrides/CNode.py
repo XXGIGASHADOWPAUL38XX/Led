@@ -64,6 +64,11 @@ class CNode:
         return {}
 
     @classmethod
+    def static_output_values(cls, parameters):
+        """Outputs derived only from saved configuration have no input dependencies."""
+        return {}
+
+    @classmethod
     def derived_output_shapes(cls, parameters, sizes):
         return cls.output_shapes
 

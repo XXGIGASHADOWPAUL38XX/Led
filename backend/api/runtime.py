@@ -16,12 +16,14 @@ from backend.components.elements.node_selector.node_selector import NodeSelector
 from backend.transforms.chain import TransformOutput
 from backend.transforms.lookahead import Lookahead, chains
 from backend.transforms.online.window import stream_window
+from backend.transforms.remap import PREFIX as REMAP_PREFIX, assign_ids as assign_remap_ids, attach_controls, controls as remap_controls
 from .cluster_seeds import ClusterSeeds
 from .protocol import encode
 from .fixture_group_routing import fixture_group_connections
 from .shape_compiler import ShapeCompiler
 from .connection_policy import broadcast_source, broadcast_value
 from .schemas import OutputTransforms, TransformGroups
+from .sequencer.offline_requirements import bind_requirements
 
 
 TRANSFORMS = TypeAdapter(OutputTransforms)
@@ -34,6 +36,8 @@ class Runtime:
         self.room_bindings = {}
         self.room_binding = None
         self.room_offline_outputs = {}
+        self.workspace_player_id = None
+        self.workspace_room_only = False
         self.offline_outputs = None
         self.preview = preview
         self.replay = replay
@@ -104,7 +108,7 @@ class Runtime:
             ]}}
         return encode((values, subgraph, spec.get("transforms"), spec.get("transformGroups")))
 
-    def _attach_transforms(self, node, spec, live, compiler):
+    def _attach_transforms(self, node, spec, live, compiler, transform_inputs):
         node_id = spec["id"]
         groups = spec.get("transformGroups", [])
         ports = node.pending_terminals
@@ -122,7 +126,7 @@ class Runtime:
                     source = node.stream_element(source_name)
                     if source is None:
                         raise ValueError(f"Unknown output {source_name}")
-                    output = self._prepare_transform(node, name, source, chain, live, source_name)
+                    output = self._prepare_transform(node, name, source, chain, live, source_name, transform_inputs)
                     scheduled.append(output)
                 compiler.observe_output(node_id, name, output.output.value.shape)
             except (ValueError, KeyError) as error:
@@ -133,7 +137,7 @@ class Runtime:
         node.transform_groups = groups
         return scheduled
 
-    def _prepare_transform(self, node, name, source, chain, live, source_name):
+    def _prepare_transform(self, node, name, source, chain, live, source_name, transform_inputs):
         def resolve(reference):
             if reference["nodeId"] == node.name():
                 element = node.stream_element(reference["element"])
@@ -145,6 +149,8 @@ class Runtime:
         output = TransformOutput(
             source, source.name if name == source_name else name, chain,
             lambda spec, shape, index: self._window(node.name(), name, spec, shape, index, resolve),
+            attach_controls(node, chain, transform_inputs,
+                            lambda endpoint: live[endpoint['nodeId']].stream_element(endpoint['element'])),
         )
         node.output_transforms[name] = output
         return output
@@ -169,13 +175,14 @@ class Runtime:
             item["parameters"] = self.catalog.classes[item["type"]].migrate_parameters(item.get("parameters", {}))
             item.setdefault("position", [0, 0])
             if "transforms" in item:
-                chains = {port: chain for port, chain in TRANSFORMS.validate_python(item.pop("transforms")).items() if chain}
-                if chains:
-                    item["transforms"] = TRANSFORMS.dump_python(chains)
+                transforms = {port: chain for port, chain in TRANSFORMS.validate_python(item.pop("transforms")).items() if chain}
+                if transforms:
+                    item["transforms"] = TRANSFORMS.dump_python(transforms)
             if "transformGroups" in item:
                 groups = TRANSFORM_GROUPS.validate_python(item.pop("transformGroups"))
                 if groups:
                     item["transformGroups"] = TRANSFORM_GROUPS.dump_python(groups)
+            assign_remap_ids(chains(item))
             for source in self._references(item.get("parameters", {})):
                 if source not in specs:
                     raise ValueError(f"Unknown source node: {source}")
@@ -185,6 +192,11 @@ class Runtime:
                     raise ValueError(f"Unknown transform frame source: {source}")
                 if source != item["id"]:
                     dependencies.add_edge(source, item["id"])
+        static_outputs = {
+            (node_id, name): DataElement(None, name, value, register_in_node=False, editable=False)
+            for node_id, spec in specs.items()
+            for name, value in self.catalog.classes[spec['type']].static_output_values(spec['parameters']).items()
+        }
         targets, ids = set(), set()
         for edge in connections:
             source, target = edge["source"], edge["target"]
@@ -194,7 +206,8 @@ class Runtime:
             targets.add((target["nodeId"], target["element"]))
             if source["nodeId"] not in specs or target["nodeId"] not in specs:
                 raise ValueError("Connection references an unknown node")
-            dependencies.add_edge(source["nodeId"], target["nodeId"])
+            if (source["nodeId"], source["element"]) not in static_outputs:
+                dependencies.add_edge(source["nodeId"], target["nodeId"])
         if targets & self.inputs.keys():
             raise ValueError("A subgraph input must be disconnected inside the subgraph")
         if any(node_id not in specs for node_id, _ in self.inputs):
@@ -245,6 +258,8 @@ class Runtime:
                     values = dict(self.catalog.defaults[spec["type"]])
                     values.update(self._resolve(spec.get("parameters", {}), live))
                     values.update(fitted)
+                    transform_inputs = {edge['target']['element']: edge['source'] for edge in incoming
+                                        if edge['target']['element'].startswith(REMAP_PREFIX)}
                     for name in compiler.rules[node_id]:
                         if values.get(name) is None and parameters[name].default is not None:
                             values.pop(name, None)
@@ -258,8 +273,9 @@ class Runtime:
                     for edge in incoming:
                         if edge["target"]["element"] in parameters:
                             source = edge["source"]
-                            upstream = live[source["nodeId"]]
-                            output = upstream.stream_element(source["element"])
+                            output = static_outputs.get((source["nodeId"], source["element"]))
+                            if output is None:
+                                output = live[source["nodeId"]].stream_element(source["element"])
                             if output is None:
                                 raise ValueError(f"Unknown output {source['nodeId']}.{source['element']}")
                             values[edge["target"]["element"]] = project(output, edge["target"])
@@ -278,7 +294,7 @@ class Runtime:
                         chain = spec.get("transforms", {}).get(port)
                         if chain:
                             try:
-                                self._prepare_transform(owner, port, source, chain, live, port)
+                                self._prepare_transform(owner, port, source, chain, live, port, transform_inputs)
                             except (ValueError, KeyError) as error:
                                 raise ValueError(f"{node_id}.{port} transform: {error}") from error
 
@@ -295,7 +311,7 @@ class Runtime:
                         self._check_value(element, element.value)
                     node.validate_parameters({})
                     node.prepare_graph(spec.get("subgraph"))
-                    scheduled = (self._attach_transforms(node, spec, live, compiler)
+                    scheduled = (self._attach_transforms(node, spec, live, compiler, transform_inputs)
                                  if spec.get("transforms") or spec.get("transformGroups") else [])
                     updates_by_node[node_id] = list(dict.fromkeys(
                         audio_updates[audio_start:] + visual_updates[visual_start:] +
@@ -313,7 +329,7 @@ class Runtime:
                     src, dst = live[source["nodeId"]], live[target["nodeId"]]
                     if source["element"] not in src.pending_terminals:
                         raise ValueError(f"Output {source['nodeId']}.{source['element']} is unavailable. Disconnect it before changing the output layout.")
-                    if src.pending_terminals[source["element"]]["io"] != "out" or dst.pending_terminals[target["element"]]["io"] != "in":
+                    if src.pending_terminals[source["element"]]["io"] != "out" or dst.pending_terminals.get(target["element"], {}).get("io") != "in":
                         raise ValueError("Connect outputs to inputs only")
                     output = project(src.stream_element(source["element"]), target)
                     input_element = dst.stream_element(target["element"])
@@ -382,7 +398,8 @@ class Runtime:
                     raise ValueError("Add this fixture in /room")
         connections = fixture_group_connections(graph, self.catalog)
         if binding is not None:
-            offline_outputs = self.room_offline_outputs.get(binding.id)
+            offline_outputs = () if self.workspace_room_only else self.room_offline_outputs.get((binding.id, self.workspace_player_id))
+        offline_outputs = bind_requirements(graph, offline_outputs)
         previous_outputs = self.offline_outputs
         self.offline_outputs = offline_outputs
         try:
@@ -425,16 +442,21 @@ class Runtime:
         graph = binding.project_fixtures(deepcopy(self.graph), self.room_binding.managed_specs())
         return self.load(graph, binding=binding)
 
-    def set_room_offline_outputs(self, room_id, ports):
-        previous = self.room_offline_outputs.get(room_id)
+    def uses_player(self, room_id, player_id):
+        return (not self.workspace_room_only and self.room_binding is not None
+                and self.room_binding.id == room_id and self.workspace_player_id == player_id)
+
+    def set_room_offline_outputs(self, room_id, ports, *, player_id=None):
+        key = (room_id, player_id)
+        previous = self.room_offline_outputs.get(key)
         if previous == ports:
             return
-        self.room_offline_outputs[room_id] = ports
+        self.room_offline_outputs[key] = ports
         try:
-            if self.room_binding is not None and self.room_binding.id == room_id:
+            if self.uses_player(room_id, player_id):
                 self.load(self.graph)
         except BaseException:
-            self.room_offline_outputs[room_id] = previous
+            self.room_offline_outputs[key] = previous
             raise
 
     def room_owns(self, node_id):
@@ -620,6 +642,7 @@ class Runtime:
                 **({"managedBy": self.room_binding.id, "managedRoute": f"/room#{self.room_binding.id}"} if managed else {}),
                 "ports": [{"name": key, "direction": options["io"], "shape": list(np.shape(port.value)),
                            **({"displayName": options["label"]} if "label" in options else {}),
+                           **({"offlineGroup": options["offlineGroup"]} if "offlineGroup" in options else {}),
                            **({"transformable": True} if key not in groups and not managed and options["io"] == "out" and
                               np.asarray(port.value).dtype.kind in "biuf" else {}),
                            **({"adaptiveShape": True} if not managed and (options.get("adaptiveShape") or key in node.adaptive_outputs) else {}),
@@ -627,6 +650,7 @@ class Runtime:
                            **({"scalarBroadcast": int(np.prod(shape))}
                               if (shape := self._broadcast_shapes.get((node.name(), key))) is not None else {}),
                            **({"acceptsShapes": options["acceptsShapes"]} if "acceptsShapes" in options else {}),
+                           **({"connected": port._value_source is not None} if key.startswith(REMAP_PREFIX) else {}),
                            **({"acceptsEmpty": True} if options.get("acceptsEmpty") else {}),
                            **({"accepts": list(np.shape(port.value) if fixture_name is not None else node.input_shapes[key])}
                               if key in node.input_shapes else {})}
@@ -693,6 +717,12 @@ class Runtime:
             spec["transforms"] = transforms
         if transform_groups is not None:
             spec["transformGroups"] = transform_groups
+        if transforms is not None or transform_groups is not None:
+            ports = {name for _, _, steps in chains(spec) for step in (steps or ()) for name, _, _ in remap_controls(step)}
+            graph['connections'] = [edge for edge in graph['connections']
+                                    if edge['target']['nodeId'] != node_id
+                                    or not edge['target']['element'].startswith(REMAP_PREFIX)
+                                    or edge['target']['element'] in ports]
         if parameters:
             node.configure_graph(graph, spec["parameters"])
         return self.load(graph)

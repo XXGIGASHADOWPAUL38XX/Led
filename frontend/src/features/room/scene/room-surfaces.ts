@@ -1,3 +1,4 @@
+import type { ShowRoom } from "@/api/sequencer";
 import { BufferAttribute, Euler, MathUtils, PlaneGeometry, Quaternion, Vector3 } from "three";
 
 export const LIGHT_TILE_SIZE = 96;
@@ -5,6 +6,7 @@ export const LIGHT_GRID_SIZE = 3;
 export const LIGHT_ATLAS_SIZE = LIGHT_TILE_SIZE * LIGHT_GRID_SIZE;
 
 type Vector = [number, number, number];
+export type AuditoriumLayout = NonNullable<ShowRoom["auditorium"]>;
 export type RoomSurface = {
   id: string;
   position: Vector;
@@ -150,16 +152,36 @@ export function roomSurfaceLayout(stage?: {
   });
 }
 
-export function surfaceGeometry(surface: RoomSurface, index: number) {
+export const auditoriumSurfaceCount = roomSurfaces.length + 2;
+export const lightGridSize = (count: number) => Math.max(LIGHT_GRID_SIZE, Math.ceil(Math.sqrt(count)));
+
+export function auditoriumSurfaces(layout: AuditoriumLayout, surfaces: readonly RoomSurface[]): readonly RoomSurface[] {
+  const { width, depth, height } = layout;
+  const floor = { ...surfaces[0], size: [width, depth] as [number, number], u: [width, 0, 0] as Vector,
+    v: [0, 0, -depth] as Vector };
+  const walls: RoomSurface[] = [
+    { ...surfaces[1], position: [0, height / 2, -depth / 2], size: [width, height], u: [width, 0, 0], v: [0, height, 0] },
+    { ...surfaces[2], position: [-width / 2, height / 2, 0], size: [depth, height], u: [0, 0, -depth], v: [0, height, 0] },
+    { ...surfaces[3], position: [width / 2, height / 2, 0], size: [depth, height], u: [0, 0, depth], v: [0, height, 0] },
+  ];
+  const rear: RoomSurface = { ...walls[0], id: "rear", position: [0, height / 2, depth / 2],
+    rotation: [0, Math.PI, 0], u: [-width, 0, 0], normal: [0, 0, -1] };
+  const ceiling: RoomSurface = { ...floor, id: "ceiling", position: [0, height, 0],
+    rotation: [Math.PI / 2, 0, 0], v: [0, 0, depth], normal: [0, -1, 0], color: "#22242a" };
+  return [floor, ...walls, ...surfaces.slice(4), rear, ceiling];
+}
+
+export function surfaceGeometry(surface: RoomSurface, index: number, gridSize = LIGHT_GRID_SIZE) {
+  const atlasSize = gridSize * LIGHT_TILE_SIZE;
   const geometry = new PlaneGeometry(...surface.size);
   const uv = geometry.getAttribute("uv");
   const atlas = new Float32Array(uv.count * 2);
   for (let i = 0; i < uv.count; i++) {
     atlas[i * 2] =
-      ((index % LIGHT_GRID_SIZE) * LIGHT_TILE_SIZE + 0.5 + uv.getX(i) * (LIGHT_TILE_SIZE - 1)) / LIGHT_ATLAS_SIZE;
+      ((index % gridSize) * LIGHT_TILE_SIZE + 0.5 + uv.getX(i) * (LIGHT_TILE_SIZE - 1)) / atlasSize;
     atlas[i * 2 + 1] =
-      (Math.floor(index / LIGHT_GRID_SIZE) * LIGHT_TILE_SIZE + 0.5 + uv.getY(i) * (LIGHT_TILE_SIZE - 1)) /
-      LIGHT_ATLAS_SIZE;
+      (Math.floor(index / gridSize) * LIGHT_TILE_SIZE + 0.5 + uv.getY(i) * (LIGHT_TILE_SIZE - 1)) /
+      atlasSize;
   }
   geometry.setAttribute("uv1", new BufferAttribute(atlas, 2));
   return geometry;

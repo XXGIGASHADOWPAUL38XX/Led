@@ -1,4 +1,4 @@
-import { LIGHT_GRID_SIZE, LIGHT_TILE_SIZE, roomSurfaces } from "./room-surfaces.ts";
+import { LIGHT_TILE_SIZE, auditoriumSurfaceCount, roomSurfaces } from "./room-surfaces.ts";
 import { beamAperture, beamOpticsShader } from "./beam-optics.ts";
 
 const firstStageSurface = roomSurfaces.findIndex(({ id }) => id.startsWith("stage-"));
@@ -35,10 +35,12 @@ uniform mat4 bandMatrix;
 uniform bool beamPass;
 uniform sampler2D beams;
 uniform int beamCount;
-uniform vec3 centers[${roomSurfaces.length}];
-uniform vec3 axesU[${roomSurfaces.length}];
-uniform vec3 axesV[${roomSurfaces.length}];
-uniform vec3 normals[${roomSurfaces.length}];
+uniform int gridSize;
+uniform int surfaceCount;
+uniform vec3 centers[${auditoriumSurfaceCount}];
+uniform vec3 axesU[${auditoriumSurfaceCount}];
+uniform vec3 axesV[${auditoriumSurfaceCount}];
+uniform vec3 normals[${auditoriumSurfaceCount}];
 ${beamOpticsShader}
 
 bool stageBlocks(vec3 origin, vec3 direction, float distance, int receiver) {
@@ -56,9 +58,10 @@ bool stageBlocks(vec3 origin, vec3 direction, float distance, int receiver) {
 }
 
 void main() {
-  vec2 grid = surfaceUv * ${LIGHT_GRID_SIZE}.0;
+  vec2 grid = surfaceUv * float(gridSize);
   ivec2 tile = ivec2(floor(grid));
-  int surface = tile.x + tile.y * ${LIGHT_GRID_SIZE};
+  int surface = tile.x + tile.y * gridSize;
+  if (surface >= surfaceCount) { irradiance = vec4(0.0, 0.0, 0.0, 1.0); return; }
   vec2 uv = (fract(grid) * ${LIGHT_TILE_SIZE}.0 - 0.5) / ${LIGHT_TILE_SIZE - 1}.0 - 0.5;
   vec3 point = centers[surface] + uv.x * axesU[surface] + uv.y * axesV[surface];
   vec3 normal = normals[surface];

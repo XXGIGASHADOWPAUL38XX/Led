@@ -7,8 +7,8 @@ export type SliderElementProps = {
   value: number;
   onValueChange: (value: number) => void;
   onValueCommit?: () => void;
-  min: number;
-  max: number;
+  min?: number;
+  max?: number;
   step?: number;
   integer?: boolean;
   unit?: string;
@@ -36,9 +36,8 @@ export function SliderElement({
   const formatted = new Intl.NumberFormat("en", { maximumFractionDigits: 6 }).format(value);
 
   const logarithmic = scale === "logarithmic";
-  const position = logarithmic ? (min === max ? 0 : (Math.log(value / min) / Math.log(max / min)) * 1000) : value;
-
   function changePosition(next: number) {
+    if (min === undefined || max === undefined) return;
     const number = logarithmic ? min * (max / min) ** (next / 1000) : next;
     const snapped = Number((min + Math.round((number - min) / step) * step).toPrecision(12));
     onValueChange(Math.min(max, Math.max(min, snapped)));
@@ -57,7 +56,7 @@ export function SliderElement({
       setError("Enter a valid number.");
       return;
     }
-    const clamped = Math.min(max, Math.max(min, number));
+    const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, number));
     onValueChange(integer ? Math.round(clamped) : clamped);
     onValueCommit?.();
     setEditing(false);
@@ -66,25 +65,27 @@ export function SliderElement({
 
   return (
     <CoreElement id={id} label={label} disabled={disabled} error={error}>
-      <Slider
-        look="fill"
-        min={logarithmic ? 0 : min}
-        max={logarithmic ? 1000 : max}
-        step={logarithmic ? 1 : step}
-        value={[position]}
-        disabled={disabled || editing}
-        onValueChange={([next]) => changePosition(next)}
-        onValueCommit={onValueCommit}
-        thumbs={[
-          {
-            "aria-labelledby": `${id}-label`,
-            "aria-valuemin": min,
-            "aria-valuemax": max,
-            "aria-valuenow": value,
-            "aria-valuetext": `${formatted} ${unit}`.trim(),
-          },
-        ]}
-      />
+      {min !== undefined && max !== undefined && (
+        <Slider
+          look="fill"
+          min={logarithmic ? 0 : min}
+          max={logarithmic ? 1000 : max}
+          step={logarithmic ? 1 : step}
+          value={[logarithmic ? (min === max ? 0 : (Math.log(value / min) / Math.log(max / min)) * 1000) : value]}
+          disabled={disabled || editing}
+          onValueChange={([next]) => changePosition(next)}
+          onValueCommit={onValueCommit}
+          thumbs={[
+            {
+              "aria-labelledby": `${id}-label`,
+              "aria-valuemin": min,
+              "aria-valuemax": max,
+              "aria-valuenow": value,
+              "aria-valuetext": `${formatted} ${unit}`.trim(),
+            },
+          ]}
+        />
+      )}
       {editing ? (
         <input
           id={id}

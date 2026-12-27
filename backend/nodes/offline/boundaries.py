@@ -9,7 +9,7 @@ from backend.overrides.CNode import CNode
 
 track = ContextVar('offline_track', default=None)
 prior_results = ContextVar('offline_prior_results', default=None)
-_preview_track = (np.zeros((1, 2), dtype=np.float32), 44100, '')
+_preview_track = (np.zeros((1, 2), dtype=np.float32), 44100, '', '')
 
 
 class TrackInput(CNode):
@@ -23,11 +23,12 @@ class TrackInput(CNode):
     }
 
     def __init__(self, alias=None):
-        super().__init__(self.nodeName, {name: {'io': 'out'} for name in ('audio', 'sample_rate', 'genre')}, alias=alias)
-        audio, rate, genre = track.get() or _preview_track
+        super().__init__(self.nodeName, {name: {'io': 'out'} for name in ('audio', 'sample_rate', 'genre', 'track_id')}, alias=alias)
+        audio, rate, genre, track_id = track.get() or _preview_track
         self.audio = DataElement(self, 'audio', audio)
         self.sample_rate = DataElement(self, 'sample_rate', np.array([rate]))
         self.genre = DataElement(self, 'genre', genre)
+        self.track_id = DataElement(self, 'track_id', track_id)
 
 
 class Result(CNode):
@@ -38,16 +39,29 @@ class Result(CNode):
         'category': 'offline',
         'fields': [{'name': 'result_name', 'control': 'text', 'label': 'Name'},
                    {'name': 'hop_ms', 'control': 'slider', 'label': 'Series hop', 'unit': 'ms'},
+                   {'name': 'frame_duration', 'control': 'port', 'label': 'Frame duration', 'unit': 'ms'},
                    {'name': 'stream_output', 'control': 'switch', 'label': 'Stream output'},
                    {'name': 'value', 'control': 'port'}], 'views': [],
     }
 
-    def __init__(self, value=None, result_name='result', alias=None, hop_ms=0, stream_output=True):
-        super().__init__(self.nodeName, {'value': {'io': 'in', 'adaptiveShape': True, 'acceptsEmpty': True}}, alias=alias)
+    input_shapes = {'frame_duration': (1,)}
+
+    def __init__(self, value=None, result_name='result', alias=None, hop_ms=0, stream_output=True, frame_duration=None):
+        super().__init__(self.nodeName, {'value': {'io': 'in', 'adaptiveShape': True, 'acceptsEmpty': True},
+                                        'frame_duration': {'io': 'in'}}, alias=alias)
         self.value = DataElement(self, 'value', value)
+        self.frame_duration = DataElement(self, 'frame_duration', frame_duration)
         self.result_name = Parameter(self, 'result_name', result_name, kind='text')
         self.hop_ms = Parameter(self, 'hop_ms', hop_ms, minimum=0, maximum=10000, integer=True)
         self.stream_output = Parameter(self, 'stream_output', stream_output, kind='boolean')
+
+    def series_hop(self):
+        if self.frame_duration.value is None:
+            return self.hop_ms.value
+        duration = np.asarray(self.frame_duration.value)
+        if duration.shape != (1,) or not np.isfinite(duration[0]) or duration[0] <= 0:
+            raise ValueError('Result frame duration must be one positive number in milliseconds')
+        return float(duration[0])
 
 
 class ResultInput(CNode):

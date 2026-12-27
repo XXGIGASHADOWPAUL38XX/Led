@@ -1,13 +1,37 @@
 import type { BackendStore } from "./store";
-import { unwrap, refusal } from "./client";
-import { encodeMessage } from "./protocol";
-import { decodeTemplate, encodeTemplate, metadataForFilename, type Template, type TemplateMetadata } from "./template";
+import { unwrap, refusal } from "./client.ts";
+import { encodeMessage } from "./protocol.ts";
+import {
+  decodeTemplate,
+  encodeTemplate,
+  metadataForFilename,
+  type Template,
+  type TemplateMetadata,
+} from "./template.ts";
 
 export type NodeTemplateOrigin = { kind: "library" | "version"; id: string; roomId: string | null };
-export const nodeTemplateUrl = (name: string, mode: "online" | "offline" = "online") =>
-  `/node/${mode}#${encodeURIComponent(name)}`;
-export const nodeDocumentKey = (name: string, origin?: NodeTemplateOrigin) => JSON.stringify([name, origin ?? null]);
-type Document = { key: string; metadata: TemplateMetadata; origin?: NodeTemplateOrigin };
+export type NodePlayerContext = { playerId?: string; roomOnly?: boolean };
+
+export function playerContext(search: string): NodePlayerContext {
+  const params = new URLSearchParams(search);
+  return params.get("roomOnly") === "1" ? { roomOnly: true } : { playerId: params.get("player") ?? undefined };
+}
+
+export function nodeTemplateUrl(name: string, mode: "online" | "offline" = "online", context?: NodePlayerContext) {
+  const query =
+    mode === "offline"
+      ? ""
+      : context?.roomOnly
+        ? "?roomOnly=1"
+        : context?.playerId
+          ? `?player=${encodeURIComponent(context.playerId)}`
+          : "";
+  return `/node/${mode}${query}#${encodeURIComponent(name)}`;
+}
+
+export const nodeDocumentKey = (name: string, origin?: NodeTemplateOrigin, context?: NodePlayerContext) =>
+  JSON.stringify([name, origin ?? null, context?.playerId ?? null, context?.roomOnly ?? false]);
+type Document = { key: string; metadata: TemplateMetadata; origin?: NodeTemplateOrigin; context?: NodePlayerContext };
 const aborted = () => new DOMException("Node navigation changed", "AbortError");
 
 /** Serialize graph activation; stale reads cannot overwrite a newer navigation. */
@@ -22,11 +46,10 @@ export class NodeDocumentStore {
   private saving = false;
   private saves: Promise<void> = Promise.resolve();
   private backend: BackendStore;
-  constructor(
-    backend: BackendStore,
-    private readonly saveFailed: (error: unknown) => void,
-  ) {
+  private readonly saveFailed: (error: unknown) => void;
+  constructor(backend: BackendStore, saveFailed: (error: unknown) => void) {
     this.backend = backend;
+    this.saveFailed = saveFailed;
   }
   subscribe(listener: () => void) {
     this.listeners.add(listener);
@@ -34,8 +57,8 @@ export class NodeDocumentStore {
       this.listeners.delete(listener);
     };
   }
-  adopt(name: string, origin: NodeTemplateOrigin, metadata: TemplateMetadata) {
-    this.activate({ key: nodeDocumentKey(name, origin), metadata, origin });
+  adopt(name: string, origin: NodeTemplateOrigin, metadata: TemplateMetadata, context?: NodePlayerContext) {
+    this.activate({ key: nodeDocumentKey(name, origin, context), metadata, origin, context });
   }
   private activate(document: Document) {
     this.current = document;
@@ -76,11 +99,19 @@ export class NodeDocumentStore {
     this.active.controller.abort();
     this.active = null;
   }
-  private async read(name: string, origin: NodeTemplateOrigin | undefined, signal: AbortSignal) {
+  private async read(
+    name: string,
+    origin: NodeTemplateOrigin | undefined,
+    signal: AbortSignal,
+    context?: NodePlayerContext,
+  ) {
     if (origin?.kind === "version") {
       const document = await unwrap(
         this.backend.http.GET("/api/v1/sequencer/templates/versions/{templateId}", {
-          params: { path: { templateId: origin.id }, query: { roomId: origin.roomId ?? "default" } },
+          params: {
+            path: { templateId: origin.id },
+            query: { roomId: origin.roomId ?? "default", playerId: context?.playerId },
+          },
           signal,
         }),
       );
@@ -101,13 +132,16 @@ export class NodeDocumentStore {
       : undefined;
     return { template, origin: resolved };
   }
-  open(name: string, origin?: NodeTemplateOrigin, document?: Template): Promise<Document> {
-    const key = nodeDocumentKey(name, origin);
+  open(name: string, origin?: NodeTemplateOrigin, document?: Template, context?: NodePlayerContext): Promise<Document> {
+    const key = nodeDocumentKey(name, origin, context);
     if (this.active?.key === key) return this.active.promise;
     if (
       !document &&
       this.epoch === this.backend.graphEpoch &&
-      (this.current?.key === key || (!origin && this.current?.metadata.name === name))
+      (this.current?.key === key ||
+        (!origin &&
+          this.current?.metadata.name === name &&
+          this.current.key === nodeDocumentKey(name, this.current.origin, context)))
     )
       return Promise.resolve(this.current!);
     this.active?.controller.abort();
@@ -116,16 +150,24 @@ export class NodeDocumentStore {
       previous = this.pending;
     const promise = (async () => {
       await this.waitForSaves();
-      const loaded = document ? { template: document, origin } : await this.read(name, origin, controller.signal);
+      const loaded = document
+        ? { template: document, origin }
+        : await this.read(name, origin, controller.signal, context);
       const { template } = loaded;
       await previous;
       if (generation !== this.generation) throw aborted();
       await this.backend.importTemplate(
         encodeTemplate(template),
         template.metadata?.roomId ?? template.roomId ?? origin?.roomId ?? undefined,
+        context,
       );
       if (generation !== this.generation) throw aborted();
-      return this.activate({ key, metadata: template.metadata ?? metadataForFilename(name), origin: loaded.origin });
+      return this.activate({
+        key,
+        metadata: template.metadata ?? metadataForFilename(name),
+        origin: loaded.origin,
+        context,
+      });
     })();
     this.pending = promise.then(
       () => {},

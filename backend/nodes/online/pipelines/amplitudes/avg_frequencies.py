@@ -15,7 +15,7 @@ class AvgFrequenciesNode(PointCountNode, AudioUpdatable):
     nodeName = "AvgFrequencies"
     output_shapes = {'data': (1,)}
     ui = {
-        "title": "Avg Frequencies",
+        "title": "Average Frequency",
         "description": "Compute the amplitude-weighted average frequency.",
         "category": "amplitudes",
         "fields": [
@@ -23,7 +23,7 @@ class AvgFrequenciesNode(PointCountNode, AudioUpdatable):
             {"name": "input_frequencies", "control": "port"},
             {"name": "input_amplitudes", "control": "port"},
         ],
-        "views": [{"kind": "meter", "data": "data", "label": "Data", "open": True}],
+        "views": [{"kind": "meter", "data": "data", "label": "Average frequency", "unit": "Hz", "open": True}],
     }
 
     def __init__(

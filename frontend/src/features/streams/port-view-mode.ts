@@ -8,8 +8,9 @@ export function portViewMode(
   metadata?: ViewDefinition,
   preference?: ViewSettings["mode"],
 ): { kind: ViewDefinition["kind"]; switchable: boolean; series: number } {
-  const kind = metadata?.kind;
   const [channels, width] = shape;
+  const kind =
+    metadata?.kind === "color" && (shape.length !== 2 || (width !== 3 && width !== 4)) ? "bars" : metadata?.kind;
   if (kind === "waveform") {
     return { kind, switchable: false, series: shape.length === 2 ? Math.min(channels, 8) : 1 };
   }

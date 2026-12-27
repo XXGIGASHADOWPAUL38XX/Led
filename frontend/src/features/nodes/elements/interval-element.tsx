@@ -14,6 +14,50 @@ export type IntervalElementProps = {
   ordered?: boolean;
 };
 
+export function IntervalSlider({
+  label,
+  value,
+  min,
+  max,
+  step = 0.01,
+  disabled,
+  ordered = true,
+  locked,
+  names,
+  onValueChange,
+  onValueCommit,
+}: Omit<IntervalElementProps, "onValueCommit"> & {
+  locked?: readonly [boolean, boolean];
+  names?: readonly [string, string];
+  onValueCommit?: (value: [number, number]) => void;
+}) {
+  const reversed = !ordered && value[0] > value[1];
+  const unpack = ([low, high]: number[]): [number, number] => (reversed ? [high, low] : [low, high]);
+  const canEdit = (next: [number, number]) => !locked?.some((lock, index) => lock && next[index] !== value[index]);
+  return (
+    <Slider
+      value={reversed ? [value[1], value[0]] : [...value]}
+      min={min}
+      max={max}
+      step={step}
+      disabled={disabled || locked?.every(Boolean)}
+      onValueChange={(raw) => {
+        const next = unpack(raw);
+        if (canEdit(next)) onValueChange(next);
+      }}
+      onValueCommit={(raw) => {
+        const next = unpack(raw);
+        onValueCommit?.(canEdit(next) ? next : [...value]);
+      }}
+      className="mx-2 w-auto"
+      thumbs={(reversed ? [1, 0] : [0, 1]).map((index) => ({
+        "aria-label": `${label} ${names?.[index] ?? (index === 0 ? "minimum" : "maximum")} handle`,
+        ...(locked?.[index] ? { "aria-disabled": true, tabIndex: -1 } : {}),
+      }))}
+    />
+  );
+}
+
 export function IntervalElement({
   label,
   value,
@@ -26,7 +70,6 @@ export function IntervalElement({
   ordered = true,
 }: IntervalElementProps) {
   const id = useId();
-  const reversed = !ordered && value[0] > value[1];
   return (
     <fieldset disabled={disabled} aria-label={label} className="space-y-1.5">
       <CoreElement id={id} label={label} disabled={disabled}>
@@ -60,18 +103,16 @@ export function IntervalElement({
           ))}
         </div>
       </CoreElement>
-      <Slider
-        value={reversed ? [value[1], value[0]] : [...value]}
+      <IntervalSlider
+        label={label}
+        value={value}
         min={min}
         max={max}
         step={step}
         disabled={disabled}
-        onValueChange={([low, high]) => onValueChange(reversed ? [high, low] : [low, high])}
+        ordered={ordered}
+        onValueChange={onValueChange}
         onValueCommit={onValueCommit}
-        className="mx-2 w-auto"
-        thumbs={(reversed ? ["maximum", "minimum"] : ["minimum", "maximum"]).map((end) => ({
-          "aria-label": `${label} ${end} handle`,
-        }))}
       />
     </fieldset>
   );

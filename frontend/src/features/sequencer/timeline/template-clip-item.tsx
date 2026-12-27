@@ -42,7 +42,7 @@ export function TemplateClipItem({
   const track = project.tracks.find((track) => track.id === clip.occurrenceId)!;
   const navigate = useNavigate();
   const open = () =>
-    navigate(nodeTemplateUrl(template.name), {
+    navigate(nodeTemplateUrl(template.name, "online", { playerId: store.playerId ?? undefined }), {
       state: { nodeTemplate: { kind: "version", id: template.id, roomId: clip.roomId } },
     });
   const edit = () => editor.editClip({ clipId: clip.id, occurrenceId: clip.occurrenceId });

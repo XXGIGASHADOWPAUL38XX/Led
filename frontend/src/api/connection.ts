@@ -15,14 +15,17 @@ export class BackendConnection {
   private url: string;
   private receive: (message: Message) => void;
   private status: (status: ConnectionStatus, detail?: string) => void;
+  private readonly token?: () => Promise<string>;
   constructor(
     url: string,
     receive: (message: Message) => void,
     status: (status: ConnectionStatus, detail?: string) => void,
+    token?: () => Promise<string>,
   ) {
     this.url = url;
     this.receive = receive;
     this.status = status;
+    this.token = token;
   }
 
   start() {
@@ -39,10 +42,25 @@ export class BackendConnection {
     this.socket = socket;
     socket.binaryType = "arraybuffer";
     socket.onopen = () => {
-      if (this.socket === socket) this.status("connected");
+      if (this.socket !== socket) return;
+      if (!this.token) {
+        this.status("connected");
+        return;
+      }
+      void this.token()
+        .then((token) => {
+          if (this.socket === socket && socket.readyState === WebSocket.OPEN) socket.send(token);
+        })
+        .catch(() => {
+          if (this.socket === socket) socket.close();
+        });
     };
     socket.onmessage = (event) => {
       if (this.socket !== socket) return;
+      if (this.token && event.data === "authenticated") {
+        this.status("connected");
+        return;
+      }
       try {
         const message = decodeMessage(event.data);
         this.receive(message);

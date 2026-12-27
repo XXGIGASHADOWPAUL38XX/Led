@@ -8,7 +8,7 @@ from ..protocol import decode, to_json
 from ..runtime import Runtime
 from .audio import ShowAudioOutput
 from backend.nodes.online.stream.music_stem_runtime import RATE as MUSIC_STEM_RATE
-from .music import MusicLibrary, source_definition
+from .music import MusicLibrary, SequencerPlaylist, source_definition
 from .offline_analysis import PlayerOfflineAnalysis, PreparedOfflinePipeline
 from .models import ShowProject, ShowTemplate, ShowControl
 from ..schemas import Graph, TemplateMetadata
@@ -22,13 +22,14 @@ def graph_digest(graph):
 
 class Sequencer:
     """One music clock, immutable project revisions, and independent processing per room."""
-    def __init__(self, workspace, templates, clock=time.monotonic, output=None, *, room_id="default", room_catalog=None):
+    def __init__(self, workspace, templates, clock=time.monotonic, output=None, *, room_id="default", room_catalog=None, player_id=None):
         self.workspace = workspace
         self.templates = templates
         self.clock = clock
         self.output = output if output is not None else ShowAudioOutput()
         self.music = MusicLibrary(workspace)
         self.room_id = room_id
+        self.player_id = player_id
         self.save_project = None
         self.room_catalog = room_catalog if room_catalog is not None else {room.id: room for room in ShowProject().rooms}
         self.project = ShowProject(roomId=room_id, rooms=[self.room_catalog[room_id]])
@@ -43,6 +44,7 @@ class Sequencer:
         self.offline_monitor = None
         self.offline_analysis = None
         self.offline_pipeline = PlayerOfflineAnalysis()
+        self.pending_playlist = None
         self.waiting_for_offline = False
         self.monitor_ready = False
         self.error = ''
@@ -154,7 +156,9 @@ class Sequencer:
         project = self.project.model_dump()
         project["playerInstanceId"] = source.id
         project["sources"] = [source.model_dump()]
-        return self.replace(ShowProject.model_validate(project), revision, reset=True)
+        self.replace(ShowProject.model_validate(project), revision, reset=True)
+        self.pending_playlist = self.music.player(self.project.playerInstanceId)
+        return self.snapshot()
 
     def replace(self, project, revision, record=True, reset=False):
         self.check_revision(revision)
@@ -171,16 +175,18 @@ class Sequencer:
                         or before.sectionStartsMs == track.sectionStartsMs or track.sectionStartsMs is None):
                     continue
                 timing = self.offline_pipeline.timing(before)
-                if timing is not None and not set(track.sectionStartsMs).issubset(timing.barStartsMs):
+                if timing is not None and timing.sectionsReady and not set(track.sectionStartsMs).issubset(timing.barStartsMs):
                     raise ValueError('Section boundaries must be at detected bar starts')
-        self.workspace.set_room_offline_outputs(self.room_id, plan.ports)
+        self.workspace.set_room_offline_outputs(self.room_id, plan.ports, player_id=self.player_id)
         try:
             if self.save_project is not None:
                 self.save_project(project)
         except (OSError, ValueError):
-            self.workspace.set_room_offline_outputs(self.room_id, old_plan.ports)
+            self.workspace.set_room_offline_outputs(self.room_id, old_plan.ports, player_id=self.player_id)
             raise
         for previous, source in zip(previous_sources, project.sources):
+            if source.playlistId:
+                continue
             existing = self.music.owned.get(previous.id) or self.workspace.players.get(previous.id)
             if existing is not None and (existing.playlist_url.value, existing.browser.value, existing.profile.value) == (source.playlistUrl, source.browser, source.profile):
                 self.music.adopt(source, existing)
@@ -193,6 +199,13 @@ class Sequencer:
             self.pause()
             position = 0
             self.current_music = None
+        elif previous_track is not None and project.playlistRevision is not None:
+            start = 0
+            for occurrence in project.tracks:
+                if occurrence.id == previous_track.id:
+                    position = start + min(previous_local, occurrence.durationMs - 1)
+                    break
+                start += occurrence.durationMs
         if record:
             self.history = (self.history + [self.project])[-30:]
         self.offline_pipeline.reconcile(plan, self.project, project)
@@ -270,28 +283,58 @@ class Sequencer:
         project['templates'].append(asset.model_dump())
         return self.replace(ShowProject.model_validate(project), body.baseRevision)
 
-    def import_playlist(self, player_id, revision):
+    def import_playlist(self, player_id, revision, *, merge=False):
         self.check_revision(revision)
         if self.project.playerInstanceId not in (None, player_id):
             raise ValueError('Import music from the show player instance')
         player = self.music.player(player_id)
+        previous = {track.trackId: track.durationMs for track in self.project.tracks if track.playerNodeId == player_id}
+        skipped = 0
         with player._data_lock:
             if not player._entries:
                 raise ValueError('Load the playlist before importing its music')
             tracks = []
             for index, entry in enumerate(player._entries):
-                duration = round(player.track_duration(index) * 1000)
+                track_id = SequencerPlaylist.track_id(entry)
+                duration = round(player.track_duration(index) * 1000) or previous.get(track_id, 0)
                 if duration <= 0:
-                    raise ValueError('Wait until music durations are available')
+                    skipped += 1
+                    continue
                 metadata = player._entry_metadata(entry)
                 tracks.append({'id': str(uuid4()), 'playerNodeId': player_id,
-                    'trackId': str(entry.get('webpage_url') or entry.get('url') or entry.get('id')),
+                    'trackId': track_id,
                     'title': metadata['title'], 'artist': metadata['artist'], 'durationMs': duration})
+        if not tracks:
+            raise ValueError('SoundCloud did not provide durations for any playable tracks')
         project = self.project.model_dump()
         project['playerInstanceId'] = player_id
         project['sources'] = [source for source in project['sources'] if source['id'] != player_id] + [source_definition(player).model_dump()]
+        playlist_ids = {track['trackId'] for track in tracks}
+        if merge:
+            existing = {track.trackId for track in self.project.tracks if track.playerNodeId == player_id}
+            tracks = [track for track in tracks if track['trackId'] not in existing]
         project['tracks'].extend(tracks)
-        return self.replace(ShowProject.model_validate(project), revision)
+        self.replace(ShowProject.model_validate(project), revision)
+        if skipped:
+            self.error = f'Skipped {skipped} tracks without a duration'
+        if merge:
+            self.offline_pipeline.start(
+                [track for track in self.project.tracks if track.playerNodeId == player_id and track.trackId in playlist_ids],
+                self.project.offlineStages,
+            )
+            return self.snapshot()
+        return self.start_playlist_analysis()
+
+    def start_playlist_analysis(self, *, append=False):
+        if not self.project.tracks:
+            raise ValueError('Load a playlist before preparing its music')
+        managed = any(source.playlistId for source in self.project.sources)
+        tracks = [track for track in self.project.tracks if not managed or track.audio_source]
+        if append:
+            self.offline_pipeline.enqueue(tracks, self.project.offlineStages)
+        else:
+            self.offline_pipeline.start(tracks, self.project.offlineStages)
+        return self.snapshot()
 
     def audio(self, track):
         source = self.music.source(track)
@@ -401,19 +444,41 @@ class Sequencer:
             track, local = self.locate(position)
             resume = body.action == 'play' or self.playing
             delay = 0.0
+            waiting = False
             if resume:
                 if track is None:
                     raise ValueError('Add music to the show before playing')
-                delay = self._play_audio(track, local)
-            self.waiting_for_offline = False
+                offline = self.offline_pipeline
+                if body.action == 'seek' and not offline.ready(track):
+                    self.output.stop()
+                    resume = False
+                    error = offline.plan.error or offline.errors.get(track.id)
+                    waiting = not error
+                    self.error = error or 'Waiting for offline analysis'
+                else:
+                    delay = self._play_audio(track, local)
+            self.waiting_for_offline = waiting
             self.position, self.started_at, self.playing = position, self.clock() + delay, resume
             self.tick(discontinuity=body.action == 'seek')
         return self.snapshot()
 
+    def prepare_offline(self):
+        self.offline_pipeline.tick(self.music, self.project.tracks, self.clock())
+
     def tick(self, discontinuity=False):
         self.music.tick()
+        source = self.pending_playlist
+        if source is not None:
+            if self.music.owned.get(source.name()) is not source:
+                self.pending_playlist = None
+            elif not source.loading:
+                self.pending_playlist = None
+                try:
+                    self.import_playlist(source.name(), self.revision, merge=True)
+                except (ValueError, TypeError, KeyError) as error:
+                    self.error = str(error)
         offline = self.offline_pipeline
-        offline.tick(self.music, self.project.tracks, self.clock())
+        offline.poll()
         if self.playing and self.output.error:
             self.pause()
             self.error = self.output.error
@@ -454,7 +519,7 @@ class Sequencer:
         except ValueError:
             source = self.music.silence
         self._sync_monitor(source, local / 1000, track.id if track else None)
-        if self.workspace.room_binding is not None and self.workspace.room_binding.id == self.room_id:
+        if self.workspace.uses_player(self.room_id, self.player_id):
             hop = analysis_hop(self.workspace)
             block = (track.id if track_ready else None, int(local / hop))
             new_graph = self.workspace_graph is not self.workspace.graph
@@ -497,18 +562,19 @@ class Sequencer:
                 playback.close()
                 playback = self.rooms[room.id] = self.prefetched.pop(room.id)
             playback.activate(clip, assets[clip.templateId] if clip else None, discontinuity,
-                              offline_outputs=offline.plan.ports)
+                              offline_outputs=offline.plan.ports, room=room)
             changed = changed or previous_signature != playback.signature
             playback.tick(source, local / 1000, track.id if track_ready else None, offline_results)
         if changed:
             self.epoch += 1
         if self.playing:
             self._prefetch(position, assets)
-            offset = 0
-            for upcoming in self.project.tracks:
-                if position < offset <= position + 5000:
-                    self.music.request(upcoming)
-                offset += upcoming.durationMs
+            if offline.plan.ports is None and not offline.queued:
+                offset = 0
+                for upcoming in self.project.tracks:
+                    if position < offset <= position + 5000:
+                        self.music.request(upcoming)
+                    offset += upcoming.durationMs
 
     def _prefetch(self, position, assets):
         offsets, start = {}, 0
@@ -526,7 +592,7 @@ class Sequencer:
                 prepared = None
             if next_clip and prepared is None:
                 prepared = RoomPlayback(self.workspace.catalog)
-                prepared.activate(next_clip, assets[next_clip.templateId], offline_outputs=self.offline_pipeline.plan.ports)
+                prepared.activate(next_clip, assets[next_clip.templateId], offline_outputs=self.offline_pipeline.plan.ports, room=room)
                 self.prefetched[room.id] = prepared
 
     def transport(self):
@@ -545,14 +611,16 @@ class Sequencer:
             'volume': self.volume, 'error': self.error, 'monitor': monitor,
             'readyTrackIds': [track.id for track in self.project.tracks if self.music.ready(track)],
             'offlineTracks': self.offline_pipeline.statuses(self.project.tracks),
-            'offlineError': self.offline_pipeline.plan.error}
+            'offlineError': self.offline_pipeline.plan.error,
+            'playlistLoading': self.pending_playlist is not None,
+            'playlistAnalysis': self.offline_pipeline.job.model_dump() if self.offline_pipeline.job is not None else None}
 
     def snapshot(self):
-        return {'roomId': self.room_id, 'revision': self.revision, 'project': self.project.model_dump(), 'transport': self.transport(),
+        return {'roomId': self.room_id, 'playerId': self.player_id, 'revision': self.revision, 'project': self.project.model_dump(), 'transport': self.transport(),
             'rooms': [self.rooms[room.id].status(room.id) for room in self.project.rooms], 'canUndo': bool(self.history)}
 
     def frame(self, room_ids):
-        return {'roomId': self.room_id, 'revision': self.revision, 'transport': self.transport(),
+        return {'roomId': self.room_id, 'playerId': self.player_id, 'revision': self.revision, 'transport': self.transport(),
             'rooms': [self.rooms[room.id].frame(room) for room in self.project.rooms if room.id in room_ids]}
 
     def close(self):

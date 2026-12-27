@@ -1,12 +1,12 @@
-import { useEffect, useEffectEvent, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef } from "react";
 import type { ArrayValue } from "@/api/protocol";
 import type { ViewSettings } from "@/api/template";
 import { drawStream, palette } from "./canvas-renderer";
 import type { PlaybackTiming, TrackClock } from "./offline-port-data";
-import { useOfflinePlaybackIndex } from "./use-offline-playback-index";
+import { OfflineViewportScroll } from "./offline-viewport";
+import { useOfflineViewport } from "./use-offline-viewport";
 import { MIN_SEGMENT_WIDTH } from "@/lib/segment-visibility";
 
-const WINDOW_FRAMES = 1000;
 const MIN_FRAMES = 100;
 const MIN_INDEXED_POINTS = 2;
 const clamp = (value: number, max: number) => Math.min(max, Math.max(0, value));
@@ -114,7 +114,6 @@ export function ArrayLineCanvas({
   segments?: SegmentSpans;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number; axis?: "x" | "y" } | null>(null);
   const pending = useRef<{
     width: number;
     first: number;
@@ -124,82 +123,19 @@ export function ArrayLineCanvas({
     rows: number;
     lines: ArrayValue;
   } | null>(null);
-  const [manualStart, setManualStart] = useState<number | null>(null);
-  const [visibleCount, setVisibleCount] = useState<number | null>(null);
   const length = value.shape.at(-1)!;
   const indexed = timing?.kind === "indexed";
-  const minimum = Math.min(length, indexed ? MIN_INDEXED_POINTS : MIN_FRAMES);
-  const overview = indexed || Boolean(segments);
-  const interactive = length > (overview ? minimum : WINDOW_FRAMES);
-  const zoomCount = visibleCount ?? (overview ? length : WINDOW_FRAMES);
-  const count = Math.min(length, Math.max(minimum, Math.round(zoomCount)));
-  const lastStart = length - count;
-  const playbackIndex = useOfflinePlaybackIndex(clock, timing);
-  const cursor = playbackIndex === null ? null : clamp(playbackIndex, length - 1);
-  const first = Math.round(clamp(manualStart ?? (cursor === null ? 0 : cursor - (count - 1) / 2), lastStart));
-  const end = first + count;
-  const fraction = cursor === null ? undefined : (cursor - first) / Math.max(1, count - 1);
+  const viewport = useOfflineViewport(
+    ref,
+    length,
+    indexed ? MIN_INDEXED_POINTS : MIN_FRAMES,
+    indexed || Boolean(segments),
+    clock,
+    timing,
+  );
+  const { first, end, cursor, interactive } = viewport;
+  const fraction = cursor === null ? undefined : (Math.min(cursor, length - 1) - first) / Math.max(1, end - first - 1);
   const indexLabel = indexed || segments ? "Index" : "Frame";
-
-  function pan(pixels: number, width: number) {
-    const offset = (pixels * count) / Math.max(1, width);
-    if (offset && lastStart) {
-      setManualStart((current) => clamp((current ?? first) + offset, lastStart));
-    }
-  }
-
-  function zoom(pixels: number, anchor: number) {
-    const next = Math.max(minimum, Math.min(length, zoomCount * Math.exp(pixels / 240)));
-    if (next === zoomCount) return;
-    if (manualStart !== null || cursor === null) {
-      setManualStart(clamp((manualStart ?? first) + (zoomCount - next) * anchor, length - next));
-    }
-    setVisibleCount(next);
-  }
-
-  const scroll = useEffectEvent((event: WheelEvent) => {
-    if (event.ctrlKey || event.metaKey || (!event.deltaX && !event.deltaY)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const rect = ref.current!.getBoundingClientRect();
-    const scale =
-      event.deltaMode === WheelEvent.DOM_DELTA_LINE
-        ? 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-          ? rect.width
-          : 1;
-    if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
-      pan((event.deltaX || event.deltaY) * scale, rect.width);
-    } else {
-      zoom(event.deltaY * scale, clamp((event.clientX - rect.left) / rect.width, 1));
-    }
-  });
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas || !interactive) return;
-    const onWheel = (event: WheelEvent) => scroll(event);
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    return () => canvas.removeEventListener("wheel", onWheel);
-  }, [interactive]);
-
-  function beginDrag(event: PointerEvent<HTMLCanvasElement>) {
-    if (!interactive || event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
-  }
-  function moveDrag(event: PointerEvent<HTMLCanvasElement>) {
-    const current = drag.current;
-    if (current?.id !== event.pointerId) return;
-    const dx = event.clientX - current.x,
-      dy = event.clientY - current.y;
-    if (!current.axis && Math.max(Math.abs(dx), Math.abs(dy)) < 4) return;
-    current.axis ??= Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (current.axis === "x") pan(-dx, rect.width);
-    else zoom(dy, clamp((event.clientX - rect.left) / rect.width, 1));
-    current.x = event.clientX;
-    current.y = event.clientY;
-  }
 
   useEffect(() => {
     const canvas = ref.current;
@@ -264,21 +200,14 @@ export function ArrayLineCanvas({
     };
   }, [value, settings, first, end, fraction, seriesOffset, seriesCount, segments]);
 
-  const resume = () => {
-    if (clock && timing) setManualStart(null);
-  };
   return (
-    <div className={interactive ? "nowheel" : undefined} onPointerLeave={resume}>
+    <div className={interactive ? "nowheel" : undefined} onPointerLeave={viewport.resume}>
       <canvas
         ref={ref}
         role="img"
         aria-label={title}
         className={`block h-36 w-full ${interactive ? "cursor-grab touch-none active:cursor-grabbing" : ""}`}
-        onPointerDown={beginDrag}
-        onPointerMove={moveDrag}
-        onLostPointerCapture={() => {
-          drag.current = null;
-        }}
+        {...viewport.dragProps}
       />
       <div className="flex justify-between px-3 pb-2 font-mono text-[9px] text-muted-foreground">
         <span>
@@ -288,21 +217,7 @@ export function ArrayLineCanvas({
           {indexLabel} {Math.min((end - 1) * (segments?.stride ?? 1), (segments?.count ?? length) - 1).toLocaleString()}
         </span>
       </div>
-      {interactive && lastStart > 0 && (
-        <div className="px-3 pb-2">
-          <input
-            type="range"
-            min={0}
-            max={lastStart}
-            step={1}
-            value={first}
-            className="w-full accent-primary"
-            aria-label={`Scroll ${title}`}
-            onChange={(event) => setManualStart(event.currentTarget.valueAsNumber)}
-            onBlur={resume}
-          />
-        </div>
-      )}
+      <OfflineViewportScroll title={title} viewport={viewport} />
     </div>
   );
 }

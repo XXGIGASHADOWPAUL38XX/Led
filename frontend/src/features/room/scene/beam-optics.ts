@@ -16,12 +16,16 @@ const mmxIntensity = (angle: number) =>
 // The preview uses scene units. Retain the original exposure at the preset's former 16° zoom.
 export const referenceIntensity = 120;
 const previewCandela = mmxIntensity(16) / referenceIntensity;
+// Reference RGB laser output, converted to approximate photopic lumens.
+const laserLuminousFlux = 30 * 220;
+const laserIntensity = (width: number) => laserLuminousFlux / (solidAngle(width) * previewCandela);
+
 const peakIntensity = {
   moving_head_beam: () => beam200Candela / previewCandela,
   moving_head_spot: (width: number) =>
     mmxIntensity(MathUtils.clamp(width, mmxNarrow.angle, mmxWide.angle)) / previewCandela,
   moving_head_wash: () => referenceIntensity,
-  laser_projector: () => referenceIntensity,
+  laser_projector: laserIntensity,
   lightwave_prism_60w: () => referenceIntensity,
 } satisfies Record<OpticalFixture["kind"], (width: number) => number>;
 

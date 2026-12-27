@@ -31,5 +31,6 @@ uvicorn==0.54.0
 anyio==4.15.1
 websockets>=15
 msgpack>=1
-# Tests of the HTTP API
+# HTTP API tests and the Supabase backend client
 httpx==0.28.1
+truststore==0.10.5

@@ -4,12 +4,13 @@ import numpy as np
 from backend.components.elements.element_value import ElementValue
 from backend.components.elements.parameters import DataElement, validate_shape
 from backend.overrides.CNode import CNode
+from backend.nodes.online.motion.fixture_positions import FixturePositionOutputs
 
 
 GROUP_MEMBER_LIMIT = 64
 
 
-class FixtureGroupNode(CNode):
+class FixtureGroupNode(FixturePositionOutputs, CNode):
     nodeName = 'FixtureGroup'
     room_only = True
     workspace_side = 'right'
@@ -21,7 +22,7 @@ class FixtureGroupNode(CNode):
         'views': [],
     }
 
-    def __init__(self, members=(), shapes=None, alias=None):
+    def __init__(self, members=(), shapes=None, alias=None, positions=None):
         shapes = shapes or {}
         count = len(members)
         if (count or shapes) and not (2 <= count <= GROUP_MEMBER_LIMIT and shapes):
@@ -40,6 +41,7 @@ class FixtureGroupNode(CNode):
                 self.signals[port] = DataElement(self, port, reference)
                 reference.value = self.column_reader(source, shape, index, empty)
                 self.pending_terminals[port] = {'io': 'out', 'internal': True}
+        self.add_position_output(positions)
 
     @classmethod
     def required_input_shapes(cls, parameters):
@@ -62,4 +64,4 @@ class FixtureGroupNode(CNode):
         return read
 
     def stream_element(self, name):
-        return self.signals.get(name)
+        return self.signals.get(name) if name in self.signals else super().stream_element(name)

@@ -27,7 +27,7 @@ class SpectralFluxNode(CNode, AudioPipeline):
 
     def __init__(self, amplitudes=np.zeros(FREQ_BINS), alias: str | None = None, frame_clock=None) -> None:
         terminals = {
-            "amplitudes": {"io": "in"},
+            "amplitudes": {"io": "in", "adaptiveShape": True, "acceptsEmpty": True},
             "data": {"io": "out"},
             "frame_clock": {"io": "in"},
         }
@@ -36,9 +36,12 @@ class SpectralFluxNode(CNode, AudioPipeline):
         self.data = AnalysableElement(self, "data", ElementValue(np.zeros(1)))
         self.frame_clock = DataElement(self, 'frame_clock', frame_clock)
         self.last_frame = None
-        self.previous = np.zeros_like(np.asarray(self.amplitudes.value, dtype=float).reshape(-1))
+        self.spectrum_shape = np.shape(self.amplitudes.value)
+        self.previous = np.zeros(np.size(self.amplitudes.value))
 
     def c_update(self):
+        spectrum = np.asarray(self.amplitudes.value, dtype=float)
+        amplitudes = spectrum.reshape(-1)
         clock = self.frame_clock.value
         if clock is not None:
             stamp = tuple(clock[:3])
@@ -47,15 +50,17 @@ class SpectralFluxNode(CNode, AudioPipeline):
             reset = self.last_frame is None or stamp[:2] != self.last_frame[:2]
             self.last_frame = stamp
             if reset or stamp[2] < 0:
-                self.previous = np.asarray(self.amplitudes.value).reshape(-1).copy()
+                self.spectrum_shape = spectrum.shape
+                self.previous = amplitudes.copy()
                 self._reset_flux()
                 return
-        amplitudes = np.asarray(self.amplitudes.value, dtype=float).reshape(-1)
+        if self.spectrum_shape != spectrum.shape:
+            self.spectrum_shape = spectrum.shape
+            self.previous = np.zeros_like(amplitudes)
+            self._reset_flux()
         if amplitudes.size == 0:
             self.data.value[...] = 0.0
             return
-        if self.previous.size != amplitudes.size:
-            self.previous = np.zeros_like(amplitudes)
         self.data.value[0] = self._level(float(spectral_flux(amplitudes, self.previous)))
         self.previous[:] = amplitudes
 

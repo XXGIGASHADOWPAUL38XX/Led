@@ -30,6 +30,14 @@ class OfflinePort:
     label: str
     shape: tuple
     dtype: str
+    hop_ms: float = 0
+    template_id: str = ''
+    template_name: str = ''
+    stage_id: str = ''
+
+    @property
+    def source_id(self):
+        return port_name(self.template_id, self.result) if self.template_id else self.id
 
 
 class OfflineAttachments:
@@ -70,26 +78,37 @@ class OfflineAttachments:
                 port = port_name(id_, name)
                 element = DataElement(node, port, np.zeros_like(value.frame(0)))
                 vars(node)[port] = element
-                node.pending_terminals[port] = {'io': 'out', 'label': f'{asset.metadata.name} · {name}'}
+                node.pending_terminals[port] = self.terminal(id_, asset.metadata.name, name)
                 outputs[name] = element
             self.attachments[id_] = Attachment(outputs)
+
+    @staticmethod
+    def terminal(template_id, template_name, result):
+        return {'io': 'out', 'label': result, 'offlineGroup': {'id': template_id, 'name': template_name}}
 
     def bind_group(self, node, ports):
         for port in ports:
             element = DataElement(node, port.id, np.zeros(port.shape, dtype=port.dtype))
             vars(node)[port.id] = element
-            node.pending_terminals[port.id] = {'io': 'out', 'label': port.label}
-            self.group_outputs[port.result] = element
+            node.pending_terminals[port.id] = self.terminal(port.template_id, port.template_name, port.result)
+            self.group_outputs.setdefault(port.source_id, []).append(element)
+
+    @staticmethod
+    def publish_value(element, value):
+        if element.value.ctypes.data != value.ctypes.data:
+            element.value = value
 
     def publish_group(self, results, elapsed_ms):
         self.group_results = results
-        for name, element in self.group_outputs.items():
+        for name, elements in self.group_outputs.items():
             if name in results:
                 value = results[name].frame(elapsed_ms)
-                if element.value.ctypes.data != value.ctypes.data:
-                    element.value = value
-            elif element.value.any():
-                element.value = np.zeros_like(element.value)
+                for element in elements:
+                    self.publish_value(element, value)
+            else:
+                for element in elements:
+                    if element.value.any():
+                        element.value = np.zeros_like(element.value)
 
     def ports_removed(self, ids):
         return {element.name for id_, attachment in self.attachments.items() if id_ not in ids
@@ -151,9 +170,7 @@ class OfflineAttachments:
             if attachment.values is None:
                 continue
             for name, element in attachment.outputs.items():
-                value = attachment.values[name].frame(elapsed_ms)
-                if element.value.ctypes.data != value.ctypes.data:
-                    element.value = value
+                self.publish_value(element, attachment.values[name].frame(elapsed_ms))
 
     def mirror(self, source, span, rate):
         elapsed_ms = 1000 * (span.start - span.track_start) / rate
@@ -164,4 +181,4 @@ class OfflineAttachments:
             ready = source.offline.attachments.get(id_)
             if ready is not None and ready.values is not None:
                 for name, element in attachment.outputs.items():
-                    element.value = ready.values[name].frame(elapsed_ms)
+                    self.publish_value(element, ready.values[name].frame(elapsed_ms))

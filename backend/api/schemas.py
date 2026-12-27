@@ -30,6 +30,7 @@ class ReductionTransform(Model):
 
 class RemapTransform(Model):
     kind: Literal['remap']
+    id: Annotated[str, StringConstraints(pattern=r'^[A-Za-z0-9_-]{1,64}$')] = Field(default=None, exclude_if=lambda value: value is None)
     inputRange: Annotated[list[Finite], Field(min_length=2, max_length=2)]
     outputRange: Annotated[list[Finite], Field(min_length=2, max_length=2)]
 
@@ -265,6 +266,11 @@ class ElementDescriptor(Model):
     shapeMode: Literal["auto", "default", "manual"] = None
 
 
+class OfflineOutputGroup(Model):
+    id: str
+    name: str
+
+
 class PortDescriptor(Model):
     name: str
     displayName: str = None
@@ -277,6 +283,8 @@ class PortDescriptor(Model):
     variadic: bool = None
     scalarBroadcast: int = None
     transformable: bool = None
+    connected: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+    offlineGroup: OfflineOutputGroup | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class NodeDescriptor(Model):
@@ -311,7 +319,7 @@ class GraphState(Snapshot):
 # --- Catalog: how the editor presents each node type ----------------------------------------------------
 
 ControlKind = Literal["port", "slider", "switch", "select", "segmented", "axis", "text", "color", "interval", "array", "shape", "number-list",
-                      "curve", "reference", "node-reference", "sequence", "expression", "clustering", "blend", "stack", "table_mapping", "offline-result", "managed"]
+                      "curve", "reference", "node-reference", "sequence", "expression", "clustering", "blend", "stack", "table_mapping", "offline-result", "motion-path", "managed"]
 Scale = Literal["linear", "logarithmic"]
 
 
@@ -352,7 +360,7 @@ class FieldUi(Model):
 
 
 class ViewUi(Model):
-    kind: Literal["bars", "count-bars", "history", "waveform", "track-waveform", "segmented-array", "color", "lights", "trigger", "meter", "playlist", "clustering", "scatter", "angle", "segment-groups", "note-circle"]
+    kind: Literal["bars", "count-bars", "history", "waveform", "track-waveform", "segmented-array", "rgb-timeline", "sequence-grid", "color", "lights", "trigger", "meter", "playlist", "clustering", "scatter", "angle", "segment-groups", "note-circle"]
     data: str = None
     colors: str = None
     status: str = None
@@ -521,6 +529,8 @@ class GraphPaste(Command):
 
 class GraphLoad(Command):
     roomId: str | None = None
+    playerId: str | None = None
+    roomOnly: bool = False
     graph: Graph | LegacyTemplate
 
 

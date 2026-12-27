@@ -20,8 +20,8 @@ class MovingHeadSpotNode(MovingHeadBeamNode):
     ui = fixture_ui('Moving-head spot', 'Aim a spot and select a gobo pattern (0–2).',
                     pan='Pan (°)', tilt='Tilt (°)', dimmer='Dimmer', color='RGB color', gobo='Gobo')
 
-    def __init__(self, pan=None, tilt=None, dimmer=None, color=None, gobo=None, alias=None):
-        super().__init__(pan, tilt, dimmer, color, alias)
+    def __init__(self, pan=None, tilt=None, dimmer=None, color=None, gobo=None, alias=None, positions=None):
+        super().__init__(pan, tilt, dimmer, color, alias, positions)
         self.gobo = self.signal('gobo', gobo, [0])
 
 

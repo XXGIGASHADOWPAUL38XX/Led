@@ -4,7 +4,8 @@ from functools import partial
 import numpy as np
 
 from backend.components.elements.parameters import DataElement
-from backend.nodes.shared.array_ops import RANKINGS, REDUCTIONS, axis_index, difference, interpolate_peak, normalize_range, peak_filter, plan_reshape, plan_slice, plan_transpose, ranked_pairs, reduction_axes, remap_ranges
+from backend.nodes.shared.array_ops import RANKINGS, REDUCTIONS, axis_index, difference, interpolate_peak, normalize_range, peak_filter, plan_reshape, plan_slice, plan_transpose, ranked_pairs, reduction_axes
+from .remap import compile_remap
 
 
 SHAPE_PRESERVING = {'remap', 'reverse', 'sort', 'clip', 'threshold', 'peak_filter', 'power', 'log1p', 'unit_sum', 'normalize', 'abs', 'round'}
@@ -15,7 +16,7 @@ def unit_sum(value):
     return value / total if total else np.zeros_like(value)
 
 
-def compile_step(spec, shape):
+def compile_step(spec, shape, remap_bindings=None):
     kind = spec['kind']
     if kind in REDUCTIONS:
         axes = reduction_axes(spec.get('axes'), len(shape))
@@ -34,10 +35,7 @@ def compile_step(spec, shape):
     if kind == 'normalize':
         return shape, partial(normalize_range, axis=axis_index(spec.get('axis', -1), len(shape)))
     if kind == 'remap':
-        inputs, outputs = remap_ranges(spec['inputRange'], spec['outputRange'])
-        if inputs[0] == inputs[1]:
-            raise ValueError('Remap input range must have a nonzero span')
-        return shape, partial(np.interp, xp=inputs, fp=outputs)
+        return shape, compile_remap(spec, remap_bindings)
     if kind == 'slice':
         selection, output = plan_slice(shape, spec['axis'], spec.get('start'), spec.get('end'))
         return output, lambda value: value[selection]
@@ -91,11 +89,12 @@ def compile_step(spec, shape):
 class TransformOutput:
     nodeName = 'TransformOutput'
 
-    def __init__(self, source, name, chain, window):
+    def __init__(self, source, name, chain, window, remap_bindings):
         self.source = source
         self.name = source.node.name
         self.chain = chain
         self.window = window
+        self.remap_bindings = remap_bindings
         self.steps = []
         self.shape = None
         self.output = DataElement(source.node, name, None, register_in_node=False)
@@ -115,7 +114,7 @@ class TransformOutput:
             self.shape = shape = value.shape
             steps = []
             for index, spec in enumerate(self.chain):
-                output, apply = compile_step(spec, shape)
+                output, apply = compile_step(spec, shape, self.remap_bindings)
                 if apply is None:
                     apply = self.window(spec, shape, index)
                 else:

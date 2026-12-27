@@ -2,18 +2,55 @@
 from math import ceil
 
 import numpy as np
+from scipy.fft import next_fast_len, rfft
 
-from backend.components.elements.parameters import DataElement
+from backend.components.elements.parameters import DataElement, Parameter
 from backend.overrides.CNode import CNode
 from backend.updatable.updatable import AudioUpdatable
 
 
-def beat_indexes(pulse, bpm, frame_ms):
+def refine_beat_tempo(pulse, bpm, frame_ms):
+    """Resolve nearby tempos by how consistently transients repeat over the track."""
+    duration_ms = len(pulse) * frame_ms
+    if duration_ms * bpm < 32 * 60000:
+        return bpm
+    pulse = pulse - pulse.min(initial=0)
+    peak = pulse.max(initial=0)
+    if peak == 0:
+        return bpm
+    envelope = np.log1p(10 * (pulse / peak))
+    rises = np.maximum(0, np.diff(envelope, prepend=envelope[0]))
+    total = rises.sum()
+    if total == 0:
+        return bpm
+
+    size = next_fast_len(8 * len(rises))
+    spectrum = np.abs(rfft(rises, n=size)) / total
+    resolution = 60000 / (size * frame_ms)
+    radius = bpm * 0.015
+    candidates = np.arange(bpm - radius, bpm + radius, resolution / 4)
+    bins = np.arange(len(spectrum))
+    strengths = [np.interp(candidates * harmonic / resolution, bins, spectrum, right=0)
+                 for harmonic in (1, 2, 4)]
+    scores = np.mean(strengths, axis=0)
+    winner = scores.argmax()
+    return float(np.rint(candidates[winner])) if scores[winner] >= 0.1 else bpm
+
+
+def validated_pulse(pulse, bpm, frame_ms):
     signal = np.asarray(pulse, dtype=float)
     if signal.ndim != 1 or not np.isfinite(signal).all():
         raise ValueError('Beat Grid needs a one-dimensional finite pulse signal')
     if not np.isfinite(bpm) or bpm < 0 or not np.isfinite(frame_ms) or frame_ms <= 0:
         raise ValueError('Beat Grid needs a nonnegative BPM and a positive frame duration')
+    return signal
+
+
+def beat_indexes(pulse, bpm, frame_ms):
+    return _beat_indexes(validated_pulse(pulse, bpm, frame_ms), bpm, frame_ms)
+
+
+def _beat_indexes(signal, bpm, frame_ms):
     count = len(signal)
     if bpm == 0 or count == 0:
         return np.empty(0, dtype=np.intp)
@@ -52,25 +89,33 @@ class BeatGrid(CNode, AudioUpdatable):
     map_compatible = False
     ui = {
         'title': 'Beat Grid',
-        'description': 'Start at frame 0, then space beats at the supplied BPM and align them to rises in the pulse signal.',
+        'description': 'Align beats to the pulse signal. Optionally refine the supplied BPM using recurring transients across the track.',
         'category': 'features',
         'fields': [{'name': 'pulse', 'control': 'port', 'label': 'Pulse signal'},
                    {'name': 'bpm', 'control': 'port', 'label': 'BPM'},
-                   {'name': 'frame_ms', 'control': 'port', 'label': 'Frame duration (ms)'}],
+                   {'name': 'frame_ms', 'control': 'port', 'label': 'Frame duration (ms)'},
+                   {'name': 'refine_tempo', 'control': 'switch', 'label': 'Refine tempo'}],
         'views': [{'kind': 'bars', 'data': 'indexes', 'label': 'Beat indices'}],
     }
 
-    def __init__(self, pulse=None, bpm=None, frame_ms=None, alias=None):
+    def __init__(self, pulse=None, bpm=None, frame_ms=None, alias=None, *, refine_tempo=False):
         super().__init__(self.nodeName, {
             'pulse': {'io': 'in', 'adaptiveShape': True, 'acceptsEmpty': True},
             'bpm': {'io': 'in'}, 'frame_ms': {'io': 'in'},
-            'indexes': {'io': 'out', 'untimed': True},
+            'indexes': {'io': 'out', 'untimed': True}, 'tempo': {'io': 'out', 'untimed': True},
         }, alias=alias)
         self.pulse = DataElement(self, 'pulse', np.zeros(1) if pulse is None else pulse)
         self.bpm = DataElement(self, 'bpm', np.zeros(1) if bpm is None else bpm)
         self.frame_ms = DataElement(self, 'frame_ms', np.array([10.0]) if frame_ms is None else frame_ms)
+        self.refine_tempo = Parameter(self, 'refine_tempo', bool(refine_tempo), kind='boolean')
         self.indexes = DataElement(self, 'indexes', np.empty(0, dtype=np.intp))
+        self.tempo = DataElement(self, 'tempo', np.zeros(1))
 
     def c_update(self):
-        self.indexes.value = beat_indexes(self.pulse.value, np.asarray(self.bpm.value).item(),
-                                          np.asarray(self.frame_ms.value).item())
+        bpm = np.asarray(self.bpm.value).item()
+        frame_ms = np.asarray(self.frame_ms.value).item()
+        pulse = validated_pulse(self.pulse.value, bpm, frame_ms)
+        if self.refine_tempo.value:
+            bpm = refine_beat_tempo(pulse, bpm, frame_ms)
+        self.indexes.value = _beat_indexes(pulse, bpm, frame_ms)
+        self.tempo.value = np.array([bpm])

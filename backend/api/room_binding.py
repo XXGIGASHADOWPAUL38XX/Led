@@ -16,6 +16,7 @@ class RoomBinding:
         groups = tuple(
             (group.id, group.name, FixtureGroupNode.nodeName,
              {'members': list(group.fixtureIds),
+              'positions': [list(axis) for axis in zip(*(fixtures[member].position for member in group.fixtureIds))],
               'shapes': {name: list(shape) for name, shape in fixtures[group.fixtureIds[0]].signal_shapes().items()}})
             for group in room.fixtureGroups
         )
@@ -49,10 +50,20 @@ class RoomBinding:
         if self.fixtures is None:
             return None
         wired = {edge['target']['nodeId'] for edge in graph['connections']}
+        wired.update(edge['source']['nodeId'] for edge in graph['connections'] if edge['source']['element'] == 'position')
         groups = self.specifications(self.groups)
-        return next((node['id'] for node in graph['nodes']
-                     if node['type'] == FixtureGroupNode.nodeName and node['id'] in wired
-                     and node != groups.get(node['id'])), None)
+        for node in graph['nodes']:
+            if node['type'] != FixtureGroupNode.nodeName or node['id'] not in wired:
+                continue
+            current = groups.get(node['id'])
+            if current is None:
+                return node['id']
+            previous, latest = node['parameters'], current['parameters']
+            if previous['members'] != latest['members'] or any(
+                latest['shapes'].get(name) != shape for name, shape in previous['shapes'].items()
+            ):
+                return node['id']
+        return None
 
     def normalize(self, graph, *, retired=()):
         graph = deepcopy(graph)
@@ -99,6 +110,17 @@ class RoomBinding:
         graph['nodes'].extend(fixtures.values())
         graph['connections'] = [edge for edge in graph['connections']
                                 if not removed.intersection((edge['source']['nodeId'], edge['target']['nodeId']))]
+        return graph
+
+    def refresh_positions(self, graph):
+        """Refresh geometry for a saved player graph without replacing its fixture signals."""
+        if self.changed_wired_group(graph) is not None:
+            raise ValueError('The fixture group layout changed. Reconnect its motion inputs in the template.')
+        fixtures = self.managed_specs()
+        for node in graph['nodes']:
+            fixture = fixtures.get(node['id'])
+            if fixture is not None and 'positions' in fixture['parameters']:
+                node['parameters']['positions'] = fixture['parameters']['positions']
         return graph
 
     def validate(self, graph):

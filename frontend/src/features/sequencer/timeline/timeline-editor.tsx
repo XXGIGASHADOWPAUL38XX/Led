@@ -5,7 +5,7 @@ import { showDuration, trackOffsets } from "../models/schedule";
 import { useSequencerEditor, useShowProject } from "../sequencer-context";
 import { TimelineNavigation } from "./timeline-navigation";
 import { TimelineRuler } from "./timeline-ruler";
-import { TimelinePlayhead } from "./timeline-playhead";
+import { TimelinePlayhead, type PlayheadHandle } from "./timeline-playhead";
 import { useTimelineZoom } from "./use-timeline-zoom";
 import { useTimelineShortcuts } from "./use-timeline-shortcuts";
 import { MusicTimelineRow } from "./music-timeline-row";
@@ -17,7 +17,8 @@ export function TimelineEditor() {
   const viewport = useRef<HTMLDivElement>(null),
     pending = useRef(0);
   const label = useRef<HTMLDivElement>(null),
-    content = useRef<HTMLDivElement>(null);
+    content = useRef<HTMLDivElement>(null),
+    playhead = useRef<PlayheadHandle>(null);
   const [view, setView] = useState({ left: 0, width: 1000, sidebar: 240, top: 0, height: 0, scrollHeight: 0 }),
     [error, report] = useState("");
   const ready = project !== null;
@@ -56,12 +57,13 @@ export function TimelineEditor() {
       </p>
     );
   const duration = showDuration(project),
-    width = Math.max(view.width - view.sidebar, scale.x(Math.max(30_000, duration)));
+    laneWidth = Math.max(0, view.width - view.sidebar),
+    width = Math.max(laneWidth, scale.x(Math.max(30_000, duration)));
   const roomId = project.rooms.find((room) => room.id === editor.roomId)?.id ?? project.rooms[0]?.id ?? "";
   return (
     <section aria-label="Music template timeline" className="flex min-h-48 flex-1 flex-col overflow-hidden">
       <TimelineNavigation fit={() => fit(duration)} />
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         <div
           ref={viewport}
           tabIndex={0}
@@ -92,7 +94,13 @@ export function TimelineEditor() {
               >
                 Music
               </div>
-              <TimelineRuler scale={scale} duration={duration} left={view.left} width={view.width} />
+              <TimelineRuler
+                scale={scale}
+                duration={duration}
+                left={view.left}
+                width={laneWidth}
+                onScrub={(position) => playhead.current?.preview(position)}
+              />
             </div>
             {trackOffsets(project.tracks).map(({ track, offset }, index) => (
               <MusicTimelineRow
@@ -104,16 +112,24 @@ export function TimelineEditor() {
                 roomId={roomId}
                 scale={scale}
                 viewportLeft={view.left}
-                viewportWidth={Math.max(0, view.width - view.sidebar)}
+                viewportWidth={laneWidth}
                 report={report}
               />
             ))}
-            <TimelinePlayhead scale={scale} />
             {!project.tracks.length && (
               <p className="p-6 text-xs text-muted-foreground">Import playlist music to build the timeline.</p>
             )}
           </div>
         </div>
+        {duration > 0 && (
+          <TimelinePlayhead
+            ref={playhead}
+            scale={scale}
+            scrollLeft={view.left}
+            sidebar={view.sidebar}
+            width={laneWidth}
+          />
+        )}
         <TimelineScrollRail viewport={viewport} view={view} />
       </div>
       {error && (

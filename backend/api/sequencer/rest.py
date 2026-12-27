@@ -1,8 +1,10 @@
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+from backend.playlists.service import playlist_project
 from ..schemas import NodeAsset, TemplateMetadata
 from ..protocol import from_json, to_json, event
-from .models import (ShowSnapshot, ShowProjectEdit, ShowTemplateImport, ShowPlaylistImport,
+from .models import (PlayerContextChoice, ShowSnapshot, ShowProjectEdit, ShowTemplateImport, ShowPlaylistImport,
                      ShowControl, ShowUndo, ShowFrame, ShowProject, ShowPlayerEdit, ShowTemplate, PreparedTemplate)
 from .track_timing import TrackTiming
 
@@ -10,9 +12,9 @@ from .track_timing import TrackTiming
 def routes(server):
     api = APIRouter(prefix='/api/v1/sequencer')
 
-    async def player(roomId: str = "default"):
+    async def player(roomId: str = "default", playerId: str | None = None):
         try:
-            return server.room_players.get(roomId)
+            return server.room_players.get(roomId, playerId)
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
 
@@ -29,8 +31,36 @@ def routes(server):
         await server.broadcast(event('show.snapshot', result, server.runtime.revision))
         return JSONResponse(to_json(result))
 
+    @api.get('/player-instances', response_model=list[PlayerContextChoice])
+    async def player_instances():
+        return server.room_players.choices()
+
     @api.get('', response_model=ShowSnapshot)
     async def get_show(current=Depends(player)):
+        project = current.project
+        source = next((source for source in project.sources if source.id == project.playerInstanceId), None)
+        repository = current.music.playlist_repository() if current.music.playlist_repository else None
+        if source and source.playlistId and project.tracks and repository is not None:
+            refreshed = project
+            if any(not track.audio_source for track in project.tracks):
+                revision = current.revision
+                try:
+                    playlist = await run_in_threadpool(repository.read, source.playlistId)
+                except ValueError as error:
+                    current.error = str(error)
+                else:
+                    if revision != current.revision:
+                        return JSONResponse(to_json(current.snapshot()))
+                    refreshed = playlist_project(project, source, playlist)
+            job = current.offline_pipeline.job
+            queue = any(track.audio_source and (job is None or track.id not in job.tracks)
+                        for track in refreshed.tracks)
+            if refreshed != project or queue:
+                def restore_analysis():
+                    if refreshed != project:
+                        current.replace(refreshed, current.revision, record=False)
+                    return current.start_playlist_analysis(append=True) if queue else current.snapshot()
+                return await execute(restore_analysis)
         return JSONResponse(to_json(current.snapshot()))
 
     @api.get('/tracks/{trackId}/timing', response_model=TrackTiming | None)
@@ -75,6 +105,10 @@ def routes(server):
     @api.post('/playlist', response_model=ShowSnapshot)
     async def import_playlist(body: ShowPlaylistImport, current=Depends(player)):
         return await execute(lambda: current.import_playlist(body.playerNodeId, body.baseRevision))
+
+    @api.post('/playlist/analysis', response_model=ShowSnapshot)
+    async def prepare_playlist(current=Depends(player)):
+        return await execute(current.start_playlist_analysis)
 
     @api.post('/transport', response_model=ShowSnapshot)
     async def control_show(body: ShowControl, current=Depends(player)):

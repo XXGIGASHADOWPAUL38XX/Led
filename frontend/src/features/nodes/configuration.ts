@@ -60,7 +60,7 @@ export function compatiblePorts(
   if (target.variadic && !target.accepts) return true;
   if (target.adaptiveShape && !target.accepts)
     return (
-      source.shape.length > 0 &&
+      (source.shape.length > 0 || target.shape.length === 0) &&
       source.shape.every((dimension) => dimension > 0 || (dimension === 0 && target.acceptsEmpty))
     );
   const shape = target.accepts ?? target.shape;

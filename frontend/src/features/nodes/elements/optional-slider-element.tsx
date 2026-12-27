@@ -22,7 +22,7 @@ export function OptionalSliderElement({
         checked={value !== null}
         disabled={props.disabled}
         onCheckedChange={(enabled) => {
-          onValueChange(enabled ? (defaultValue ?? props.min) : null);
+          onValueChange(enabled ? (defaultValue ?? props.min ?? Math.min(0, props.max ?? 0)) : null);
           onValueCommit?.();
         }}
       />

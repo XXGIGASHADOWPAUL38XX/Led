@@ -35,11 +35,14 @@ export const useViewSettings = (nodeId: string, viewId: string) =>
   );
 export const useGraphEpoch = () => useStoreValue("epoch", (backend) => backend.graphEpoch, 0);
 
-export function useArray(nodeId: string, element: string) {
+export function useArray(nodeId: string, element: string, enabled = true) {
   const backend = useBackend();
   return useSyncExternalStore(
-    useCallback((listener) => backend.watchArray(nodeId, element, listener), [backend, nodeId, element]),
-    () => backend.array(nodeId, element),
+    useCallback(
+      (listener) => (enabled ? backend.watchArray(nodeId, element, listener) : () => {}),
+      [backend, nodeId, element, enabled],
+    ),
+    () => (enabled ? backend.array(nodeId, element) : null),
     () => null,
   );
 }

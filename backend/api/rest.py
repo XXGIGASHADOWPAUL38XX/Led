@@ -98,6 +98,10 @@ def routes(server, *, offline=False):
                 if body.metadata.roomId not in server.runtime.room_bindings:
                     raise ValueError('Choose a room before saving a node template')
                 payload['graph'] = server.runtime.room_bindings[body.metadata.roomId].normalize(payload['graph'])
+                from .sequencer.offline_requirements import record_requirements
+                runtime = server.runtime
+                ports = runtime.offline_outputs if runtime.room_binding and runtime.room_binding.id == body.metadata.roomId else ()
+                record_requirements(payload['graph'], ports)
             ids = {node['id'] for node in payload['graph']['nodes']}
             payload['ui'] = {key: value for key, value in payload['ui'].items() if key in ids}
             asset = NodeAsset.model_validate(payload)
@@ -184,27 +188,27 @@ def routes(server, *, offline=False):
     async def add_node(request: Request, body: NodeAdd):
         return await command(request, "node.add", body.model_dump())
 
-    @api.delete("/nodes/{nodeId}", response_model=Revision)
+    @api.delete("/nodes/{nodeId:path}", response_model=Revision)
     async def remove_node(request: Request, nodeId: str):
         return await command(request, "node.remove", {"nodeId": nodeId})
 
-    @api.put("/nodes/{nodeId}/parameters", response_model=Revision)
+    @api.put("/nodes/{nodeId:path}/parameters", response_model=Revision)
     async def configure_node(request: Request, nodeId: str, body: NodeParameters):
         return await command(request, "node.configure", {**body.model_dump(), "nodeId": nodeId})
 
-    @api.put("/nodes/{nodeId}/subgraph", response_model=Revision)
+    @api.put("/nodes/{nodeId:path}/subgraph", response_model=Revision)
     async def update_subgraph(request: Request, nodeId: str, body: SubgraphBody):
         return await command(request, "subgraph.update", {**body.model_dump(), "nodeId": nodeId})
 
-    @api.post("/nodes/{nodeId}/start")
+    @api.post("/nodes/{nodeId:path}/start")
     async def start_node(request: Request, nodeId: str) -> None:
         return await command(request, "node.start", {"nodeId": nodeId})
 
-    @api.post("/nodes/{nodeId}/stop")
+    @api.post("/nodes/{nodeId:path}/stop")
     async def stop_node(request: Request, nodeId: str) -> None:
         return await command(request, "node.stop", {"nodeId": nodeId})
 
-    @api.post("/nodes/{nodeId}/recalibrate", response_model=NodeCreated)
+    @api.post("/nodes/{nodeId:path}/recalibrate", response_model=NodeCreated)
     async def recalibrate_node(request: Request, nodeId: str):
         return await command(request, "node.recalibrate", {"nodeId": nodeId})
 

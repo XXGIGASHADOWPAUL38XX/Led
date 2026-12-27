@@ -47,7 +47,7 @@ class TriggerNode(CNode, AudioUpdatable):
         alias: str | None = None,
     ) -> None:
         terminals = {
-            "input_data": {"io": "in"},
+            "input_data": {"io": "in", "adaptiveShape": True, "acceptsEmpty": True},
             "threshold": {"io": "in"},
             "data": {"io": "out"},
         }
@@ -56,11 +56,15 @@ class TriggerNode(CNode, AudioUpdatable):
         self.input_data = DataElement(self, 'input_data', ElementValue(input_data))
         self.trigger_mode = Parameter(self, 'trigger_mode', trigger_mode, kind='enum')
         self.threshold = Parameter(self, 'threshold', threshold, minimum=-100, maximum=100)
-        self.data = AnalysableElement(self, "data", ElementValue(np.zeros(self.input_data.value.shape[-1])))
+        self.data = AnalysableElement(self, "data", ElementValue(np.zeros(np.atleast_1d(self.input_data.value).shape[-1])))
         self.block_signal = ElementValue(False)
 
     def c_update(self) -> None:
-        input_value = np.asarray(self.input_data.value)
+        input_value = np.atleast_1d(self.input_data.value)
+        size = input_value.shape[-1]
+        if self.data.value.shape != (size,):
+            self.data.value = np.zeros(size)
+            self.block_signal.value = False
         value = float(np.ravel(input_value)[-1]) if input_value.size else 0.0
         threshold = float(np.asarray(self.threshold.value).reshape(-1)[0])
         condition_value = self.condition_check(self.trigger_mode.value, threshold, value)

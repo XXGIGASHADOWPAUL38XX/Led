@@ -26,7 +26,7 @@ class EntropyNode(CNode, AudioPipeline):
 
     def __init__(self, amplitudes=np.zeros(FREQ_BINS), alias: str | None = None) -> None:
         terminals = {
-            "amplitudes": {"io": "in"},
+            "amplitudes": {"io": "in", "adaptiveShape": True, "acceptsEmpty": True},
             "data": {"io": "out"},
         }
         super().__init__(self.nodeName, terminals, alias=alias)

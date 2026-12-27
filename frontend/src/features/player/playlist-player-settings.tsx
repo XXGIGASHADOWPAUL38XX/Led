@@ -25,6 +25,7 @@ export function PlaylistPlayerSettings({
         await onSave({
           id: source?.id ?? crypto.randomUUID(),
           playlistUrl: url.trim(),
+          playlistId: null,
           browser: browser.trim(),
           profile: profile.trim(),
           prefetchSeconds: source?.prefetchSeconds ?? 10,
@@ -68,7 +69,7 @@ export function PlaylistPlayerSettings({
         are retained.
       </p>
       <Button type="submit" disabled={disabled || !url.trim() || !browser.trim() || !profile.trim()}>
-        {source ? "Update player" : "Create player"}
+        Load playlist
       </Button>
     </form>
   );

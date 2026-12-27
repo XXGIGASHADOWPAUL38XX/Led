@@ -1,70 +1,21 @@
-import { Input } from "@/components/ui/input";
+import { CommittedNumberInput } from "@/components/ui/committed-number-input";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { clamp, curvePath, type CurveAxis, type CurvePoint, type CurveValue } from "../../../lib/curves/curve";
-export type { CurvePoint } from "../../../lib/curves/curve";
+import { clamp, curvePath, type CurveAxis, type CurvePoint, type CurveValue } from "@/lib/curves/curve";
 
-export type CurveElementProps = {
+type CurveEditorProps = {
   label: string;
   value: readonly CurvePoint[];
-  onValueChange: (value: CurvePoint[]) => void;
+  onValueChange?: (value: CurvePoint[]) => void;
   curve?: CurveValue;
   onCurveChange?: (curve: CurveValue) => void;
   onValueCommit?: () => void;
   disabled?: boolean;
+  maxPoints?: number;
   linked?: (index: number, axis: CurveAxis) => boolean;
   renderTerminal?: (index: number, axis: CurveAxis) => ReactNode;
 };
 
-function NumberInput({
-  label,
-  value,
-  min,
-  max,
-  disabled,
-  onCommit,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  disabled: boolean;
-  onCommit: (value: number) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  return (
-    <label className="flex min-w-0 items-center gap-1 text-2xs text-zinc-400">
-      {label}
-      <Input
-        aria-label={label}
-        type="number"
-        step="any"
-        min={min}
-        max={max}
-        disabled={disabled}
-        value={draft ?? Number(value.toFixed(4))}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => {
-          if (draft !== null && draft.trim() && Number.isFinite(Number(draft)))
-            onCommit(clamp(Number(draft), min, max));
-          setDraft(null);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            event.currentTarget.blur();
-          }
-          if (event.key === "Escape") {
-            event.stopPropagation();
-            setDraft(null);
-          }
-        }}
-        className="min-w-0 px-2 py-1 font-mono text-2xs text-zinc-100"
-      />
-    </label>
-  );
-}
-
-export function CurveElement({
+export function CurveEditor({
   label,
   value,
   onValueChange,
@@ -72,9 +23,10 @@ export function CurveElement({
   onCurveChange,
   onValueCommit,
   disabled = false,
+  maxPoints = Infinity,
   linked = () => false,
   renderTerminal,
-}: CurveElementProps) {
+}: CurveEditorProps) {
   const [local, setLocal] = useState<CurveValue | null>(null);
   const current: CurveValue =
     curve ??
@@ -104,7 +56,7 @@ export function CurveElement({
     if (onCurveChange) onCurveChange(next);
     else {
       setLocal(next);
-      onValueChange(next.points);
+      onValueChange?.(next.points);
     }
   }
   function update(index: number, x: number, y: number) {
@@ -150,7 +102,7 @@ export function CurveElement({
         aria-label={`${label} curve editor`}
         className="h-32 w-full touch-none overflow-visible rounded bg-violet-400/5 select-none [-webkit-tap-highlight-color:transparent]"
         onPointerDown={(event) => {
-          if (disabled || event.button !== 0 || event.detail > 1) return;
+          if (disabled || points.length >= maxPoints || event.button !== 0 || event.detail > 1) return;
           event.preventDefault();
           const rect = event.currentTarget.getBoundingClientRect();
           const x = clamp((event.clientX - rect.left) / rect.width, 0, 1),
@@ -293,7 +245,7 @@ export function CurveElement({
           {selected.kind === "point" ? (
             <div className="grid grid-cols-2 gap-2">
               {(["x", "y"] as const).map((axis, at) => (
-                <NumberInput
+                <CommittedNumberInput
                   key={`${selected.id}-${axis}`}
                   label={axis.toUpperCase()}
                   value={points[selectedIndex][at]}
@@ -312,7 +264,7 @@ export function CurveElement({
               ))}
             </div>
           ) : (
-            <NumberInput
+            <CommittedNumberInput
               key={selected.id}
               label="Slope"
               value={slopes[selectedIndex]}
@@ -354,7 +306,7 @@ export function CurveElement({
         </div>
       )}
       <p className="mt-2 text-[9px] text-zinc-600">
-        Click a point or link to edit · Drag to shape · Click background to add · Delete unlinked points
+        Drag points or segments · Click background to add · Delete editable interior points
       </p>
     </fieldset>
   );

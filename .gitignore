@@ -1,6 +1,8 @@
 /esp32/.pio/
 /.venv/
 /.venv-pio/
+/.env.local
+/frontend/.env.local
 __pycache__/
 *.py[cod]
 

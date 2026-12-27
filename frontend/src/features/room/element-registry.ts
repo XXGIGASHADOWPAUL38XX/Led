@@ -57,7 +57,7 @@ function opticalOption(kind: OpticalFixture["kind"], title: string, width: numbe
   return fixtureOption(kind, title, "Position and aim a fixture with live dimmer and color inputs.", (_, index) => ({
     kind,
     position: [((index % 7) - 3) * 1.2, 3.5, -6],
-    rotation: [25, 0, 0],
+    rotation: [0, 0, 0],
     beamWidth: width,
     intensity: 1,
   }));
@@ -67,7 +67,7 @@ function deviceOption(kind: DeviceFixture["kind"], title: string, description: s
   return fixtureOption(kind, title, description, () => ({
     kind,
     position: [0, 2.5, -6],
-    rotation: [10, 0, 0],
+    rotation: [0, 0, 0],
     intensity: 1,
   }));
 }
@@ -115,6 +115,11 @@ export const roomElementOptions = [
   opticalOption("lightwave_prism_60w", "Lightwave Prism 60 W", 0.25),
   deviceOption("strobe", "LED strobe", "Flash or illuminate steadily using rate, dimmer and color inputs."),
   deviceOption("hazer", "Hazer", "Control the density of visible light shafts in the room."),
+  deviceOption(
+    "elation_sol_i_blinder",
+    "Elation SŌL I Blinder",
+    "Single-cell RGBLAW blinder in Extended 21-channel DMX mode.",
+  ),
   fixtureOption("led_video_panel", "LED video panel", "Display a streamed RGB image.", () => ({
     kind: "led_video_panel",
     position: [0, 2.8, -8],
@@ -143,6 +148,7 @@ export function roomSceneElements(room: ShowRoom | undefined): RoomSceneElement[
         return new VideoPanelElement(room.id, fixture);
       case "strobe":
       case "hazer":
+      case "elation_sol_i_blinder":
         return new DeviceFixtureElement(room.id, fixture);
       default:
         return new OpticalFixtureElement(room.id, fixture);

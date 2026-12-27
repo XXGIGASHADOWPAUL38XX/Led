@@ -1,7 +1,12 @@
 import { isArrayValue, type ArrayValue, type ElementDescriptor, type NodeDescriptor } from "@/api/protocol";
 import { Button } from "@/components/ui/button";
+import { CurveEditor } from "@/components/curves/curve-editor";
+import type { CurvePoint } from "@/lib/curves/curve";
 import type { FieldDefinition } from "../definition";
 import { OperatorExpressionControl } from "./operator-expression-control";
+import { MotionPathControl } from "@/features/motion/motion-path-control";
+import type { MotionPaths } from "@/features/motion/motion-path";
+import { lineProfiles, type MotionProfiles } from "@/features/motion/target-profile";
 import { FunctionCurveControl } from "./function-curve-control";
 import { ReferenceControl, type Reference } from "./reference-control";
 import { StackControl, type StackInput } from "./stack-control";
@@ -17,7 +22,6 @@ import {
   ArrayElement,
   AxisElement,
   ColorElement,
-  CurveElement,
   DataElement,
   IntervalElement,
   OptionalSliderElement,
@@ -28,7 +32,6 @@ import {
   SwitchElement,
   TextElement,
   type Color,
-  type CurvePoint,
   type NumericArray,
 } from "../elements";
 
@@ -127,14 +130,14 @@ export function FieldControl({
   element: ElementDescriptor;
   value: unknown;
   onChange: (value: unknown) => void;
-  onCommit?: () => void;
+  onCommit?: (restoreOnFailure?: string[]) => Promise<string | null>;
   parameters?: Record<string, unknown>;
   onParametersChange?: (values: Record<string, unknown>) => void;
   disabled?: boolean;
 }) {
   const commit = (value: unknown) => {
     onChange(value);
-    onCommit?.();
+    return onCommit?.();
   };
   const label = field.label ?? element.label;
   const common = { label, disabled: element.disabled || disabled };
@@ -221,8 +224,8 @@ export function FieldControl({
     case "slider": {
       const props = {
         ...common,
-        min: element.min ?? 0,
-        max: element.max ?? 1,
+        min: element.min ?? undefined,
+        max: element.max ?? undefined,
         step: field.step ?? (element.integer ? 1 : 0.01),
         integer: element.integer,
         onValueCommit: onCommit,
@@ -319,10 +322,27 @@ export function FieldControl({
       );
     case "shape":
       return <ArrayElement {...common} shape value={value as number[]} onValueChange={commit} />;
+    case "motion-path":
+      return (
+        <MotionPathControl
+          node={node}
+          paths={(onCommit ? element.value : value) as MotionPaths}
+          profiles={
+            ((onCommit ? node.elements.find(({ name }) => name === "profiles")?.value : parameters.profiles) ??
+              lineProfiles) as MotionProfiles
+          }
+          label={label}
+          disabled={common.disabled}
+          onApply={async (paths, profiles) => {
+            onParametersChange?.({ [field.name]: paths, profiles });
+            return (await onCommit?.([field.name, "profiles"])) ?? null;
+          }}
+        />
+      );
     case "curve": {
       const points = (isArrayValue(value) ? plainArray(value) : value) as CurvePoint[];
       if (!field.portsPrefix)
-        return <CurveElement {...common} value={points} onValueChange={onChange} onValueCommit={onCommit} />;
+        return <CurveEditor {...common} value={points} onValueChange={onChange} onValueCommit={onCommit} />;
       const slopes = parameters.slopes ?? node.elements.find((item) => item.name === "slopes")!.value;
       const ids = parameters.point_ids ?? node.elements.find((item) => item.name === "point_ids")!.value;
       return (

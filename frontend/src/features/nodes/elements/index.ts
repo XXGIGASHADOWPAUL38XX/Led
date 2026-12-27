@@ -11,6 +11,5 @@ export * from "./reference-element";
 export * from "./data-element";
 export * from "./array-element";
 export * from "./sequence-element";
-export * from "./curve-element";
 export * from "../../player/music-player";
 export * from "../../player/playlist-player";

@@ -90,6 +90,7 @@ class StreamPlayerNode(CNode, AudioUpdatable):
         analysis_hop_ms: int = SEQUENCER_FRAME_MS,
         offline_nodes=(),
         genre_in: str = '',
+        offline_requirements=None,
     ) -> None:
         terminals = {
             "audio_in": {"io": "in"},
@@ -201,7 +202,7 @@ class StreamPlayerNode(CNode, AudioUpdatable):
         if offline_results is None:
             self.offline.update(self._pcm_span, rate, original)
         else:
-            self.offline.publish_group(offline_results, 1000 * start / rate)
+            self.offline.publish_group(offline_results, 1000 * position)
 
     def publish_frame(self, span, offline_results=None):
         """Feed an isolated graph from decoded PCM without controlling playback."""

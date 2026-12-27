@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderOpen } from "lucide-react";
 import { useBackend } from "@/api/backend-context";
@@ -19,6 +19,7 @@ export function AssetControls({
   rooms = [],
   disabled,
   list,
+  initialize,
   load,
   loadFile,
   save,
@@ -28,6 +29,12 @@ export function AssetControls({
   rooms?: readonly RoomOption[];
   disabled: boolean;
   list: () => Promise<TemplateEntry[]>;
+  initialize?: (props: {
+    initialRoomId: string;
+    disabled: boolean;
+    onCancel: () => void;
+    perform: (operation: () => Promise<TemplateMetadata>) => void;
+  }) => ReactNode;
   load: (id: string, roomId: string) => Promise<TemplateMetadata>;
   loadFile: (bytes: Uint8Array, roomId: string) => Promise<TemplateMetadata>;
   save: (metadata: TemplateMetadata) => Promise<Uint8Array>;
@@ -41,6 +48,7 @@ export function AssetControls({
   );
   const [open, setOpen] = useState(false),
     [saving, setSaving] = useState(false),
+    [initializing, setInitializing] = useState(false),
     [busy, setBusy] = useState(false);
   const [metadata, setMetadata] = useState(initial),
     [selected, select] = useState("");
@@ -72,6 +80,7 @@ export function AssetControls({
       setMetadata(await operation());
       setMessage(success);
       setSaving(false);
+      setInitializing(false);
       setOpen(false);
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError"))
@@ -120,7 +129,10 @@ export function AssetControls({
         onOpenChange={(value) => {
           if (!busy) {
             setOpen(value);
-            if (!value) setSaving(false);
+            if (!value) {
+              setSaving(false);
+              setInitializing(false);
+            }
           }
         }}
       >
@@ -131,13 +143,24 @@ export function AssetControls({
             if (saving) event.preventDefault();
           }}
         >
-          <DialogTitle className="text-sm font-semibold">{saving ? `Save ${kind}` : label}</DialogTitle>
+          <DialogTitle className="text-sm font-semibold">
+            {saving ? `Save ${kind}` : initializing ? "Init template" : label}
+          </DialogTitle>
           <p id={`asset-${kind}-help`} className="my-3 text-xs text-muted-foreground">
             {saving
               ? "Save to the library and download a portable file."
-              : "Search saved files or open a file from your computer."}
+              : initializing
+                ? "Choose a player for playback and offline outputs, or start with room fixtures only."
+                : "Search saved files or open a file from your computer."}
           </p>
-          {saving ? (
+          {initializing && initialize ? (
+            initialize({
+              initialRoomId: roomId || initial.roomId || "",
+              disabled: busy || disabled,
+              onCancel: () => setInitializing(false),
+              perform: (operation) => void perform(operation, "Initialized template"),
+            })
+          ) : saving ? (
             <AssetSaveForm
               key={JSON.stringify(metadata)}
               kind={kind}
@@ -166,7 +189,7 @@ export function AssetControls({
               />
               {kind === "nodes" && (
                 <div className="space-y-1">
-                  <label id="node-room-label">Room for loading / initialization</label>
+                  <label id="node-room-label">Room for existing templates</label>
                   <Select value={roomId} onValueChange={setRoom}>
                     <SelectTrigger aria-labelledby="node-room-label" className="w-full">
                       <SelectValue placeholder="Choose a room" />
@@ -204,6 +227,18 @@ export function AssetControls({
                 >
                   Load selected
                 </Button>
+                {initialize && (
+                  <Button
+                    variant="outline"
+                    disabled={busy || disabled}
+                    onClick={() => {
+                      setError("");
+                      setInitializing(true);
+                    }}
+                  >
+                    Init template…
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   disabled={busy || disabled || needsRoom}

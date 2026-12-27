@@ -37,7 +37,7 @@ class ConstantArrayNode(CNode):
             "data": {"io": "out"},
         }
         super().__init__(self.nodeName, terminals, alias=alias)
-        self.input_value = Parameter(self, 'input_value', input_value, minimum=-100, maximum=100)
+        self.input_value = Parameter(self, 'input_value', input_value)
         self.length = Parameter(self, 'length', length, minimum=1, maximum=4096, integer=True)
         self.data = AnalysableElement(self, "data", ElementValue(np.zeros(int(self.length.value))))
         self.input_value.valueChanged.connect(self._refresh_data)

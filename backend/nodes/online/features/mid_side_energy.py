@@ -4,6 +4,7 @@ import numpy as np
 from backend.pipelines.pipeline import AudioPipeline
 from backend.components.elements import AnalysableElement
 from backend.components.elements.element_value import ElementValue
+from backend.nodes.shared.frame_metrics import mean_square, mid_side_waveforms
 from backend.overrides.CNode import CNode
 
 class MidSideEnergyNode(CNode, AudioPipeline):
@@ -71,16 +72,14 @@ class MidSideEnergyNode(CNode, AudioPipeline):
 
     def c_update(self):
         data = np.asarray(self.buffer_data.value, dtype=float)
-        left, right = data
-        shape = (1, left.size)
+        shape = (1, data.shape[-1])
         if self.mid_audio.value.shape != shape:
             self.mid_audio.value = np.empty(shape)
             self.side_audio.value = np.empty(shape)
         mid, side = self.mid_audio.value, self.side_audio.value
-        mid[0] = (left + right) * 0.5
-        side[0] = (left - right) * 0.5
-        mid_energy = np.mean(mid ** 2) if mid.size else 0.0
-        side_energy = np.mean(side ** 2) if side.size else 0.0
+        mid[0], side[0] = mid_side_waveforms(data)
+        mid_energy = mean_square(mid[0])
+        side_energy = mean_square(side[0])
         total = mid_energy + side_energy
         self.mid_energy.value[0] = mid_energy
         self.side_energy.value[0] = side_energy

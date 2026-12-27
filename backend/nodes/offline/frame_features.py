@@ -96,6 +96,7 @@ class OfflineAmplitudes(CNode, AudioUpdatable):
 class OfflineFeature(CNode, AudioUpdatable):
     inputs = ('buffer_data',)
     rank = 3
+    feature_shape = ()
 
     def init_feature(self, values, alias):
         self.playback_sources = {'data': self.inputs[0]}
@@ -109,7 +110,7 @@ class OfflineFeature(CNode, AudioUpdatable):
         signal = np.asarray(self.sources[0].value)
         if signal.ndim != self.rank or not all(signal.shape):
             raise ValueError('Connect frame-aligned feature data')
-        self.data = DataElement(self, 'data', np.zeros(len(signal), dtype=np.float32))
+        self.data = DataElement(self, 'data', np.zeros((len(signal), *self.feature_shape), dtype=np.float32))
 
     def c_update(self):
         source, *constants = self.sources
@@ -148,6 +149,27 @@ class OfflineZeroCrossingRate(OfflineWaveformFeature):
     measure = staticmethod(frame_metrics.zero_crossing_rate)
 
 
+class OfflineSinPeriodicity(OfflineWaveformFeature):
+    nodeName = 'OfflineSinPeriodicity'
+    ui = {**feature_ui('Sin Periodicity', ('buffer_data',)),
+          'description': 'Count zero crossings in the mono waveform of each frame.'}
+    measure = staticmethod(frame_metrics.mono_zero_crossing_count)
+
+
+class OfflineMidSideEnergy(OfflineWaveformFeature):
+    nodeName = 'OfflineMidSideEnergy'
+    ui = {**feature_ui('Mid Side Energy', ('buffer_data',)),
+          'description': 'Measure stereo center and side energy in each frame.'}
+    feature_shape = (2,)
+
+    @staticmethod
+    def measure(audio):
+        if audio.shape[-2] == 1:
+            mid = frame_metrics.mean_square(audio[:, 0])
+            return np.stack((mid, np.zeros_like(mid)), axis=-1)
+        return frame_metrics.mid_side_energy(audio)
+
+
 class OfflineEntropy(OfflineFeature):
     nodeName = 'OfflineEntropy'
     inputs = ('amplitudes',)
@@ -181,15 +203,17 @@ class OfflineOnsetStrength(OfflineFeature):
         self.init_feature((np.zeros((1, 2)) if amplitudes is None else amplitudes,), alias)
 
     def c_update(self):
-        amplitudes = self.amplitudes.value
-        flux = np.empty(len(amplitudes), dtype=float)
-        flux[0] = frame_metrics.spectral_flux(amplitudes[0], 0)
-        for batch in frame_batches(len(flux) - 1):
-            current = slice(batch.start + 1, batch.stop + 1)
-            flux[current] = frame_metrics.spectral_flux(amplitudes[current], amplitudes[batch])
-        strengths, _ = frame_metrics.onset_strength(flux)
-        self.data.value[:] = strengths
+        self.data.value[:] = spectral_onsets(self.amplitudes.value)
 
 
-FEATURE_NODES = (OfflineBuffer, OfflineAmplitudes, OfflineRMS, OfflineCrestFactor, OfflineZeroCrossingRate,
-                 OfflineEntropy, OfflineSpectralCentroid, OfflineOnsetStrength)
+def spectral_onsets(amplitudes):
+    flux = np.empty(len(amplitudes), dtype=float)
+    flux[0] = frame_metrics.spectral_flux(amplitudes[0], 0)
+    for batch in frame_batches(len(flux) - 1):
+        current = slice(batch.start + 1, batch.stop + 1)
+        flux[current] = frame_metrics.spectral_flux(amplitudes[current], amplitudes[batch])
+    return frame_metrics.onset_strength(flux)[0]
+
+
+FEATURE_NODES = (OfflineBuffer, OfflineAmplitudes, OfflineRMS, OfflineCrestFactor, OfflineZeroCrossingRate, OfflineSinPeriodicity,
+                 OfflineMidSideEnergy, OfflineEntropy, OfflineSpectralCentroid, OfflineOnsetStrength)

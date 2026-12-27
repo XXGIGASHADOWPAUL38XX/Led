@@ -4,6 +4,7 @@ from backend.nodes.online.visual.moving_head_beam_node import MovingHeadBeamNode
 from backend.nodes.online.visual.fixture_group_node import GROUP_MEMBER_LIMIT
 from backend.components.elements.parameters import validate_shape
 from backend.nodes.online.visual.prism_laser_node import PrismLaserNode
+from backend.nodes.online.visual.sol_i_blinder_node import SolIBlinderNode
 from backend.nodes.online.visual.festival_fixture_nodes import (
     MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, StrobeFixtureNode, HazerNode, LedVideoPanelNode,
 )
@@ -18,7 +19,8 @@ Size = Annotated[list[Annotated[Finite, Field(gt=0, le=60)]], Field(min_length=3
 
 class ShowSource(ShowModel):
     id: Id
-    playlistUrl: str
+    playlistUrl: str = ''
+    playlistId: Id | None = None
     browser: str = 'chrome'
     profile: str = 'Default'
     prefetchSeconds: Annotated[Finite, Field(ge=0, le=300)] = 10
@@ -41,6 +43,13 @@ class ShowTrack(ShowModel):
     artist: str = ''
     durationMs: Annotated[int, Field(gt=0)]
     sectionStartsMs: list[int] | None = None
+    genres: list[str] = Field(default_factory=list)
+    audioObjectKey: str | None = None
+    soundcloudUrl: str | None = None
+
+    @property
+    def audio_source(self):
+        return self.audioObjectKey or self.soundcloudUrl
 
     @model_validator(mode='after')
     def validate_section_starts(self):
@@ -63,7 +72,7 @@ class MovingHeadOutput(ShowModel):
 
 
 class DeviceOutput(ShowModel):
-    kind: Literal['strobe', 'hazer']
+    kind: Literal['strobe', 'hazer', 'elation_sol_i_blinder']
 
 
 PanelResolution = Annotated[int, Field(ge=1, le=128)]
@@ -79,7 +88,7 @@ FixtureOutput = Annotated[LedsBandOutput | MovingHeadOutput | DeviceOutput | Pan
 
 OPTICAL_NODES = {node.fixture_kind: node for node in
                  (MovingHeadBeamNode, MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, PrismLaserNode)}
-DEVICE_NODES = {node.fixture_kind: node for node in (StrobeFixtureNode, HazerNode)}
+DEVICE_NODES = {node.fixture_kind: node for node in (StrobeFixtureNode, HazerNode, SolIBlinderNode)}
 
 
 class RoomFixture(ShowModel):
@@ -108,7 +117,7 @@ class LedsBandFixture(RoomFixture):
 
 class MovingHeadFixture(RoomFixture):
     kind: Literal['moving_head_beam', 'moving_head_spot', 'moving_head_wash', 'laser_projector', 'lightwave_prism_60w']
-    rotation: Point = [25, 0, 0]
+    rotation: Point = [0, 0, 0]
     beamWidth: Annotated[Finite, Field(ge=0.25, le=75)] = 5
     intensity: Annotated[Finite, Field(ge=0, le=10)] = 1
 
@@ -117,7 +126,7 @@ class MovingHeadFixture(RoomFixture):
         return OPTICAL_NODES[self.kind].nodeName
 
     def node_parameters(self):
-        return {}
+        return {'positions': [[axis] for axis in self.position]}
 
     def signal_shapes(self):
         return OPTICAL_NODES[self.kind].input_shapes
@@ -127,7 +136,7 @@ class MovingHeadFixture(RoomFixture):
 
 
 class DeviceFixture(RoomFixture):
-    kind: Literal['strobe', 'hazer']
+    kind: Literal['strobe', 'hazer', 'elation_sol_i_blinder']
     rotation: Point = [0, 0, 0]
     intensity: Annotated[Finite, Field(ge=0, le=10)] = 1
 
@@ -181,6 +190,21 @@ class FixtureGroup(ShowModel):
     previewLighting: bool | None = None
 
 
+class AuditoriumLayout(ShowModel):
+    width: Annotated[Finite, Field(gt=0, le=120)]
+    depth: Annotated[Finite, Field(gt=0, le=120)]
+    height: Annotated[Finite, Field(gt=0, le=60)]
+    balconyHeights: Annotated[list[Annotated[Finite, Field(gt=0)]], Field(max_length=2)] = Field(default_factory=list)
+
+    @model_validator(mode='after')
+    def validate_balcony_heights(self):
+        if self.balconyHeights != sorted(set(self.balconyHeights)) or any(
+            level >= self.height for level in self.balconyHeights
+        ):
+            raise ValueError('Balcony heights must increase and stay below the ceiling')
+        return self
+
+
 class ShowRoom(ShowModel):
     author: str | None = None
     genre: str | None = None
@@ -188,6 +212,7 @@ class ShowRoom(ShowModel):
     name: Annotated[str, Field(min_length=1)]
     fixtures: list[ShowFixture] = []
     environment: Literal['indoor', 'outdoor'] = 'indoor'
+    auditorium: AuditoriumLayout | None = None
     fixtureGroups: list[FixtureGroup] = []
     scenery: list[ScenicElement] = []
     previewLighting: bool = False
@@ -258,10 +283,18 @@ class PlayerOfflineStage(ShowModel):
     inputs: dict[str, OfflineStageOutput] = Field(default_factory=dict)
 
 
+class PlaylistArrangement(ShowModel):
+    clips: list[TemplateClip] = Field(default_factory=list)
+    sectionStarts: dict[str, list[int]] = Field(default_factory=dict)
+
+
 class ShowProject(ShowModel):
     roomId: str | None = None
     author: str | None = None
     playerInstanceId: str | None = None
+    playlistRevision: int | None = None
+    playlistName: str | None = None
+    playlistArrangements: dict[str, PlaylistArrangement] = Field(default_factory=dict)
     version: Literal[1] = 1
     name: Annotated[str, Field(min_length=1)] = 'Untitled show'
     sources: list[ShowSource] = []
@@ -337,6 +370,21 @@ class ShowMonitor(Endpoint):
 class OfflineTrackStatus(ShowModel):
     state: Literal['pending', 'ready', 'error']
     error: str = ''
+    timingRevision: int = 0
+
+
+class AnalysisTrackProgress(ShowModel):
+    step: int = 0
+    state: Literal['queued', 'running', 'ready', 'error'] = 'queued'
+    percent: int | None = None
+    error: str = ''
+
+
+class PlaylistAnalysisProgress(ShowModel):
+    id: str
+    revision: int = 0
+    stages: list[str]
+    tracks: dict[str, AnalysisTrackProgress]
 
 
 class ShowTransport(ShowModel):
@@ -351,6 +399,8 @@ class ShowTransport(ShowModel):
     readyTrackIds: list[str]
     offlineTracks: dict[str, OfflineTrackStatus] = Field(default_factory=dict)
     offlineError: str = ''
+    playlistLoading: bool = False
+    playlistAnalysis: PlaylistAnalysisProgress | None = None
     monitor: ShowMonitor | None = None
 
 class ShowRoomStatus(ShowModel):
@@ -358,8 +408,15 @@ class ShowRoomStatus(ShowModel):
     activeClipId: str | None
     error: str
 
+class PlayerContextChoice(ShowModel):
+    name: str
+    roomId: str
+    playerId: str | None = None
+
+
 class ShowSnapshot(ShowModel):
     roomId: str
+    playerId: str | None = None
     revision: int
     project: ShowProject
     transport: ShowTransport
@@ -375,6 +432,7 @@ class ShowRoomFrame(ShowRoomStatus):
 
 class ShowFrame(ShowModel):
     roomId: str
+    playerId: str | None = None
     revision: int
     transport: ShowTransport
     rooms: list[ShowRoomFrame]
@@ -414,6 +472,7 @@ class ShowControl(ShowModel):
 
 class ShowWatch(ShowModel):
     roomId: str = "default"
+    playerId: str | None = None
     enabled: bool
     roomIds: list[str] = []
 

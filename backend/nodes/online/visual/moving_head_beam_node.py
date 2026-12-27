@@ -1,7 +1,8 @@
 from .fixture_signal_node import FixtureSignalNode
+from backend.nodes.online.motion.fixture_positions import FixturePositionOutputs
 
 
-class MovingHeadBeamNode(FixtureSignalNode):
+class MovingHeadBeamNode(FixturePositionOutputs, FixtureSignalNode):
     """Stream a room fixture's aim, dimmer and RGB inputs."""
 
     nodeName = 'MovingHeadBeam'
@@ -20,9 +21,14 @@ class MovingHeadBeamNode(FixtureSignalNode):
         'views': [],
     }
 
-    def __init__(self, pan=None, tilt=None, dimmer=None, color=None, alias=None):
+    def __init__(self, pan=None, tilt=None, dimmer=None, color=None, alias=None, positions=None):
         super().__init__(alias)
+        self.add_position_output(positions)
         self.pan = self.signal('pan', pan, [0])
         self.tilt = self.signal('tilt', tilt, [0])
         self.dimmer = self.signal('dimmer', dimmer, [0])
         self.color = self.signal('color', color, [255, 255, 255])
+
+    @classmethod
+    def scalar_broadcast_shapes(cls, parameters):
+        return {'pan': (1,), 'tilt': (1,)}

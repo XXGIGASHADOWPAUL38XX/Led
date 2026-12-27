@@ -6,6 +6,7 @@ import type { ShowRoom } from "@/api/sequencer";
 export const RoomContext = createContext<{
   elements: readonly RoomSceneElement[];
   environment: ShowRoom["environment"];
+  auditorium?: ShowRoom["auditorium"];
   previewLighting: (fixtureId: string, input: string) => boolean;
 } | null>(null);
 

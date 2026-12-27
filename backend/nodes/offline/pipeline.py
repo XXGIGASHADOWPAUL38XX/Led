@@ -74,19 +74,24 @@ class OfflinePipeline:
             pipeline.assets[stage.id] = asset
         return pipeline
 
-    def execute(self, audio=None, rate=None, *, genre='', tolerate_failures=False):
+    def execute(self, audio=None, rate=None, *, genre='', track_id='', tolerate_failures=False, on_stage=None):
         completed = {}
         analysis = None
         failed = False
         for asset_id, graph in self.graphs.items():
+            if on_stage is not None:
+                on_stage(asset_id, None)
             try:
                 if asset_id is None:
-                    analysis = run(graph, audio, rate, genre=genre, inputs=completed, include_views=True)
+                    analysis = run(graph, audio, rate, genre=genre, track_id=track_id, inputs=completed, include_views=True)
                 else:
-                    completed[asset_id] = run(graph, audio, rate, genre=genre, inputs=completed)
+                    completed[asset_id] = run(graph, audio, rate, genre=genre, track_id=track_id, inputs=completed)
             except Exception:
                 if not tolerate_failures:
                     raise
                 logger.exception('Could not compute offline template %s', asset_id)
                 failed = True
+            else:
+                if on_stage is not None:
+                    on_stage(asset_id, completed)
         return completed, analysis, failed

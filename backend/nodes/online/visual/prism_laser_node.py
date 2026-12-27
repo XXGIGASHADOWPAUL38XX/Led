@@ -13,7 +13,7 @@ class PrismLaserNode(LaserProjectorNode):
         pattern='Pattern (0–2)', spread='Spread (°)',
     )
 
-    def __init__(self, pan=None, tilt=None, dimmer=None, color=None, pattern=None, spread=None, alias=None):
-        super().__init__(pan, tilt, dimmer, color, alias)
+    def __init__(self, pan=None, tilt=None, dimmer=None, color=None, pattern=None, spread=None, alias=None, positions=None):
+        super().__init__(pan, tilt, dimmer, color, alias, positions)
         self.pattern = self.signal('pattern', pattern, [0])
         self.spread = self.signal('spread', spread, [24])

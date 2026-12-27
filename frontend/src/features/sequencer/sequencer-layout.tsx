@@ -9,6 +9,7 @@ import { RoomTabs } from "./editor/room-tabs";
 import { ClipEditDialog } from "./editor/clip-edit-dialog";
 import { TimelineEditor } from "./timeline/timeline-editor";
 import { RoomPreview } from "./playback/room-preview";
+import { PlaylistPanel } from "@/features/player/playlists/playlist-panel";
 import { TransportBar } from "./playback/transport-bar";
 import { useShowStatus, useShowProject, useSequencerEditor } from "./sequencer-context";
 import { useBackendStatus } from "@/api/hooks";
@@ -51,7 +52,10 @@ export function SequencerLayout() {
           help={!project?.tracks.length ? "Import music to assign templates." : undefined}
         />
         <div className="flex min-h-0 flex-col overflow-hidden">
-          <RoomPreview />
+          <div className="grid min-h-0 flex-1 grid-rows-[minmax(4rem,1fr)_minmax(7rem,1.3fr)] lg:grid-cols-[minmax(0,1fr)_clamp(15rem,28vw,23rem)] lg:grid-rows-1">
+            <RoomPreview />
+            <PlaylistPanel />
+          </div>
           <TransportBar />
         </div>
         <div className="pointer-events-none absolute inset-y-0 w-1" style={{ left: sidebar - 2 }}>

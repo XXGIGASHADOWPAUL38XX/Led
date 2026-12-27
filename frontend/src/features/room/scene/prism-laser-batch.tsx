@@ -16,6 +16,8 @@ import { BeamPreviewContext } from "../beam-preview-context";
 import type { OpticalFixtureElement } from "../elements/main/fixture-elements";
 import { useRoom } from "../room-context";
 import { useRoomBackend } from "../room-runtime";
+import { beamRange } from "./beam-lighting";
+import { useRoomLighting } from "./lighting-context";
 import { degrees, scalar, signalColor } from "./fixture-signals";
 
 const ports = ["pan", "tilt", "dimmer", "color", "pattern", "spread"] as const;
@@ -25,7 +27,9 @@ const previewColors = ["#6e35ff", "#0abaff", "#ff178f", "#22ff94"].map((value) =
 
 export function PrismLaserBatch({ elements }: { elements: readonly OpticalFixtureElement[] }) {
   const backend = useRoomBackend();
-  const { previewLighting } = useRoom();
+  const { previewLighting, auditorium, environment } = useRoom();
+  const lighting = useRoomLighting();
+  const hallRange = auditorium && environment === "indoor" ? Math.hypot(auditorium.width, auditorium.depth, auditorium.height) : 0;
   const test = useContext(BeamPreviewContext)?.preview;
   const invalidate = useThree((state) => state.invalidate);
   const housing = useRef<InstancedMesh>(null);
@@ -47,12 +51,13 @@ export function PrismLaserBatch({ elements }: { elements: readonly OpticalFixtur
       }),
     [elements],
   );
-  const { positions, colors, direction, end, color, sweep, aim } = useMemo(
+  const { positions, colors, direction, end, offset, color, sweep, aim } = useMemo(
     () => ({
       positions: new Float32Array(elements.length * scanSamples * 6),
       colors: new Float32Array(elements.length * scanSamples * 6),
       direction: new Vector3(),
       end: new Vector3(),
+      offset: new Vector3(),
       color: new Color(),
       sweep: new Euler(0, 0, 0, "YXZ"),
       aim: new Quaternion(),
@@ -104,7 +109,9 @@ export function PrismLaserBatch({ elements }: { elements: readonly OpticalFixtur
           .set(x * halfSpread, pattern === 2 ? Math.sin(azimuth) * halfSpread : 0, 1)
           .normalize()
           .applyQuaternion(aim);
-        const length = direction.y < 0 ? Math.min(42, -origin.y / direction.y) : 42;
+        const length = hallRange
+          ? beamRange(origin, direction, offset, lighting.surfaces, hallRange)
+          : direction.y < 0 ? Math.min(42, -origin.y / direction.y) : 42;
         end.copy(origin).addScaledVector(direction, Math.max(0, length));
         vertices.setXYZ(count, origin.x, origin.y, origin.z);
         vertices.setXYZ(count + 1, end.x, end.y, end.z);

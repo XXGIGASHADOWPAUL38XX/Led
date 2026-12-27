@@ -115,9 +115,13 @@ def routes(online, offline):
         track = next((track for track in player.project.tracks if track.id == track_id), None)
         if track is None:
             raise ValueError('Unknown playlist track')
-        player.music.request(track, retry=True)
+        if any(source.id == track.playerNodeId and source.playlistId for source in player.project.sources) and not track.audio_source:
+            raise ValueError('No audio source is available for this playlist track.')
+        download = player.music.request(track, retry=True)
         async with asyncio.timeout(60):
             while not player.music.ready(track):
+                if download is not None and download.done() and download.result() is False:
+                    raise ValueError('Audio could not be downloaded or decoded.')
                 await asyncio.sleep(.2)
         return player.music.source(track)
 
@@ -182,7 +186,7 @@ def routes(online, offline):
             source = await load_audio(player, body.trackId)
             pipeline = OfflinePipeline(offline.templates, graph=graph)
             _, analysis, _ = await asyncio.get_running_loop().run_in_executor(
-                workers, partial(pipeline.execute, source.audio, source.rate, genre=source.genre))
+                workers, partial(pipeline.execute, source.audio, source.rate, genre=source.genre, track_id=source.track_id))
             values, views, frames = analysis.results, analysis.views, analysis.frames
             size = sum(value.data.nbytes for value in values.values())
             size += sum(len(value.encode()) if type(value) is str else value.nbytes

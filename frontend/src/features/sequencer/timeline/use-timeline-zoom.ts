@@ -43,7 +43,7 @@ export function useTimelineZoom(
     if (!ready || !element) return;
     const wheel = (event: WheelEvent) => {
       const target = event.target as HTMLElement;
-      if (target.closest("input,textarea,[role=slider]")) return;
+      if (target.closest("input,textarea,[role=slider]:not([data-timeline-ruler])")) return;
       const overMusic = target.closest("[data-music-label]") !== null;
       if (event.shiftKey && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();

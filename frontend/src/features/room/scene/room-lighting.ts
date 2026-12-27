@@ -20,7 +20,7 @@ import {
 } from "three";
 import type { BandLighting } from "./band-lighting.ts";
 import type { BeamLighting } from "./beam-lighting";
-import { LIGHT_ATLAS_SIZE, roomSurfaces, type RoomSurface } from "./room-surfaces.ts";
+import { LIGHT_ATLAS_SIZE, LIGHT_TILE_SIZE, lightGridSize, roomSurfaces, type RoomSurface } from "./room-surfaces.ts";
 import { combineLightingFragment, lightingFragment, lightingVertex } from "./room-lighting-shader.ts";
 
 const clearRoomExtinction = 0.03;
@@ -79,6 +79,8 @@ export class RoomLighting {
       beamPass: { value: false },
       beams: { value: null },
       beamCount: { value: 0 },
+      gridSize: { value: lightGridSize(roomSurfaces.length) },
+      surfaceCount: { value: roomSurfaces.length },
       centers: { value: roomSurfaces.map((surface) => new Vector3(...surface.position)) },
       axesU: { value: roomSurfaces.map((surface) => new Vector3(...surface.u)) },
       axesV: { value: roomSurfaces.map((surface) => new Vector3(...surface.v)) },
@@ -112,6 +114,13 @@ export class RoomLighting {
     if (this.surfaces === surfaces) return;
     this.surfaces = surfaces;
     const uniforms = this.material.uniforms;
+    const gridSize = lightGridSize(surfaces.length);
+    const atlasSize = gridSize * LIGHT_TILE_SIZE;
+    this.target.setSize(atlasSize, atlasSize);
+    this.bandTarget.setSize(atlasSize, atlasSize);
+    this.beamTarget.setSize(atlasSize, atlasSize);
+    uniforms.gridSize.value = gridSize;
+    uniforms.surfaceCount.value = surfaces.length;
     uniforms.centers.value = surfaces.map((surface) => new Vector3(...surface.position));
     uniforms.axesU.value = surfaces.map((surface) => new Vector3(...surface.u));
     uniforms.axesV.value = surfaces.map((surface) => new Vector3(...surface.v));

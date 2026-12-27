@@ -30,10 +30,11 @@ export function NodeFields({
     changes.current = {};
   }, [node]);
   const complete = completeConfiguration(definition.fields, draft);
-  async function commit(restoreOnFailure?: string) {
+  async function commit(restoreOnFailure: string[] = []) {
     const parameters = changes.current;
-    if (pending.current || !Object.keys(parameters).length || !completeConfiguration(definition.fields, parameters))
-      return;
+    if (pending.current) return "A change is already being applied.";
+    if (!Object.keys(parameters).length || !completeConfiguration(definition.fields, parameters))
+      return "Complete the node settings before applying changes.";
     pending.current = true;
     setSaving(true);
     try {
@@ -56,14 +57,17 @@ export function NodeFields({
         changes.current = {};
         setDraft({});
         setError("");
+        return null;
       } else {
-        if (restoreOnFailure) {
+        if (restoreOnFailure.length) {
           const next = { ...parameters };
-          delete next[restoreOnFailure];
+          for (const name of restoreOnFailure) delete next[name];
           changes.current = next;
           setDraft(next);
         }
-        setError(backend.status.error ?? "Could not apply changes");
+        const message = backend.status.error || "Could not apply changes";
+        setError(message);
+        return message;
       }
     } finally {
       pending.current = false;
@@ -110,9 +114,9 @@ export function NodeFields({
                   changes.current = next;
                   setDraft(next);
                 }}
-                onCommit={() => {
-                  void commit(field.control === "segmented" ? field.name : undefined);
-                }}
+                onCommit={(restoreOnFailure) =>
+                  commit(restoreOnFailure ?? (field.control === "segmented" ? [field.name] : []))
+                }
                 value={
                   field.control !== "segmented" && Object.hasOwn(draft, field.name) ? draft[field.name] : element.value
                 }

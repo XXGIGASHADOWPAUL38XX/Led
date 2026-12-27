@@ -35,6 +35,17 @@ export type Template = {
   rooms?: RoomsState;
   metadata?: TemplateMetadata;
 };
+
+export function templateSaveBody(template: Template): components["schemas"]["NodeAsset-Input"] {
+  return {
+    version: template.version,
+    graph: template.graph,
+    metadata: template.metadata!,
+    ui: template.ui,
+    rooms: template.rooms ?? {},
+  };
+}
+
 export const MAX_TEMPLATE_BYTES = 64 * 1024 * 1024;
 export const emptyViewSettings: ViewSettings = Object.freeze({});
 export const viewKey = (kind: string, data = "") => JSON.stringify([kind, data]);

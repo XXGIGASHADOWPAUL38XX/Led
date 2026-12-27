@@ -6,9 +6,9 @@ from backend.pipelines.pipeline import VisualPipeline
 from backend.components.elements import AnalysableElement
 from backend.components.elements.element import Element
 from backend.components.elements.element_value import ElementValue
-from backend.overrides.CNode import CNode
+from backend.overrides.paired_array_node import PairedArrayNode
 
-class BroadcastAdditionNode(VisualPipeline, CNode):
+class BroadcastAdditionNode(VisualPipeline, PairedArrayNode):
     """Blend two arrays for mixing colors or visual signals.
 
     Inputs `input_data`, `secondary_data`, and `level` produce output `data`
@@ -30,36 +30,40 @@ class BroadcastAdditionNode(VisualPipeline, CNode):
 
     def __init__(
         self,
-        input_data: np.ndarray = np.zeros(1),
-        secondary_data: np.ndarray = np.zeros(1),
+        input_data: np.ndarray | None = None,
+        secondary_data: np.ndarray | None = None,
         level: np.ndarray = np.array(1.0),
         alias: str | None = None,
     ) -> None:
         terminals = {
             "input_data": {"io": "in"},
             "secondary_data": {"io": "in"},
-            "level": {"io": "in"},
+            "level": {"io": "in", "adaptiveShape": True},
             "data": {"io": "out"},
         }
         VisualPipeline.__init__(self)
-        CNode.__init__(self, node_name=self.nodeName, terminals=terminals, alias=alias)
+        PairedArrayNode.__init__(self, node_name=self.nodeName, terminals=terminals, alias=alias)
 
-        self.input_data = DataElement(self, 'input_data', ElementValue(input_data))
-        self.secondary_data = DataElement(self, 'secondary_data', ElementValue(secondary_data))
+        self.input_data, self.secondary_data = self.init_pair(
+            ('input_data', input_data), ('secondary_data', secondary_data), (1,))
         level_value = level.value if isinstance(level, Element) else level
         if np.asarray(level_value).size > 1:
             self.level = DataElement(self, 'level', ElementValue(level))
         else:
             self.level = Parameter(self, 'level', level, minimum=0, maximum=1)
-        self.data = AnalysableElement(self, "data", ElementValue(np.zeros_like(self.input_data.value)))
+        shape, _ = self._layout()
+        self.data = AnalysableElement(self, "data", np.zeros(shape, dtype=np.asarray(self.input_data.value).dtype))
+
+    def _layout(self):
+        shape = self.pair_shape(self.input_data, self.secondary_data)
+        level = np.asarray(self.level.value)
+        if 0 < level.ndim < len(shape) and all(size in (1, target) for size, target in zip(level.shape, shape)):
+            level = level.reshape((*level.shape, *([1] * (len(shape) - level.ndim))))
+        return np.broadcast_shapes(shape, level.shape), level
 
     def c_update(self):
-        input_data = np.asarray(self.input_data.value)
-        level = np.asarray(self.level.value)
-        if level.shape != input_data.shape:
-            while level.ndim < input_data.ndim:
-                level = level[..., np.newaxis]
-        data = input_data * (1 - level) + np.asarray(self.secondary_data.value) * level
+        _, level = self._layout()
+        data = np.asarray(self.input_data.value) * (1 - level) + np.asarray(self.secondary_data.value) * level
         if self.data.value.shape != data.shape:
             self.data.value = np.zeros_like(data)
         self.data.value[:] = data

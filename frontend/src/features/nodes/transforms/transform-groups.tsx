@@ -5,8 +5,10 @@ import { Terminal } from "../../graph/terminal";
 import { PortView } from "../../streams/port-view";
 import { TextElement } from "../elements";
 import { earlierOutputs } from "../stage-editor/earlier-outputs";
+import { NodeGroupDetails, NodeGroupPanel } from "../stage-editor/node-group";
 import { StageSource } from "../stage-editor/stage-source";
 import { TransformStepsEditor } from "./output-transforms";
+import { RemapTerminals } from "./remap-range";
 
 export type TransformGroups = NonNullable<GraphNode["transformGroups"]>;
 export type TransformSettings = Pick<GraphNode, "transforms" | "transformGroups">;
@@ -43,63 +45,67 @@ function GroupEditor({
   }
 
   const editor = (toggle?: ReactNode) => (
-    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer px-2 py-2">
-        {toggle && <span className="float-right -my-1 ml-1">{toggle}</span>}
-        {group.name}
-        {output && <span className="float-right font-mono text-muted-foreground">{output.shape.join(" × ")}</span>}
-      </summary>
-      <div className="space-y-2 border-t border-border p-2" aria-label="Transform group settings">
-        <TextElement
-          label="Name"
-          value={current.name}
-          disabled={pending}
-          onValueChange={(name) => setDraft({ ...current, name })}
-        />
-        <StageSource
-          label="Source"
-          value={source?.name ?? ""}
-          disabled={pending}
-          options={ports.map(({ name, displayName }) => ({ label: displayName ?? name, value: name }))}
-          onValueChange={(source) => setDraft({ ...current, source })}
-        />
-        <TransformStepsEditor
-          chain={current.steps}
-          shape={shape}
-          pending={pending}
-          microphoneInput={node.microphoneInput ?? false}
-          change={(steps) => setDraft({ ...current, steps })}
-          preview={output && !draft ? { node, port: output.name } : undefined}
-        />
-        <div className="flex items-center justify-between gap-1">
+    <NodeGroupDetails
+      name={group.name}
+      open={open}
+      onToggle={setOpen}
+      trailing={
+        <>
+          {toggle && <span className="float-right -my-1 ml-1">{toggle}</span>}
+          {output && <span className="float-right font-mono text-muted-foreground">{output.shape.join(" × ")}</span>}
+        </>
+      }
+    >
+      <TextElement
+        label="Name"
+        value={current.name}
+        disabled={pending}
+        onValueChange={(name) => setDraft({ ...current, name })}
+      />
+      <StageSource
+        label="Source"
+        value={source?.name ?? ""}
+        disabled={pending}
+        options={ports.map(({ name, displayName }) => ({ label: displayName ?? name, value: name }))}
+        onValueChange={(source) => setDraft({ ...current, source })}
+      />
+      <TransformStepsEditor
+        chain={current.steps}
+        shape={shape}
+        pending={pending}
+        microphoneInput={node.microphoneInput ?? false}
+        change={(steps) => setDraft({ ...current, steps })}
+        preview={output && !draft ? { node, port: output.name } : undefined}
+        node={open ? node : undefined}
+      />
+      <div className="flex items-center justify-between gap-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={pending || hasDependents}
+          title={hasDependents ? "Change the source of groups that use this output before removing it" : undefined}
+          onClick={() => void save(null)}
+        >
+          {authoring ? "Cancel" : "Remove group"}
+        </Button>
+        {(authoring || draft) && (
           <Button
-            variant="ghost"
             size="sm"
-            disabled={pending || hasDependents}
-            title={hasDependents ? "Change the source of groups that use this output before removing it" : undefined}
-            onClick={() => void save(null)}
+            loading={pending}
+            disabled={!current.name.trim() || !source}
+            onClick={(event) => {
+              if (!event.currentTarget.closest("details")?.querySelector('[aria-invalid="true"]'))
+                void save({ ...current, name: current.name.trim() });
+            }}
           >
-            {authoring ? "Cancel" : "Remove group"}
+            {authoring ? "Create group" : "Apply"}
           </Button>
-          {(authoring || draft) && (
-            <Button
-              size="sm"
-              loading={pending}
-              disabled={!current.name.trim() || !source}
-              onClick={(event) => {
-                if (!event.currentTarget.closest("details")?.querySelector('[aria-invalid="true"]'))
-                  void save({ ...current, name: current.name.trim() });
-              }}
-            >
-              {authoring ? "Create group" : "Apply"}
-            </Button>
-          )}
-        </div>
+        )}
       </div>
-    </details>
+    </NodeGroupDetails>
   );
   return (
-    <section className="nodrag nopan relative rounded-md border border-border text-2xs">
+    <NodeGroupPanel>
       {output && (
         <Terminal
           endpoint={{ nodeId: node.id, element: output.name }}
@@ -109,7 +115,8 @@ function GroupEditor({
         />
       )}
       {output ? <PortView node={node} port={output} header={editor} /> : editor()}
-    </section>
+      {!open && <RemapTerminals node={node} chain={group.steps} />}
+    </NodeGroupPanel>
   );
 }
 

@@ -1,12 +1,15 @@
 import { useMemo } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
+import { playerContext } from "@/api/node-document";
 import { SelectElement } from "@/features/nodes/elements";
 import { useRoomPlayback, useShowProject, useShowStatus, useShowTransport } from "../sequencer-context";
 import { trackOffsets } from "../models/schedule";
 import { TransportBar } from "./transport-bar";
 
 export function RoomStreamTransport({ roomId }: { roomId: string }) {
-  const store = useRoomPlayback(roomId);
+  const { search } = useLocation();
+  const playerId = playerContext(search).playerId ?? null;
+  const store = useRoomPlayback(roomId, playerId);
   const project = useShowProject();
   const status = useShowStatus();
   const transport = useShowTransport();
@@ -20,7 +23,7 @@ export function RoomStreamTransport({ roomId }: { roomId: string }) {
       })),
     [project],
   );
-  const active = store.roomId === roomId && project !== null;
+  const active = store.roomId === roomId && store.playerId === playerId && project !== null;
   const selected =
     tracks.find((track) => track.value === transport?.occurrenceId) ??
     (transport && transport.positionMs >= transport.durationMs ? tracks.at(-1) : tracks[0]);
@@ -44,7 +47,7 @@ export function RoomStreamTransport({ roomId }: { roomId: string }) {
         {active && selected && <TransportBar compact seekRange={selected} />}
         <Link
           className="shrink-0 rounded text-xs text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-          to={`/player#${encodeURIComponent(roomId)}`}
+          to={`/player${search}#${encodeURIComponent(roomId)}`}
         >
           Open player
         </Link>

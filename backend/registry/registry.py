@@ -20,6 +20,7 @@ from backend.nodes.online.features import (
     SinPeriodicityNode,
 )
 from backend.nodes.online.function import FunctionNode
+from backend.nodes.online.motion.tilt_pan_motion import TiltPanMotionNode
 from backend.group_nodes import (
     CenterToEdgeNode,
     EdgeToCenterTriggerNode,
@@ -69,6 +70,7 @@ from backend.nodes.online.visual.leds_node import LedsNode
 from backend.nodes.online.visual.moving_head_beam_node import MovingHeadBeamNode
 from backend.nodes.online.visual.fixture_group_node import FixtureGroupNode
 from backend.nodes.online.visual.prism_laser_node import PrismLaserNode
+from backend.nodes.online.visual.sol_i_blinder_node import SolIBlinderNode
 from backend.nodes.online.visual.festival_fixture_nodes import (
     MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, StrobeFixtureNode, HazerNode, LedVideoPanelNode,
 )
@@ -106,6 +108,7 @@ nodes = [
     GatheringNode,
     ConstantArrayNode,
     FunctionNode,
+    TiltPanMotionNode,
     SingleColorNode,
     SinArrayNode,
     AmplitudesNode,
@@ -131,7 +134,7 @@ nodes = [
     SumWindowFct,
     LedsNode,
     FixtureGroupNode,
-    MovingHeadBeamNode, MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, PrismLaserNode,
+    MovingHeadBeamNode, MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, PrismLaserNode, SolIBlinderNode,
     StrobeFixtureNode, HazerNode, LedVideoPanelNode,
     ClusteringNode,
     MultiLineChartNode,

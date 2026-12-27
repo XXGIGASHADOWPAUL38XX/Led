@@ -115,10 +115,11 @@ class ShowAudioOutput:
 
 class PCMSource:
     """Share correctly resampled PCM between the audio device and all room analyzers."""
-    def __init__(self, audio, rate, genre=''):
+    def __init__(self, audio, rate, genre='', track_id=''):
         self.audio = audio
         self.rate = int(rate)
         self.genre = genre
+        self.track_id = track_id
         self.resampled = OrderedDict()
 
     def at_rate(self, rate):

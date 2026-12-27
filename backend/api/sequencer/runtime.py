@@ -1,4 +1,3 @@
-from copy import deepcopy
 from dataclasses import dataclass
 from time import monotonic
 import numpy as np
@@ -6,6 +5,7 @@ from pydantic import TypeAdapter
 from config import SEQUENCER_FRAME_MS
 from backend.nodes.online.stream.music_stem_runtime import CACHE_CHUNKS, CHUNK, RATE as MUSIC_STEM_RATE
 from ..runtime import Runtime
+from ..room_binding import RoomBinding
 from .models import FixtureOutput
 
 HARDWARE = {'SCPlaylistPlayer', 'StreamPlayer', 'StreamMic', 'ESP32'}
@@ -109,9 +109,9 @@ class RoomPlayback:
         self.error = ''
         self.last_block = None
 
-    def activate(self, clip, template, discontinuity=False, *, offline_outputs=None):
+    def activate(self, clip, template, discontinuity=False, *, offline_outputs=None, room=None):
         clip_id = clip.id if clip else None
-        signature = (clip.id, clip.templateId, tuple(sorted(clip.bindings.items())), offline_outputs) if clip else None
+        signature = (clip.id, clip.templateId, tuple(sorted(clip.bindings.items())), offline_outputs, room) if clip else None
         if self.signature == signature and not discontinuity:
             return
         self.clip_id = clip_id
@@ -120,8 +120,10 @@ class RoomPlayback:
         self.error = ''
         self.last_block = None
         try:
-            self.runtime.load(deepcopy(template.graph.model_dump()) if template else {'nodes': [], 'connections': []},
-                              replace=True, offline_outputs=offline_outputs)
+            graph = template.graph.model_dump() if template else {'nodes': [], 'connections': []}
+            if room is not None and any(edge['source']['element'] == 'position' for edge in graph['connections']):
+                graph = RoomBinding.for_room(room).refresh_positions(graph)
+            self.runtime.load(graph, replace=True, offline_outputs=offline_outputs)
             excluded = {node for node in self.runtime.nodes.values() if node.nodeName in HARDWARE}
             self.runtime.updates = [node for node in self.runtime.updates if node not in excluded]
         except (ValueError, TypeError, KeyError) as error:

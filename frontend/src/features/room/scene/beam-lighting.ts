@@ -3,6 +3,7 @@ import { referenceIntensity, type beamOptics } from "./beam-optics.ts";
 import { roomSurfaces, type RoomSurface } from "./room-surfaces.ts";
 
 export const roomLightRange = 35;
+export const laserLightRange = 100;
 
 /** Intersect the beam's axis with the same surfaces sampled by the light atlas. */
 export function beamRange(
@@ -10,8 +11,9 @@ export function beamRange(
   direction: Vector3,
   offset: Vector3,
   surfaces: readonly RoomSurface[] = roomSurfaces,
+  limit = roomLightRange,
 ) {
-  let range = roomLightRange;
+  let range = limit;
   for (const {
     position,
     u,

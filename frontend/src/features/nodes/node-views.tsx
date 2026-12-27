@@ -122,8 +122,8 @@ export function NodeView({
         node={node}
         port={port}
         metadata={view}
-        initiallyOpen={view.kind === "segmented-array" && view.open}
-        header={(toggle) =>
+        initiallyOpen={(view.kind === "segmented-array" || view.kind === "sequence-grid") && view.open}
+        header={(toggle, shape) =>
           hidePort ? (
             <div className="flex items-center justify-between gap-1">
               {view.label ?? port.name}
@@ -134,7 +134,7 @@ export function NodeView({
               label={view.label ?? port.name}
               endpoint={{ nodeId: node.id, element: port.name }}
               direction={port.direction === "out" ? "output" : "input"}
-              shape={port.shape}
+              shape={view.kind === "sequence-grid" ? (shape ?? []) : port.shape}
               unit={view.unit}
               action={toggle}
             />

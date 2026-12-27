@@ -18,22 +18,15 @@ class BroadcastIndexesTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         self.runtime.close()
 
-    async def test_rgb_connection_requires_editing_the_input_shape(self):
+    async def test_rgb_connection_infers_the_input_shape(self):
         self.runtime.load({'nodes': [
             {'id': 'gradient', 'type': 'Gradiant', 'parameters': {'n_points': 4}},
             {'id': 'sample', 'type': 'BroadcastIndexesNode', 'parameters': {'indexes': [-1, 0, 0.5, 1, 2]}},
         ], 'connections': []})
         descriptor = self.runtime.describe(self.runtime.nodes['sample'])
         port = next(port for port in descriptor['ports'] if port['name'] == 'input_data')
-        self.assertNotIn('accepts', port)
+        self.assertTrue(port['adaptiveShape'])
         self.assertEqual(port['shape'], [180])
-        before = self.runtime.nodes['sample']
-        with self.assertRaisesRegex(ValueError, 'incompatible with input data'):
-            await self.handlers.connection_add(None, parse_command('connection.add', {'source': {'nodeId': 'gradient', 'element': 'data'},
-                'target': {'nodeId': 'sample', 'element': 'input_data'}}))
-        self.assertIs(self.runtime.nodes['sample'], before)
-        self.assertEqual(self.runtime.graph['connections'], [])
-        self.runtime.configure('sample', {'shape': [4, 3]})
         await self.handlers.connection_add(None, parse_command('connection.add', {'source': {'nodeId': 'gradient', 'element': 'data'},
             'target': {'nodeId': 'sample', 'element': 'input_data'}}))
         self.assertEqual(self.runtime.tick(), [])
@@ -53,11 +46,11 @@ class BroadcastIndexesTests(unittest.IsolatedAsyncioTestCase):
             'target': {'nodeId': 'sample', 'element': 'input_data'}}))
         before = self.runtime.nodes['sample']
         graph = deepcopy(self.runtime.graph)
-        with self.assertRaisesRegex(ValueError, 'incompatible with input data'):
+        with self.assertRaises(ValueError):
             self.runtime.configure('sample', {'shape': [180]})
         self.assertIs(self.runtime.nodes['sample'], before)
         self.assertEqual(self.runtime.graph, graph)
-        with self.assertRaisesRegex(ValueError, 'incompatible with input data'):
+        with self.assertRaises(ValueError):
             self.runtime.set_element('sample', 'shape', [180])
         self.assertEqual(before.shape.value, (180, 3))
         self.assertEqual(self.runtime.tick(), [])
@@ -71,7 +64,7 @@ class BroadcastIndexesTests(unittest.IsolatedAsyncioTestCase):
         }}], 'connections': []})
         self.assertEqual(self.runtime.tick(), [])
         np.testing.assert_array_equal(self.runtime.nodes['sample'].data.value, [[10, 30], [40, 20]])
-        with self.assertRaisesRegex(ValueError, 'incompatible with input data'):
+        with self.assertRaisesRegex(ValueError, 'conflicting shapes'):
             self.runtime.configure('sample', {'shape': [4, 3]})
 
     def test_invalid_shapes_leave_the_graph_running(self):

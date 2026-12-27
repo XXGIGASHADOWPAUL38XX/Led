@@ -9,8 +9,8 @@ class TransformNode(CNode):
     nodeName = 'Transform'
     legacy_names = ('PeakFilter',)
     ui = {
-        'title': 'Transform',
-        'description': 'Pass an input through unchanged or apply output transforms.',
+        'title': 'Placeholder',
+        'description': 'Pass data through unchanged. Inspect the output or add transforms.',
         'category': 'transforms',
         'fields': [{'name': 'input_value', 'control': 'port', 'label': 'Input'}],
         'views': [{'kind': 'bars', 'data': 'data', 'label': 'Data'}],

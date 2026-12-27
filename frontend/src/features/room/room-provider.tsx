@@ -67,7 +67,7 @@ export function RoomProvider({ roomId, children }: { roomId: string; children: R
   });
   return (
     <RoomRuntimeContext value={runtime}>
-      <RoomContext value={{ elements, previewLighting, environment: room?.environment ?? "indoor" }}>
+      <RoomContext value={{ elements, previewLighting, environment: room?.environment ?? "indoor", auditorium: room?.auditorium }}>
         <RoomEditorContext value={{ room, visibleFixtures, saving: mutation.isPending, save: mutation.mutateAsync }}>
           <BeamPreviewContext
             value={{ preview: preview && visibleFixtures.has(preview.id) ? preview : null, setPreview }}

@@ -22,7 +22,7 @@ from .schemas import CatalogNode, Model
 from .templates import TEMPLATE_ROOT, TemplateLibrary
 from .offline import routes as offline_routes
 from .assets import AssetRepository, SavedRoom, SavedPlayer, routes as asset_routes
-from .sequencer.projects import RoomProjects
+from .playlists import routes as playlist_routes
 from .sequencer.players import RoomPlayers
 from .sequencer.models import ShowWatch
 from .sequencer.runtime import analysis_hop, manages_analysis
@@ -47,6 +47,7 @@ class Session:
         self.show_enabled = False
         self.show_rooms = set()
         self.player_room = "default"
+        self.player_id = None
 
     async def send(self, message):
         # Never grow an unbounded reliable queue for an unresponsive client.
@@ -73,13 +74,14 @@ class Server:
         self.room_assets = AssetRepository(self.templates.root / "rooms", SavedRoom, "room", ".ledroom")
         self.player_assets = AssetRepository(self.templates.root / "players", SavedPlayer, "player", ".ledplayer")
         self.room_players = RoomPlayers(runtime, self.templates, projects)
+        self.room_players.assets = self.player_assets
         if not offline:
             for asset_id in sorted(self.room_assets.paths()):
                 self.room_players.register(self.room_assets.read(asset_id).room)
             self.room_players.load_projects()
         self.sequencer = None if offline else self.room_players.get("default")
-        self.handlers = Handlers(runtime, self.broadcast, lambda: {**runtime.players, **{key: node for player in self.room_players.instances.values() for key, node in player.music.owned.items()}},
-                                 activate_room=None if offline else self.room_players.active)
+        self.handlers = Handlers(runtime, self.broadcast, lambda: {**runtime.players, **{key: node for player in self.room_players.all() for key, node in player.music.owned.items()}},
+                                 activate_room=None if offline else self.room_players.get)
         self.router = Router(self.handlers)
 
     async def broadcast(self, message):
@@ -127,8 +129,10 @@ class Server:
                 if self.offline:
                     raise ValueError('Playback belongs to the online workspace')
                 watch = ShowWatch.model_validate(message.get('payload', {}))
+                if watch.enabled:
+                    self.room_players.get(watch.roomId, watch.playerId)
                 session.player_room = watch.roomId
-                self.room_players.get(watch.roomId)
+                session.player_id = watch.playerId
                 session.show_enabled = watch.enabled
                 session.show_rooms = set(watch.roomIds)
                 await session.send(event('ack', {'command': 'show.watch', 'result': {}}, self.runtime.revision, request_id))
@@ -145,15 +149,20 @@ class Server:
         library_signature = None
         while True:
             binding = self.runtime.room_binding
-            owned = (binding is not None and binding.id in self.room_players.instances
+            owned = (binding is not None and any(self.runtime.uses_player(player.room_id, player.player_id) for player in self.room_players.all())
                      and manages_analysis(self.runtime, analysis_hop(self.runtime)))
             if owned:
                 drain_signals()
             elif not self.offline:
                 for error in self.runtime.tick():
                     await self.broadcast(event("error", {**error, "processing": True}, self.runtime.revision))
-            for player in list(self.room_players.instances.values()):
+            players = self.room_players.all()
+            for player in players:
                 player.tick()
+            if not any(player.offline_pipeline.busy for player in players):
+                preparing = next((player for player in players if player.offline_pipeline.queued), None)
+                if preparing is not None:
+                    preparing.prepare_offline()
             for update in self.runtime.setting_updates():
                 await self.broadcast(event("state.update", update, self.runtime.revision))
             now = time.monotonic()
@@ -183,7 +192,7 @@ class Server:
             session.in_flight = session.sequence
             payload = {"sequence": session.sequence, "values": self.runtime.frame(session.subscriptions), "players": players}
             if session.show_enabled:
-                payload['show'] = self.room_players.get(session.player_room).frame(session.show_rooms)
+                payload['show'] = self.room_players.get(session.player_room, session.player_id).frame(session.show_rooms)
             await session.send(event("frame", payload, self.runtime.revision))
 
 
@@ -221,6 +230,8 @@ def create_app(server):
     app = FastAPI(title="LED backend", version="1", lifespan=lifespan,
                   generate_unique_id_function=lambda route: f'offline_{route.name}'
                   if route.path.startswith('/offline/') else route.name)
+    if server is not None:
+        app.state.room_players = server.room_players
     app.add_middleware(CORSMiddleware, allow_origin_regex=LOCAL_ORIGIN, allow_methods=["*"], allow_headers=["*"],
                        expose_headers=["X-Revision", "X-Template-Id"])
 
@@ -247,6 +258,7 @@ def create_app(server):
     app.include_router(routes(offline_server, offline=True), prefix='/offline')
     app.include_router(offline_routes(server, offline_server))
     app.include_router(sequencer_routes(server))
+    app.include_router(playlist_routes(server))
     app.include_router(asset_routes(server))
 
     @app.websocket("/ws")
@@ -265,21 +277,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
-    from .runtime import Runtime
+    from .workspaces import Workspaces
     logging.basicConfig(level=logging.INFO)
-    runtime = Runtime()
-    runtime.load({"nodes": [
+    graph = {"nodes": [
         {"id": "buffer-1", "type": "Buffer", "position": [0, 0], "parameters": {"length": 2048}},
         {"id": "amplitudes-1", "type": "Amplitudes", "position": [0, 0], "parameters": {}},
     ], "connections": [{"id": "buffer-amplitudes", "source": {"nodeId": "buffer-1", "element": "data"},
-                        "target": {"nodeId": "amplitudes-1", "element": "buffer"}}]})
-    templates = TemplateLibrary()
-    projects = RoomProjects(templates.root / '.active-players')
-    server = Server(runtime, templates=templates, projects=projects)
-    if server.room_players.rooms["default"].fixtures:
-        runtime.load(runtime.graph, room_id="default")
-    uvicorn.run(create_app(server),
-                host="127.0.0.1", port=args.port, **uvicorn_options)
+                        "target": {"nodeId": "amplitudes-1", "element": "buffer"}}]}
+    app = CORSMiddleware(Workspaces(create_app, Server, LOCAL_ORIGIN, graph),
+                         allow_origin_regex=LOCAL_ORIGIN, allow_methods=["*"], allow_headers=["*"],
+                         expose_headers=["X-Revision", "X-Template-Id"])
+    uvicorn.run(app, host="127.0.0.1", port=args.port, **uvicorn_options)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useBackend } from "@/api/backend-context";
 import { useGraph } from "@/api/hooks";
-import { CurveElement } from "../elements/curve-element";
+import { CurveEditor } from "@/components/curves/curve-editor";
 import { Terminal } from "../../graph/terminal";
 import { clamp, curvePort, type CurveAxis, type CurveValue } from "../../../lib/curves/curve";
 
@@ -49,13 +49,12 @@ export function FunctionCurveControl({
   );
   const live = { ...curve, points, slopes: curve.slopes.map((value, i) => clamp(read(i, "slope", value), -1, 1)) };
   return (
-    <CurveElement
+    <CurveEditor
       label={label}
       value={live.points}
       curve={live}
       disabled={disabled}
       linked={linked}
-      onValueChange={() => {}}
       onValueCommit={onCommit}
       onCurveChange={(next) =>
         onChange({

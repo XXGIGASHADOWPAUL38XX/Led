@@ -637,6 +637,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Playlists */
+        get: operations["list_playlists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Order */
+        put: operations["order"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove */
+        post: operations["remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/select": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Select */
+        post: operations["select"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/soundcloud/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Soundcloud */
+        post: operations["import_soundcloud"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/soundcloud/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Soundcloud */
+        post: operations["preview_soundcloud"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Add */
+        put: operations["add"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sequencer": {
         parameters: {
             query?: never;
@@ -689,6 +808,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sequencer/player-instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Player Instances */
+        get: operations["player_instances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sequencer/playlist": {
         parameters: {
             query?: never;
@@ -700,6 +836,23 @@ export interface paths {
         put?: never;
         /** Import Playlist */
         post: operations["import_playlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sequencer/playlist/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Playlist */
+        post: operations["prepare_playlist"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1335,6 +1488,61 @@ export interface components {
             /** Result */
             result: unknown;
         };
+        /** AnalysisTrackProgress */
+        AnalysisTrackProgress: {
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /** Percent */
+            percent: number | null;
+            /**
+             * State
+             * @default queued
+             * @enum {string}
+             */
+            state: "queued" | "running" | "ready" | "error";
+            /**
+             * Step
+             * @default 0
+             */
+            step: number;
+        };
+        /** AuditoriumLayout */
+        "AuditoriumLayout-Input": {
+            /** Balconyheights */
+            balconyHeights?: [
+            ] | [
+                number
+            ] | [
+                number,
+                number
+            ];
+            /** Depth */
+            depth: number;
+            /** Height */
+            height: number;
+            /** Width */
+            width: number;
+        };
+        /** AuditoriumLayout */
+        "AuditoriumLayout-Output": {
+            /** Balconyheights */
+            balconyHeights: [
+            ] | [
+                number
+            ] | [
+                number,
+                number
+            ];
+            /** Depth */
+            depth: number;
+            /** Height */
+            height: number;
+            /** Width */
+            width: number;
+        };
         /**
          * Bounds
          * @description Limits of a field that follow another field's value (e.g. a frequency range bounded by the sample rate).
@@ -1446,7 +1654,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "strobe" | "hazer";
+            kind: "strobe" | "hazer" | "elation_sol_i_blinder";
             /** Name */
             name: string;
             /**
@@ -1489,7 +1697,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "strobe" | "hazer";
+            kind: "strobe" | "hazer" | "elation_sol_i_blinder";
             /** Name */
             name: string;
             /**
@@ -1525,7 +1733,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "hazer" | "strobe";
+            kind: "elation_sol_i_blinder" | "hazer" | "strobe";
         };
         /** DifferenceTransform */
         DifferenceTransform: {
@@ -1681,7 +1889,7 @@ export interface components {
              * Control
              * @enum {string}
              */
-            control: "port" | "slider" | "switch" | "select" | "segmented" | "axis" | "text" | "color" | "interval" | "array" | "shape" | "number-list" | "curve" | "reference" | "node-reference" | "sequence" | "expression" | "clustering" | "blend" | "stack" | "table_mapping" | "offline-result" | "managed";
+            control: "port" | "slider" | "switch" | "select" | "segmented" | "axis" | "text" | "color" | "interval" | "array" | "shape" | "number-list" | "curve" | "reference" | "node-reference" | "sequence" | "expression" | "clustering" | "blend" | "stack" | "table_mapping" | "offline-result" | "motion-path" | "managed";
             /** Hidden */
             hidden?: boolean;
             /**
@@ -1775,6 +1983,15 @@ export interface components {
             /** Value */
             value: unknown;
         };
+        /** FrameSpectrum */
+        FrameSpectrum: {
+            /** Colors */
+            colors: {
+                [key: string]: unknown;
+            };
+            /** Hopms */
+            hopMs: number;
+        };
         /** GenerationPreview */
         GenerationPreview: {
             graph: components["schemas"]["Graph-Output"];
@@ -1822,6 +2039,11 @@ export interface components {
              */
             historyGroup?: number | null;
             /**
+             * Playerid
+             * @default null
+             */
+            playerId?: string | null;
+            /**
              * Recordhistory
              * @default true
              */
@@ -1831,6 +2053,11 @@ export interface components {
              * @default null
              */
             roomId?: string | null;
+            /**
+             * Roomonly
+             * @default false
+             */
+            roomOnly?: boolean;
         };
         /** GraphMove */
         GraphMove: {
@@ -2259,7 +2486,7 @@ export interface components {
             /**
              * Rotation
              * @default [
-             *       25,
+             *       0,
              *       0,
              *       0
              *     ]
@@ -2307,7 +2534,7 @@ export interface components {
             /**
              * Rotation
              * @default [
-             *       25,
+             *       0,
              *       0,
              *       0
              *     ]
@@ -2664,6 +2891,13 @@ export interface components {
             /** Trackid */
             trackId: string;
         };
+        /** OfflineOutputGroup */
+        OfflineOutputGroup: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** OfflineRun */
         OfflineRun: {
             /** Roomid */
@@ -2699,6 +2933,11 @@ export interface components {
              * @enum {string}
              */
             state: "pending" | "ready" | "error";
+            /**
+             * Timingrevision
+             * @default 0
+             */
+            timingRevision: number;
         };
         /** Option */
         Option: {
@@ -2758,6 +2997,15 @@ export interface components {
              * @default null
              */
             peaks?: number | null;
+        };
+        /** PlayerContextChoice */
+        PlayerContextChoice: {
+            /** Name */
+            name: string;
+            /** Playerid */
+            playerId: string | null;
+            /** Roomid */
+            roomId: string;
         };
         /** PlayerFileMetadata */
         PlayerFileMetadata: {
@@ -2870,6 +3118,80 @@ export interface components {
             /** Tracks */
             tracks: components["schemas"]["Track"][];
         };
+        /** PlaylistAnalysisProgress */
+        PlaylistAnalysisProgress: {
+            /** Id */
+            id: string;
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /** Stages */
+            stages: string[];
+            /** Tracks */
+            tracks: {
+                [key: string]: components["schemas"]["AnalysisTrackProgress"];
+            };
+        };
+        /** PlaylistArrangement */
+        "PlaylistArrangement-Input": {
+            /** Clips */
+            clips?: components["schemas"]["TemplateClip-Input"][];
+            /** Sectionstarts */
+            sectionStarts?: {
+                [key: string]: number[];
+            };
+        };
+        /** PlaylistArrangement */
+        "PlaylistArrangement-Output": {
+            /** Clips */
+            clips: components["schemas"]["TemplateClip-Output"][];
+            /** Sectionstarts */
+            sectionStarts: {
+                [key: string]: number[];
+            };
+        };
+        /** PlaylistOrder */
+        PlaylistOrder: {
+            /** Baserevision */
+            baseRevision: number;
+            /** Itemids */
+            itemIds: string[];
+        };
+        /** PlaylistRemoval */
+        PlaylistRemoval: {
+            /** Baserevision */
+            baseRevision: number;
+            /** Playlistrevision */
+            playlistRevision: number;
+        };
+        /** PlaylistSelection */
+        PlaylistSelection: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "load" | "rename";
+            /** Baserevision */
+            baseRevision: number;
+            /** Name */
+            name?: string | null;
+            /** Playlistid */
+            playlistId?: string | null;
+        };
+        /** PlaylistSummary */
+        PlaylistSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Revision */
+            revision: number;
+        };
         /** PlaylistTrack */
         PlaylistTrack: {
             /**
@@ -2910,6 +3232,11 @@ export interface components {
              */
             adaptiveShape?: boolean;
             /**
+             * Connected
+             * @default null
+             */
+            connected?: boolean | null;
+            /**
              * Direction
              * @enum {string}
              */
@@ -2921,6 +3248,8 @@ export interface components {
             displayName?: string;
             /** Name */
             name: string;
+            /** @default null */
+            offlineGroup?: components["schemas"]["OfflineOutputGroup"] | null;
             /**
              * Scalarbroadcast
              * @default null
@@ -2979,6 +3308,11 @@ export interface components {
         };
         /** RemapTransform */
         RemapTransform: {
+            /**
+             * Id
+             * @default null
+             */
+            id?: string;
             /** Inputrange */
             inputRange: [
                 number,
@@ -3248,6 +3582,8 @@ export interface components {
         };
         /** ShowFrame */
         ShowFrame: {
+            /** Playerid */
+            playerId: string | null;
             /** Revision */
             revision: number;
             /** Roomid */
@@ -3310,6 +3646,14 @@ export interface components {
             offlineStages?: components["schemas"]["PlayerOfflineStage-Input"][];
             /** Playerinstanceid */
             playerInstanceId?: string | null;
+            /** Playlistarrangements */
+            playlistArrangements?: {
+                [key: string]: components["schemas"]["PlaylistArrangement-Input"];
+            };
+            /** Playlistname */
+            playlistName?: string | null;
+            /** Playlistrevision */
+            playlistRevision?: number | null;
             /** Roomid */
             roomId?: string | null;
             /**
@@ -3367,6 +3711,14 @@ export interface components {
             offlineStages: components["schemas"]["PlayerOfflineStage-Output"][];
             /** Playerinstanceid */
             playerInstanceId: string | null;
+            /** Playlistarrangements */
+            playlistArrangements: {
+                [key: string]: components["schemas"]["PlaylistArrangement-Output"];
+            };
+            /** Playlistname */
+            playlistName: string | null;
+            /** Playlistrevision */
+            playlistRevision: number | null;
             /** Roomid */
             roomId: string | null;
             /**
@@ -3419,6 +3771,7 @@ export interface components {
         };
         /** ShowRoom */
         "ShowRoom-Input": {
+            auditorium?: components["schemas"]["AuditoriumLayout-Input"] | null;
             /** Author */
             author?: string | null;
             /**
@@ -3456,6 +3809,7 @@ export interface components {
         };
         /** ShowRoom */
         "ShowRoom-Output": {
+            auditorium: components["schemas"]["AuditoriumLayout-Output"] | null;
             /** Author */
             author: string | null;
             /**
@@ -3515,6 +3869,8 @@ export interface components {
         ShowSnapshot: {
             /** Canundo */
             canUndo: boolean;
+            /** Playerid */
+            playerId: string | null;
             project: components["schemas"]["ShowProject-Output"];
             /** Revision */
             revision: number;
@@ -3538,8 +3894,13 @@ export interface components {
             cache?: boolean;
             /** Id */
             id: string;
-            /** Playlisturl */
-            playlistUrl: string;
+            /** Playlistid */
+            playlistId?: string | null;
+            /**
+             * Playlisturl
+             * @default
+             */
+            playlistUrl?: string;
             /**
              * Prefetchseconds
              * @default 10
@@ -3565,7 +3926,12 @@ export interface components {
             cache: boolean;
             /** Id */
             id: string;
-            /** Playlisturl */
+            /** Playlistid */
+            playlistId: string | null;
+            /**
+             * Playlisturl
+             * @default
+             */
             playlistUrl: string;
             /**
              * Prefetchseconds
@@ -3630,14 +3996,20 @@ export interface components {
              * @default
              */
             artist?: string;
+            /** Audioobjectkey */
+            audioObjectKey?: string | null;
             /** Durationms */
             durationMs: number;
+            /** Genres */
+            genres?: string[];
             /** Id */
             id: string;
             /** Playernodeid */
             playerNodeId: string;
             /** Sectionstartsms */
             sectionStartsMs?: number[] | null;
+            /** Soundcloudurl */
+            soundcloudUrl?: string | null;
             /** Title */
             title: string;
             /** Trackid */
@@ -3650,14 +4022,20 @@ export interface components {
              * @default
              */
             artist: string;
+            /** Audioobjectkey */
+            audioObjectKey: string | null;
             /** Durationms */
             durationMs: number;
+            /** Genres */
+            genres: string[];
             /** Id */
             id: string;
             /** Playernodeid */
             playerNodeId: string;
             /** Sectionstartsms */
             sectionStartsMs: number[] | null;
+            /** Soundcloudurl */
+            soundcloudUrl: string | null;
             /** Title */
             title: string;
             /** Trackid */
@@ -3685,6 +4063,12 @@ export interface components {
             };
             /** Playing */
             playing: boolean;
+            playlistAnalysis: components["schemas"]["PlaylistAnalysisProgress"] | null;
+            /**
+             * Playlistloading
+             * @default false
+             */
+            playlistLoading: boolean;
             /** Positionms */
             positionMs: number;
             /** Readytrackids */
@@ -3703,6 +4087,11 @@ export interface components {
         ShowWatch: {
             /** Enabled */
             enabled: boolean;
+            /**
+             * Playerid
+             * @default null
+             */
+            playerId?: string | null;
             /**
              * Roomid
              * @default default
@@ -3757,6 +4146,62 @@ export interface components {
              * @enum {string}
              */
             kind: "sort";
+        };
+        /** SoundCloudImport */
+        SoundCloudImport: {
+            /** Baserevision */
+            baseRevision: number;
+            /**
+             * Previewid
+             * Format: uuid
+             */
+            previewId: string;
+            /** Trackids */
+            trackIds: string[];
+        };
+        /** SoundCloudLink */
+        SoundCloudLink: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "track" | "playlist";
+            /** Url */
+            url: string;
+        };
+        /** SoundCloudPreview */
+        SoundCloudPreview: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Tracks */
+            tracks: components["schemas"]["SoundCloudTrackPreview"][];
+        };
+        /** SoundCloudTrackPreview */
+        SoundCloudTrackPreview: {
+            /**
+             * Artist
+             * @default
+             */
+            artist?: string;
+            /** Artwork Url */
+            artwork_url?: string | null;
+            /** Audio Object Key */
+            audio_object_key?: string | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Genres */
+            genres?: string[];
+            /** Soundcloud Id */
+            soundcloud_id: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
         };
         /** SpectrumTransform */
         SpectrumTransform: {
@@ -4059,6 +4504,12 @@ export interface components {
             detectedSectionStartsMs: number[] | null;
             /** Sectionstartsms */
             sectionStartsMs: number[];
+            /**
+             * Sectionsready
+             * @default true
+             */
+            sectionsReady: boolean;
+            spectrum: components["schemas"]["FrameSpectrum"] | null;
         };
         /** TrackWaveform */
         TrackWaveform: {
@@ -4255,7 +4706,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "bars" | "count-bars" | "history" | "waveform" | "track-waveform" | "segmented-array" | "color" | "lights" | "trigger" | "meter" | "playlist" | "clustering" | "scatter" | "angle" | "segment-groups" | "note-circle";
+            kind: "bars" | "count-bars" | "history" | "waveform" | "track-waveform" | "segmented-array" | "rgb-timeline" | "sequence-grid" | "color" | "lights" | "trigger" | "meter" | "playlist" | "clustering" | "scatter" | "angle" | "segment-groups" | "note-circle";
             /** Label */
             label?: string;
             /** Open */
@@ -5537,10 +5988,246 @@ export interface operations {
             };
         };
     };
+    list_playlists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistSummary"][];
+                };
+            };
+        };
+    };
+    order: {
+        parameters: {
+            query?: {
+                roomId?: string;
+                playerId?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: {
+                roomId?: string;
+                playerId?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistRemoval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    select: {
+        parameters: {
+            query?: {
+                roomId?: string;
+                playerId?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistSelection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_soundcloud: {
+        parameters: {
+            query?: {
+                roomId?: string;
+                playerId?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoundCloudImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_soundcloud: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoundCloudLink"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundCloudPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add: {
+        parameters: {
+            query: {
+                baseRevision: number;
+                roomId?: string;
+                filename?: string;
+                playerId?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_show: {
         parameters: {
             query?: {
                 roomId?: string;
+                playerId?: string | null;
             };
             header?: never;
             path?: never;
@@ -5572,6 +6259,7 @@ export interface operations {
         parameters: {
             query?: {
                 roomId?: string;
+                playerId?: string | null;
             };
             header?: never;
             path?: never;
@@ -5607,6 +6295,7 @@ export interface operations {
         parameters: {
             query?: {
                 roomId?: string;
+                playerId?: string | null;
             };
             header?: never;
             path?: never;
@@ -5638,6 +6327,7 @@ export interface operations {
         parameters: {
             query?: {
                 roomId?: string;
+                playerId?: string | null;
             };
             header?: never;
             path?: never;
@@ -5669,10 +6359,31 @@ export interface operations {
             };
         };
     };
+    player_instances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerContextChoice"][];
+                };
+            };
+        };
+    };
     import_playlist: {
         parameters: {
             query?: {
                 roomId?: string;
+                playerId?: string | null;
             };
             header?: never;
             path?: never;
@@ -5704,10 +6415,43 @@ export interface operations {
             };
         };
     };
+    prepare_playlist: {
+        parameters: {
+            query?: {
+                roomId?: string;
+                playerId?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     add_show_template: {
         parameters: {
             query?: {
                 roomId?: string;
+                playerId?: string | null;
             };
             header?: never;
             path?: never;
@@ -5743,6 +6487,7 @@ export interface operations {
         parameters: {
             query?: {
                 roomId?: string;
+                playerId?: string | null;
             };
             header?: never;
             path: {
@@ -5776,6 +6521,7 @@ export interface operations {
         parameters: {
             query: {
                 roomId: string;
+                playerId?: string | null;
             };
             header?: never;
             path: {
@@ -5809,6 +6555,7 @@ export interface operations {
         parameters: {
             query?: {
                 roomId?: string;
+                playerId?: string | null;
             };
             header?: never;
             path: {
@@ -5842,6 +6589,7 @@ export interface operations {
         parameters: {
             query?: {
                 roomId?: string;
+                playerId?: string | null;
             };
             header?: never;
             path?: never;
@@ -5877,6 +6625,7 @@ export interface operations {
         parameters: {
             query?: {
                 roomId?: string;
+                playerId?: string | null;
             };
             header?: never;
             path?: never;

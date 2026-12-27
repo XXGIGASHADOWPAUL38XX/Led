@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackend } from "@/api/backend-context";
 import { useBackendStatus, useGraph, useGraphEpoch } from "@/api/hooks";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { ReactFlowProvider } from "@xyflow/react";
 import { WorkspaceConnections } from "./workspace-connections";
 import { JevControls } from "../generation/jev-controls";
@@ -12,6 +12,7 @@ import { MappedAddNodeDialog } from "../nodes/map-subgraph-card";
 import { isDialogOpen, isTyping } from "./shortcuts";
 import { CatalogContext } from "../catalog/catalog-context";
 import { useCatalogQuery } from "../catalog/use-catalog-query";
+import { playerContext } from "@/api/node-document";
 import { RoomStreamTransport } from "../sequencer/playback/room-stream-transport";
 
 export function LiveWorkspace({
@@ -26,6 +27,7 @@ export function LiveWorkspace({
   extraControls?: ReactNode;
 }) {
   const backend = useBackend();
+  const roomOnly = playerContext(useLocation().search).roomOnly;
   const status = useBackendStatus();
   const snapshot = useGraph();
   const graphEpoch = useGraphEpoch();
@@ -134,7 +136,7 @@ export function LiveWorkspace({
           </ReactFlowProvider>
         )}
         <footer className="mt-auto flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-card px-3 py-2 sm:px-4">
-          {roomId && <RoomStreamTransport key={roomId} roomId={roomId} />}
+          {roomId && !roomOnly && <RoomStreamTransport key={roomId} roomId={roomId} />}
           <nav aria-label="Workspace tools" className="ml-auto flex flex-wrap items-center gap-2 text-xs">
             {!offline && <JevControls />}
             {snapshot && <WorkspaceConnections snapshot={snapshot} />}

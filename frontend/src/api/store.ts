@@ -1,6 +1,7 @@
-import { NodeDocumentStore } from "./node-document";
+import { NodeDocumentStore } from "./node-document.ts";
 import { createHttpClient, refusal, unwrap } from "./client.ts";
 import { BackendConnection, type ConnectionStatus } from "./connection.ts";
+import { parseTransformStepPort } from "./transform-step-port.ts";
 import { SequencerStore, type ShowFrame } from "./sequencer.ts";
 import { emptyRooms, reconcileRooms, validRooms, type RoomsState, type RoomElementData } from "./rooms.ts";
 import type {
@@ -23,6 +24,7 @@ import {
   encodeTemplate,
   decodeTemplate,
   emptyViewSettings,
+  templateSaveBody,
   type DisplayState,
   type ViewSettings,
   type Template,
@@ -32,6 +34,12 @@ import {
 type Listener = () => void;
 const keyOf = (nodeId: string, element: string) => JSON.stringify([nodeId, element]);
 const nodeOf = (key: string) => (JSON.parse(key) as [string, string])[0];
+function hasStreamPort(node: NodeDescriptor, element: string) {
+  const step = parseTransformStepPort(element);
+  return step
+    ? node.transformStepShapes?.[step.output]?.[step.index] !== undefined
+    : node.ports.some((port) => port.name === element);
+}
 /** Rebuild a list from its id order, preferring the items a patch sent. */
 const merge = <T extends { id: string }>(items: T[], upserts: T[], order: string[]) => {
   const known = new Map([...items, ...upserts].map((item) => [item.id, item]));
@@ -90,12 +98,15 @@ export class BackendStore {
   readonly sequencer: SequencerStore;
   readonly nodeDocuments: NodeDocumentStore;
   readonly http: ReturnType<typeof createHttpClient>;
+  readonly workspace: "online" | "offline";
 
   constructor(
     baseUrl = "http://127.0.0.1:8000",
     fetch: typeof globalThis.fetch = (request) => globalThis.fetch(request),
-    readonly workspace: "online" | "offline" = "online",
+    workspace: "online" | "offline" = "online",
+    token?: () => Promise<string>,
   ) {
+    this.workspace = workspace;
     this.http = createHttpClient(baseUrl, tabId(), fetch);
     this.connection = new BackendConnection(
       `${baseUrl.replace(/^http/, "ws")}/ws`,
@@ -121,6 +132,7 @@ export class BackendStore {
         }
         this.emit("status");
       },
+      token,
     );
     this.sequencer = new SequencerStore(this.http, this.connection);
     this.nodeDocuments = new NodeDocumentStore(this, (error) =>
@@ -337,17 +349,11 @@ export class BackendStore {
 
   readonly templates = {
     list: () => unwrap(this.http.GET("/api/v1/templates")),
-    save: async (template: import("./template").Template) => {
+    save: async (template: Template) => {
       await this.nodeDocuments.waitForSaves();
       const entry = await unwrap(
         this.http.POST("/api/v1/templates", {
-          body: {
-            version: 1,
-            graph: template.graph,
-            ui: template.ui,
-            metadata: template.metadata!,
-            rooms: template.rooms ?? {},
-          },
+          body: templateSaveBody(template),
         }),
       );
       return { id: entry.id, bytes: new Uint8Array(await this.templates.read(entry.id)) };
@@ -356,7 +362,7 @@ export class BackendStore {
       unwrap(
         this.http.PUT("/api/v1/templates/{templateId}", {
           params: { path: { templateId } },
-          body: { ...template, metadata: template.metadata!, rooms: template.rooms ?? {} },
+          body: templateSaveBody(template),
         }),
       ),
     read: async (templateId: string, signal?: AbortSignal) => {
@@ -391,14 +397,18 @@ export class BackendStore {
   }
   /** View settings of a template being loaded; installed with its snapshot so the first layout sees them. */
   private incomingDisplay: DisplayState | null = null;
-  async importTemplate(bytes: ArrayBuffer | Uint8Array, roomId?: string) {
+  async importTemplate(
+    bytes: ArrayBuffer | Uint8Array,
+    roomId?: string,
+    context?: import("./node-document").NodePlayerContext,
+  ) {
     const template = decodeTemplate(bytes);
     this.incomingDisplay = template.ui;
     this.incomingRooms = template.rooms ?? emptyRooms;
     try {
       await this.call(
         this.http.PUT("/api/v1/graph", {
-          body: { graph: template.graph, roomId: roomId ?? template.metadata?.roomId ?? template.roomId },
+          body: { graph: template.graph, roomId: roomId ?? template.metadata?.roomId ?? template.roomId, ...context },
           headers: this.headers(),
         }),
       );
@@ -460,7 +470,7 @@ export class BackendStore {
   private canStream({ nodeId, element }: Endpoint) {
     const node = this.nodes.get(nodeId);
     if (!node) return false;
-    if (!element.startsWith("@map/")) return node.ports.some((port) => port.name === element);
+    if (!element.startsWith("@map/")) return hasStreamPort(node, element);
     const [slice, child, port] = JSON.parse(element.slice(5)) as [number, string, string];
     const definition = this.snapshot?.graph.nodes.find((item) => item.id === nodeId)?.subgraph;
     const count =
@@ -468,7 +478,7 @@ export class BackendStore {
         ? (node.ports.find((item) => item.name === "input_data")?.shape[0] ?? 1)
         : 1;
     return (
-      slice < count && node.children?.some((item) => item.id === child && item.ports.some((item) => item.name === port))
+      slice < count && node.children?.some((item) => item.id === child && hasStreamPort(item, port))
     );
   }
 

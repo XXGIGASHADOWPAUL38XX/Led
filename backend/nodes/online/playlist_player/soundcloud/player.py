@@ -113,7 +113,7 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
         return hashlib.sha256(f"{track_url}|{repr(sorted(opts.items()))}".encode()).hexdigest()
 
     @classmethod
-    def _download_track(cls, entry, opts, use_cache=True, cache=None):
+    def _download_track(cls, entry, opts, use_cache=True, cache=None, *, on_progress=None):
         track_url = entry.get("url")
         if not track_url:
             return np.zeros((0, 2), dtype=np.float32), SAMPLE_RATE
@@ -129,6 +129,19 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
             download_opts = dict(opts)
             download_opts["outtmpl"] = os.path.join(tmp, "track.%(ext)s")
             download_opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "wav", "preferredquality": "0"}]
+            if on_progress is not None:
+                last = None
+
+                def report(event):
+                    nonlocal last
+                    total = event.get("total_bytes") or event.get("total_bytes_estimate")
+                    if total and event.get("status") == "downloading":
+                        percent = min(99, int(100 * (event.get("downloaded_bytes") or 0) / total))
+                        if last != percent:
+                            last = percent
+                            on_progress(percent)
+
+                download_opts["progress_hooks"] = [report]
             with YoutubeDL(download_opts) as downloader:
                 info = downloader.extract_info(track_url, download=True)
             genres = cls._track_genres(info)
@@ -165,7 +178,10 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
         with YoutubeDL(playlist_opts) as ydl:
             return ydl.extract_info(url, download=False).get("entries", [])
 
-    def _worker(self, playlist_url, opts, stop_event, events):
+    def _prepare_entries(self, entries, opts, stop_event):
+        return list(entries)
+
+    def _worker(self, playlist_url, opts, stop_event, events, prefetch):
         try:
             entries_cache = self._load_cache(self.entries_cache_path) if bool(self.cache.value) else {}
             entries_key = hashlib.sha256(f"{playlist_url}|{repr(sorted(opts.items()))}".encode()).hexdigest()
@@ -175,11 +191,16 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
                 entries_cache[entries_key] = entries
                 if bool(self.cache.value):
                     self._save_cache(self.entries_cache_path, entries_cache)
+            entries = self._prepare_entries(entries, opts, stop_event)
         except Exception:
             events.put(("loading", False))
             return
-        entries = list(entries)
+        if stop_event.is_set():
+            return
         events.put(("playlist", entries))
+        if not prefetch or self.prefetch_seconds.value <= 0:
+            events.put(("loading", False))
+            return
         track_cache = self._load_cache(self.tracks_cache_path) if bool(self.cache.value) else {}
         prefetched_seconds = 0.0
         for index, entry in enumerate(entries):
@@ -202,17 +223,20 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
     def add_music(self, entry):
         threading.Thread(target=self._add_worker, args=(entry, self._events), daemon=True).start()
 
-    def _add_worker(self, entry, events, *, existing=False):
+    def _add_worker(self, entry, events, *, existing=False, on_progress=None):
         try:
             opts = self._ydl_opts()
             track_cache = self._load_cache(self.tracks_cache_path) if bool(self.cache.value) else {}
-            track = self._download_track(entry, opts, bool(self.cache.value), track_cache)
-            if bool(self.cache.value):
+            cached_tracks = len(track_cache)
+            progress = {"on_progress": on_progress} if on_progress is not None else {}
+            track = self._download_track(entry, opts, bool(self.cache.value), track_cache, **progress)
+            if bool(self.cache.value) and len(track_cache) != cached_tracks:
                 self._save_cache(self.tracks_cache_path, track_cache)
         except Exception:
             events.put(("loading", False))
-            return
+            return False
         events.put(("track" if existing else "add", (entry, track)))
+        return True
 
     def remove_music(self, index):
         with self._data_lock:
@@ -337,12 +361,12 @@ class SCPlaylistPlayer(CNode, AudioUpdatable):
             self._current_track_index = -1
             self._track_start_position = 0.0
 
-    def start(self):
+    def start(self, *, prefetch=True):
         if self._thread is not None and self._thread.is_alive():
             return
         self.loading = True
         self._stop_event.clear()
-        self._thread = threading.Thread(target=self._worker, args=(str(self.playlist_url.value).strip(), self._ydl_opts(), self._stop_event, self._events), daemon=True)
+        self._thread = threading.Thread(target=self._worker, args=(str(self.playlist_url.value).strip(), self._ydl_opts(), self._stop_event, self._events, prefetch), daemon=True)
         self._thread.start()
 
     def stop(self):

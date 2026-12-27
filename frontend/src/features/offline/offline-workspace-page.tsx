@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { BackendProvider } from "@/api/backend-provider";
 import { useBackend } from "@/api/backend-context";
+import { accessToken, authenticatedFetch } from "@/api/supabase";
 import { backendUrl, unwrap } from "@/api/client";
 import { BackendStore } from "@/api/store";
 import { useBackendStatus } from "@/api/hooks";
@@ -21,7 +22,9 @@ import { OfflineStemContext } from "./offline-stem-controls";
 
 export default function OfflineWorkspacePage() {
   const online = useBackend();
-  const [store] = useState(() => new BackendStore(`${backendUrl().replace(/\/$/, "")}/offline`, undefined, "offline"));
+  const [store] = useState(
+    () => new BackendStore(`${backendUrl().replace(/\/$/, "")}/offline`, authenticatedFetch, "offline", accessToken),
+  );
   return (
     <BackendProvider store={store}>
       <OfflineWorkspace online={online} />

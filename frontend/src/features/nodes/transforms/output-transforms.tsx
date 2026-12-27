@@ -5,8 +5,10 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { useBackend } from "@/api/backend-context";
 import type { GraphNode, NodeDescriptor } from "@/api/protocol";
+import { transformStepPort } from "@/api/transform-step-port";
 import { PortView } from "../../streams/port-view";
 import { SelectElement, SwitchElement } from "../elements";
+import { RemapRange, RemapTerminals } from "./remap-range";
 
 export type OutputTransforms = NonNullable<GraphNode["transforms"]>;
 export type Step = OutputTransforms[string][number];
@@ -60,7 +62,7 @@ function defaultStep(kind: Kind, shape: number[]): Step {
     case "interpolate_peak":
       return { kind, axis: -1 };
     case "remap":
-      return { kind, inputRange: [0, 1], outputRange: [0, 1] };
+      return { kind, id: crypto.randomUUID(), inputRange: [0, 1], outputRange: [0, 1] };
     case "select":
       return { kind, axis: 0, index: 0 };
     case "clip":
@@ -87,10 +89,12 @@ function StepFields({
   step,
   change,
   microphoneInput,
+  node,
 }: {
   step: Step;
   change: (step: Step) => void;
   microphoneInput: boolean;
+  node?: NodeDescriptor;
 }) {
   const offline = useBackend().workspace === "offline";
   const values = (label: string, value: number[] | null, set: (value: number[]) => void, placeholder?: string) => (
@@ -196,23 +200,21 @@ function StepFields({
         </div>
       );
     case "remap": {
-      const range = (key: "inputRange" | "outputRange", label: string) => (
+      const field = (symbol: string, value: number, commit: (value: number) => boolean, name: string) => (
         <TransformField
-          label={label}
-          initial={step[key].join(", ")}
+          label={symbol}
+          ariaLabel={name}
+          initial={String(value)}
           commit={(text) => {
-            const [a, b, ...rest] = text.split(",").map((part) => (part.trim() ? Number(part) : NaN));
-            if (!Number.isFinite(a) || !Number.isFinite(b) || rest.length) return false;
-            change({ ...step, [key]: [a, b] });
-            return true;
+            return Boolean(text.trim()) && commit(Number(text));
           }}
         />
       );
       return (
-        <>
-          {range("inputRange", "Input range")}
-          {range("outputRange", "Output range")}
-        </>
+        <div className="w-full space-y-1">
+          <RemapRange step={step} range="inputRange" node={node} change={change} field={field} />
+          <RemapRange step={step} range="outputRange" node={node} change={change} field={field} />
+        </div>
       );
     }
     case "slice":
@@ -291,12 +293,14 @@ function StepFields({
 
 function TransformField({
   label,
+  ariaLabel,
   initial,
   placeholder,
   invalidMessage = "Enter valid numbers",
   commit,
 }: {
   label: string;
+  ariaLabel?: string;
   initial: string;
   placeholder?: string;
   invalidMessage?: string;
@@ -317,7 +321,7 @@ function TransformField({
         {label}
       </span>
       <Input
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         aria-invalid={error}
         aria-describedby={error ? errorId : undefined}
         title={error ? invalidMessage : undefined}
@@ -362,6 +366,7 @@ export function OutputTransformEditor({
   const [draft, setDraft] = useState<Step[] | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
   if (!ports.length) return null;
   const port = ports.find(({ name }) => name === output) ?? ports[0];
   const chain = draft ?? node.transforms?.[port.name] ?? [];
@@ -379,55 +384,68 @@ export function OutputTransformEditor({
   }
 
   return (
-    <details className="nodrag nopan space-y-2 rounded-md border border-border p-2 text-2xs">
-      <summary className="cursor-pointer">{rowOutputs ? "Operation transforms" : "Base transforms"}</summary>
-      {ports.length > 1 && (
-        <SelectElement
-          label="Output"
-          value={port.name}
-          disabled={pending || draft !== null}
-          options={ports.map(({ name }) => ({ label: name, value: name }))}
-          onValueChange={setOutput}
+    <div className="space-y-1">
+      <details
+        open={open}
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+        className="nodrag nopan space-y-2 rounded-md border border-border p-2 text-2xs"
+      >
+        <summary className="cursor-pointer">{rowOutputs ? "Operation transforms" : "Base transforms"}</summary>
+        {ports.length > 1 && (
+          <SelectElement
+            label="Output"
+            value={port.name}
+            disabled={pending || draft !== null}
+            options={ports.map(({ name }) => ({ label: name, value: name }))}
+            onValueChange={setOutput}
+          />
+        )}
+        <TransformStepsEditor
+          chain={chain}
+          shape={port.shape}
+          pending={pending}
+          change={setDraft}
+          microphoneInput={node.microphoneInput ?? false}
+          preview={draft ? undefined : { node, port: port.name }}
+          node={open ? node : undefined}
         />
-      )}
-      <TransformStepsEditor
-        chain={chain}
-        shape={port.shape}
-        pending={pending}
-        change={setDraft}
-        microphoneInput={node.microphoneInput ?? false}
-        preview={draft ? undefined : { node, port: port.name }}
+        {draft && (
+          <div className="flex justify-end gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={pending}
+              onClick={() => {
+                setDraft(null);
+                setError("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              loading={pending}
+              onClick={(event) => {
+                if (!event.currentTarget.closest("details")?.querySelector('[aria-invalid="true"]')) void apply();
+              }}
+            >
+              Apply
+            </Button>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
+        )}
+      </details>
+      <RemapTerminals
+        node={node}
+        chain={Object.entries(node.transforms ?? {}).flatMap(([name, steps]) =>
+          open && name === port.name ? [] : steps,
+        )}
       />
-      {draft && (
-        <div className="flex justify-end gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={pending}
-            onClick={() => {
-              setDraft(null);
-              setError("");
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            loading={pending}
-            onClick={(event) => {
-              if (!event.currentTarget.closest("details")?.querySelector('[aria-invalid="true"]')) void apply();
-            }}
-          >
-            Apply
-          </Button>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
-    </details>
+    </div>
   );
 }
 
@@ -438,12 +456,14 @@ export function TransformStepsEditor({
   change,
   microphoneInput,
   preview,
+  node,
 }: {
   chain: Step[];
   shape: number[];
   pending: boolean;
   microphoneInput: boolean;
   preview?: { node: NodeDescriptor; port: string };
+  node?: NodeDescriptor;
   change: (steps: Step[]) => void;
 }) {
   const replace = (index: number, step: Step) => change(chain.map((value, i) => (i === index ? step : value)));
@@ -456,7 +476,7 @@ export function TransformStepsEditor({
   return (
     <>
       {chain.map((step, index) => {
-        const key = `${index}:${step.kind}`;
+        const key = step.kind === "remap" && step.id ? step.id : `${index}:${step.kind}`;
         const stageShape = preview?.node.transformStepShapes?.[preview.port]?.[index];
         const row = (toggle?: ReactNode) => (
           <div className="space-y-1">
@@ -496,7 +516,12 @@ export function TransformStepsEditor({
               </div>
             </div>
             <div className="flex min-w-0 items-center gap-1">
-              <StepFields step={step} microphoneInput={microphoneInput} change={(next) => replace(index, next)} />
+              <StepFields
+                step={step}
+                node={node}
+                microphoneInput={microphoneInput}
+                change={(next) => replace(index, next)}
+              />
             </div>
           </div>
         );
@@ -505,7 +530,7 @@ export function TransformStepsEditor({
             key={key}
             node={preview.node}
             port={{
-              name: `@step/${index}/${preview.port}`,
+              name: transformStepPort(preview.port, index),
               direction: "out",
               displayName: `${labels[step.kind]} output`,
               shape: stageShape,
