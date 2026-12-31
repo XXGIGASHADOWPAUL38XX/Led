@@ -360,7 +360,7 @@ class FieldUi(Model):
 
 
 class ViewUi(Model):
-    kind: Literal["bars", "count-bars", "history", "waveform", "track-waveform", "segmented-array", "rgb-timeline", "sequence-grid", "color", "lights", "trigger", "meter", "playlist", "clustering", "scatter", "angle", "segment-groups", "note-circle"]
+    kind: Literal["bars", "count-bars", "history", "waveform", "track-waveform", "segmented-array", "rgb-timeline", "sequence-grid", "color", "lights", "trigger", "meter", "playlist", "clustering", "cluster-scatter", "scatter", "angle", "segment-groups", "note-circle"]
     data: str = None
     colors: str = None
     status: str = None

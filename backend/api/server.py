@@ -23,6 +23,10 @@ from .templates import TEMPLATE_ROOT, TemplateLibrary
 from .offline import routes as offline_routes
 from .assets import AssetRepository, SavedRoom, SavedPlayer, routes as asset_routes
 from .playlists import routes as playlist_routes
+from .fixtures import routes as fixture_routes
+from .rig import routes as rig_routes
+from backend.rig.service import RigService
+from backend.fixtures.catalog import GdtfCatalog
 from .sequencer.players import RoomPlayers
 from .sequencer.models import ShowWatch
 from .sequencer.runtime import analysis_hop, manages_analysis
@@ -62,12 +66,16 @@ class Session:
 
 
 class Server:
-    def __init__(self, runtime, *, templates=None, projects=None, offline=False):
+    def __init__(self, runtime, *, templates=None, projects=None, offline=False, fixture_catalog=None):
         self.runtime = runtime
         self.sessions = set()
         self.catalog = Catalog(runtime.catalog.classes)
         self.templates = TemplateLibrary() if templates is None else templates
         self.offline = offline
+        self.owns_fixture_catalog = not offline and fixture_catalog is None
+        self.fixture_catalog = (GdtfCatalog(self.templates.root / '.fixture-catalog.json')
+                                if self.owns_fixture_catalog else fixture_catalog)
+        self.dmx_output = None
         if not offline:
             runtime.catalog.offline_library = (TemplateLibrary(offline=True) if self.templates.root == TEMPLATE_ROOT
                                                else TemplateLibrary(self.templates.root / 'offline_node', offline=True))
@@ -83,6 +91,7 @@ class Server:
         self.handlers = Handlers(runtime, self.broadcast, lambda: {**runtime.players, **{key: node for player in self.room_players.all() for key, node in player.music.owned.items()}},
                                  activate_room=None if offline else self.room_players.get)
         self.router = Router(self.handlers)
+        self.rigs = None if offline else RigService(self)
 
     async def broadcast(self, message):
         if self.sessions:
@@ -179,6 +188,8 @@ class Server:
                 next_frame = now + 0.05
                 for update in self.runtime.schema_updates():
                     await self.broadcast(event("state.update", update, self.runtime.revision))
+                if self.dmx_output is not None:
+                    self.dmx_output.update()
                 await self.send_frames()
             await asyncio.sleep(0.005)
 
@@ -224,6 +235,10 @@ def create_app(server):
             await asyncio.gather(*processing, return_exceptions=True)
             for service in services:
                 await service.router.generation.cancel()
+                if service.dmx_output is not None:
+                    await asyncio.to_thread(service.dmx_output.close)
+                if service.owns_fixture_catalog:
+                    await service.fixture_catalog.close()
                 service.room_players.close()
                 service.runtime.close()
 
@@ -260,6 +275,8 @@ def create_app(server):
     app.include_router(sequencer_routes(server))
     app.include_router(playlist_routes(server))
     app.include_router(asset_routes(server))
+    app.include_router(fixture_routes(server))
+    app.include_router(rig_routes(server))
 
     @app.websocket("/ws")
     async def stream(socket: WebSocket):

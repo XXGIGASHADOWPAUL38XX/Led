@@ -11,16 +11,23 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
 from .auth import SupabaseAuth
+from backend.fixtures.catalog import GdtfCatalog
 from backend.nodes.offline.pipeline import read_asset
 from backend.playlists.repository import PlaylistRepository
 from .runtime import Runtime
 from .sequencer.projects import RoomProjects
-from .sequencer.track_timing import SECTION_TEMPLATE, SPECTRUM_TEMPLATE, enable_spectrum_stream
+from .sequencer.track_timing import METER_TEMPLATE, SECTION_TEMPLATE, SPECTRUM_TEMPLATE, TEMPO_TEMPLATE, enable_spectrum_stream
 from .templates import TEMPLATE_ROOT, TemplateLibrary
 
 
 # Install new bundled graphs and refresh known older copies.
 OFFLINE_TEMPLATE_UPGRADES = {
+    TEMPO_TEMPLATE: {
+        '674fb278ba028700f9c8598e3c3f3b39308a0944923bb8b534937ff752086444',
+    },
+    METER_TEMPLATE: {
+        'b4e41d63ab8e4998ce9f19c9bf01d8197860535e71df1884e4ab5c7d49df128d',
+    },
     SECTION_TEMPLATE: {
         '0aade146e5e3a66272b0cfd1d80e23c17f54dcaaf297a5ae0b63b9561612477f',
         '6bd833e9589feb7334e912472e37c7104e90c0d48a389b6fe0266feafda5603e',
@@ -37,6 +44,12 @@ OFFLINE_TEMPLATE_UPGRADES = {
     'Large Group Detection - Pre-PCA Temp.led': set(),
     'Sequencer Recognition - Temp.led': set(),
     'Feature Sequencer Recognition - Temp.led': set(),
+    'FFT Bin Ranking.led': {
+        '21cd3351c68c322d6f619e18d760700838ac05f3edb48e51518b0630e596f444',
+        '0362e9caeebd11a8e114946631a7362e2810168e46cb404fc7d27a04758edbd9',
+        'bc11ef32e38eceff2c949db5ae156367b391b84aafc6b550ab2ebde4d13eabbe',
+        'e8f8d4c1a9a7402a4a9e849db6af0460fe8b5279d39d6beb988300c1e89bcc86',
+    },
 }
 
 
@@ -51,6 +64,7 @@ class Workspaces:
         self.lock = asyncio.Lock()
         self.lifespans = AsyncExitStack()
         self.auth = SupabaseAuth()
+        self.fixture_catalog = GdtfCatalog(TEMPLATE_ROOT / '.fixture-catalog.json')
 
     async def get(self, identity):
         user_id = identity.user_id
@@ -91,7 +105,8 @@ class Workspaces:
                 runtime.load(self.initial_graph)
                 templates = TemplateLibrary(root / 'node_templates', initial=root / 'node_templates' / 'init_template.led')
                 templates.root = root
-                server = self.server_class(runtime, templates=templates, projects=RoomProjects(root / 'projects'))
+                server = self.server_class(runtime, templates=templates, projects=RoomProjects(root / 'projects'),
+                                           fixture_catalog=self.fixture_catalog)
                 app = self.build_app(server)
                 await self.lifespans.enter_async_context(app.router.lifespan_context(app))
                 self.workspaces[user_id] = app
@@ -105,6 +120,7 @@ class Workspaces:
                 await send({'type': 'lifespan.startup.complete'})
                 if (await receive())['type'] == 'lifespan.shutdown':
                     await self.lifespans.aclose()
+                    await self.fixture_catalog.close()
                     await self.auth.client.aclose()
                     await send({'type': 'lifespan.shutdown.complete'})
             return

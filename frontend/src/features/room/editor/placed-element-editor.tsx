@@ -1,5 +1,10 @@
 import { Button } from "@/components/ui/button";
-import type { DeviceFixtureElement, ScenicRoomElement, VideoPanelElement } from "../elements/main/fixture-elements";
+import type {
+  DeviceFixtureElement,
+  ProfileFixtureElement,
+  ScenicRoomElement,
+  VideoPanelElement,
+} from "../elements/main/fixture-elements";
 import { useRoomEditor } from "../room-context";
 import { FixtureNumber, PlacementFields } from "./placement-fields";
 import { fixtureVector } from "./placement-values";
@@ -8,13 +13,18 @@ import { RoomElementEditor } from "./room-element-editor";
 export function PlacedElementEditor({
   element,
 }: {
-  element: DeviceFixtureElement | ScenicRoomElement | VideoPanelElement;
+  element: DeviceFixtureElement | ProfileFixtureElement | ScenicRoomElement | VideoPanelElement;
 }) {
   const { save, saving } = useRoomEditor();
   const { fixture } = element;
   const size = "size" in fixture ? fixture.size : undefined;
   return (
     <RoomElementEditor element={element} title={fixture.name}>
+      {element.family === "profile" && (
+        <p className="text-xs text-muted-foreground">
+          {element.fixture.manufacturer} · {element.fixture.mode.name}
+        </p>
+      )}
       <form
         className="space-y-3"
         onSubmit={(event) => {
@@ -43,7 +53,9 @@ export function PlacedElementEditor({
                     rows: Number(fields.get("rows")),
                     columns: Number(fields.get("columns")),
                   }
-                : { ...element.fixture, ...placement, intensity: Number(fields.get("intensity")) };
+                : element.family === "device"
+                  ? { ...element.fixture, ...placement, intensity: Number(fields.get("intensity")) }
+                  : { ...element.fixture, ...placement };
             return { ...room, fixtures: room.fixtures.map((item) => (item.id === fixture.id ? updated : item)) };
           }).catch(() => {});
         }}

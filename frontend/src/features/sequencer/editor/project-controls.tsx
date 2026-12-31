@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { SignOutButton } from "@/features/auth/sign-out-button";
 import { Undo2 } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
+import { DmxOutputControls } from "./dmx-output-controls";
 import { PlayerTemplateControls } from "@/features/player/player-template-controls";
 import { useSequencer, useShowProject, useShowStatus } from "../sequencer-context";
 
@@ -51,6 +52,9 @@ export function ProjectControls() {
         </span>
       )}
       <PlayerTemplateControls />
+      {project?.rooms[0]?.fixtures.some(({ kind }) => kind === "gdtf") && (
+        <DmxOutputControls roomId={project.rooms[0].id} playerId={store.playerId} />
+      )}
       <SignOutButton />
       <IconButton
         label="Undo show edit"

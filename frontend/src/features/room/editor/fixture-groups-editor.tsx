@@ -15,6 +15,17 @@ const kindLabel = (kind: ShowFixture["kind"]) =>
   roomElementOptions.find((option) => option.type === kind)?.title ?? kind;
 
 function compatible(a: ShowFixture, b: ShowFixture) {
+  if (a.kind === "gdtf")
+    return (
+      b.kind === a.kind &&
+      a.mode.controls.length === b.mode.controls.length &&
+      a.mode.controls.every((control) =>
+        b.mode.controls.some(
+          (other) =>
+            control.id === other.id && control.unit === other.unit && control.default.length === other.default.length,
+        ),
+      )
+    );
   if (a.kind === "leds_band") return b.kind === a.kind && a.numberPoints === b.numberPoints;
   if (a.kind === "led_video_panel") return b.kind === a.kind && a.rows === b.rows && a.columns === b.columns;
   return a.kind === b.kind;

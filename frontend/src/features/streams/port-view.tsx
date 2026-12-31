@@ -63,6 +63,7 @@ export function PortView({
   const originalKind = metadata?.kind ?? "bars";
   const rgbTimeline = offline && originalKind === "rgb-timeline";
   const sequenceGrid = offline && originalKind === "sequence-grid";
+  const clusterScatter = offline && originalKind === "cluster-scatter";
   const grid = sequenceGrid && metadata?.status ? offlinePorts?.[metadata.status] : undefined;
   const key = scope ? JSON.stringify([node.id, originalKind, port.name]) : viewKey(originalKind, port.name);
   const settings = useViewSettings(owner, key);
@@ -70,15 +71,25 @@ export function PortView({
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState(false);
   const shape = framePreview?.value.shape.slice(1) ?? offlineSeries?.shape ?? port.shape;
+  const framedLine = offline && framePreview && shape.length === 1 && metadata?.kind !== "waveform";
   const { kind, switchable, series } =
     rankedAxis !== undefined
       ? { kind: "bars" as const, switchable: false, series: 1 }
-      : rgbTimeline || sequenceGrid || originalKind === "count-bars" || originalKind === "segmented-array"
+      : rgbTimeline ||
+          sequenceGrid ||
+          clusterScatter ||
+          originalKind === "count-bars" ||
+          originalKind === "segmented-array"
         ? { kind: originalKind, switchable: false, series: 1 }
         : offline && framePreview
           ? {
-              kind: metadata?.kind === "waveform" ? ("waveform" as const) : ("bars" as const),
-              switchable: false,
+              kind:
+                metadata?.kind === "waveform"
+                  ? ("waveform" as const)
+                  : framedLine && settings.mode === "lines"
+                    ? ("history" as const)
+                    : ("bars" as const),
+              switchable: Boolean(framedLine),
               series: 1,
             }
           : offline && (shape.length === 1 || offlineSeries)
@@ -94,7 +105,7 @@ export function PortView({
   const title = settings.title ?? metadata?.label ?? port.displayName ?? port.name;
   const range = settings.range ?? [kind === "waveform" ? -1 : 0, 1];
   const dimensions = kind === "scatter" ? (shape.at(-1) ?? 0) : 0;
-  const legend = scalar === undefined && (kind === "history" || series > 1);
+  const legend = !framePreview && scalar === undefined && (kind === "history" || series > 1);
   const expanded = settings.expanded ?? true;
   const plotSettings = switchable && settings.slice ? { ...settings, slice: undefined } : settings;
   const slice = kind === "bars" && rankedAxis === undefined ? arraySlice(shape, plotSettings.slice) : null;
@@ -122,7 +133,7 @@ export function PortView({
           {switchable && (
             <SelectElement
               label="Chart"
-              value={view.kind === "meter" ? "lines" : "bars"}
+              value={view.kind === "meter" || view.kind === "history" ? "lines" : "bars"}
               options={[
                 { value: "lines", label: "Lines" },
                 { value: "bars", label: "Bars" },
@@ -159,6 +170,23 @@ export function PortView({
               offline &&
               (metadata?.kind === "segmented-array" ? (
                 <SegmentedArrayView nodeId={owner} port={streamPort} title={title} settings={settings} />
+              ) : clusterScatter ? (
+                framePreview?.value.shape[0] ? (
+                  <StreamCanvas
+                    nodeId={node.id}
+                    view={view}
+                    settings={plotSettings}
+                    title={title}
+                    dimensions={3}
+                    seriesCount={1}
+                    seriesOffset={0}
+                    offlinePoints={framePreview.value}
+                    playbackClock={timeline?.clock}
+                    playbackTiming={timing}
+                  />
+                ) : (
+                  <p className="px-3 py-2 text-xs text-muted-foreground">Run analysis to view the 3D clusters.</p>
+                )
               ) : sequenceGrid ? (
                 isArrayValue(offlineData) && isArrayValue(grid) ? (
                   offlineData.shape[0] ? (

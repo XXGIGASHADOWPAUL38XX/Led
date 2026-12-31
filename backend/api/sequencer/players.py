@@ -145,6 +145,14 @@ class RoomPlayers:
         if room is None:
             raise ValueError("The player file does not contain its assigned room")
         project = project.model_copy(update={"name": saved.metadata.name, "author": saved.metadata.author})
+        current_room = self.rooms.get(room_id)
+        if current_room is not None and current_room.hardwarePatch is not None:
+            room = current_room
+            project = ShowProject.model_validate({
+                **project.model_dump(), 'rooms': [room], 'roomId': room_id,
+                'clips': [clip for clip in project.clips if clip.roomId == room_id],
+                'templates': [template for template in project.templates if template.roomId in (None, room_id)],
+            })
         plan = PreparedOfflinePipeline.build(self.runtime.catalog.offline_library, project.offlineStages)
         project = self.get("default")._bound_project(project, room_id=room_id, offline_outputs=plan.ports)
         self.register(room)

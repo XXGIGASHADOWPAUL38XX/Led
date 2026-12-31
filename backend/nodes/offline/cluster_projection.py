@@ -10,23 +10,29 @@ from backend.updatable.updatable import AudioUpdatable
 class OfflineClusterProjection(CNode, AudioUpdatable):
     nodeName = 'OfflineClusterProjection'
     map_compatible = False
+    playback_sources = dict.fromkeys(('data', 'points'), 'profiles')
     ui = {
         'title': 'Cluster Projection',
         'description': 'Project feature rows into three dimensions and assign one RGB color per cluster.',
         'category': 'features',
         'fields': [{'name': name, 'control': 'port'} for name in ('profiles', 'labels')],
-        'views': [{'kind': 'rgb-timeline', 'data': 'data', 'label': 'Cluster RGB', 'frameAxis': 0}],
+        'views': [
+            {'kind': 'cluster-scatter', 'data': 'points', 'label': '3D clusters', 'open': True, 'frameAxis': 0},
+            {'kind': 'rgb-timeline', 'data': 'data', 'label': 'Cluster RGB', 'frameAxis': 0},
+        ],
     }
 
     def __init__(self, profiles=None, labels=None, alias=None):
         super().__init__(self.nodeName, {
             'profiles': {'io': 'in', 'adaptiveShape': True, 'acceptsEmpty': True},
             'labels': {'io': 'in', 'adaptiveShape': True, 'acceptsEmpty': True},
-            'data': {'io': 'out', 'untimed': True},
+            'data': {'io': 'out'},
+            'points': {'io': 'out'},
         }, alias=alias)
         self.profiles = DataElement(self, 'profiles', np.zeros((1, 1)) if profiles is None else profiles)
         self.labels = DataElement(self, 'labels', np.ones(1) if labels is None else labels)
         self.data = DataElement(self, 'data', np.zeros((len(self.profiles.value), 3), dtype=np.uint8))
+        self.points = DataElement(self, 'points', np.zeros((len(self.profiles.value), 4), dtype=np.float32))
 
     def c_update(self):
         rows, labels = self.profiles.value, self.labels.value
@@ -35,8 +41,16 @@ class OfflineClusterProjection(CNode, AudioUpdatable):
             raise ValueError('Connect finite feature rows and one cluster label per row')
         if not len(rows):
             self.data.value = np.empty((0, 3), dtype=np.uint8)
+            self.points.value = np.empty((0, 4), dtype=np.float32)
             return
         projected = principal_scores(rows)
+        points = np.empty((len(rows), 4), dtype=np.float32)
+        points[:, :3] = 0.5
+        extent = abs(projected).max()
+        if extent:
+            points[:, :projected.shape[1]] += 0.5 * (projected / extent)
+        points[:, 3] = labels
+        self.points.value = points
         groups, order, counts = np.unique(labels, return_inverse=True, return_counts=True)
         centers = np.zeros((len(groups), 3))
         np.add.at(centers[:, :projected.shape[1]], order, projected)

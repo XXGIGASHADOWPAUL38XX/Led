@@ -12,7 +12,7 @@ from backend.components.elements.signal import isolated_signals
 from backend.nodes.offline.boundaries import Result, ResultInput, TrackInput, prior_results, track
 from backend.nodes.offline.frame_features import OfflineBuffer
 from backend.nodes.offline.segment_array import SegmentArray
-from backend.nodes.offline.view_timing import IndexedTimeAxis, TimeAxis, ViewTiming, window_output_axis
+from backend.nodes.offline.view_timing import IndexedTimeAxis, ViewTiming, window_output_axis
 from backend.nodes.shared.array_ops import RANKINGS, rank_preview
 from backend.nodes.shared.correlate_node import CorrelateNode
 from backend.nodes.shared.similarity_node import SimilarityNode
@@ -67,6 +67,7 @@ class Output:
 
 @cache
 def catalog():
+    from backend.nodes.offline.beat_frame_average import BeatFrameAverage
     from backend.nodes.offline.beat_grid import BeatGrid
     from backend.nodes.offline.cluster_projection import OfflineClusterProjection
     from backend.nodes.offline.clustering import OfflineClustering
@@ -79,6 +80,7 @@ def catalog():
     from backend.nodes.offline.nonzero_distances import OfflineNonzeroDistances
     from backend.nodes.offline.recurrence import OfflineRecurrence
     from backend.nodes.offline.rgb_projection import OfflinePCA
+    from backend.nodes.offline.section_spectral_contrast import SectionSpectralContrast
     from backend.nodes.offline.sequencer_recognition import SequencerRecognition
     from backend.nodes.offline.stack import OfflineStackNode
     from backend.nodes.offline.tempo_window import TempoWindow
@@ -89,7 +91,7 @@ def catalog():
 
     return NodeCatalog((TrackInput, ResultInput, Result, ConstantArrayNode, OperatorPipelineNode, ValueTransformerPipelineNode,
                         OfflineStackNode, TransformNode, MapSubgraphNode, CorrelateNode, SimilarityNode, MapValueNode,
-                        TempoWindow, OfflineFrameDifference, BeatGrid, SegmentArray, OfflineClustering,
+                        TempoWindow, OfflineFrameDifference, BeatGrid, BeatFrameAverage, SegmentArray, SectionSpectralContrast, OfflineClustering,
                         OfflineClusterProjection, OfflinePCA, OfflineFrequencyBands, SequencerRecognition, FeatureSequencerRecognition,
                         OfflineLowpass, OfflineMusicStems, OfflineNonzeroDistances, OfflineRecurrence, *FEATURE_NODES))
 
@@ -199,11 +201,9 @@ def run(graph, audio=None, rate=None, *, genre='', track_id='', include_views=Fa
                 preview_nodes.extend((child, node.name(), index)
                                      for index, lane in enumerate(node.analysis_slices())
                                      for child in lane.nodes.values())
-        uniform = {node.data: TimeAxis(0, node.frame_ms.value.item()) for node, _, _ in preview_nodes
-                   if node.nodeName == OfflineBuffer.nodeName}
         source = tracks[0]
         duration_ms = len(source.audio.value) * 1000 / source.sample_rate.value.item()
-        clocks = ViewTiming([node for node, _, _ in preview_nodes], runtime, graph, duration_ms, uniform)
+        clocks = ViewTiming([node for node, _, _ in preview_nodes], runtime, graph, duration_ms)
         sampled_ports = sum(sum(len(output.step_outputs) for output in node.output_transforms.values())
                             + (len(node.pending_terminals) if lane is not None else 0)
                             for node, _, lane in preview_nodes)

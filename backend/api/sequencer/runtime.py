@@ -23,6 +23,8 @@ def fixture_outputs(runtime):
             spec['numberPoints'] = int(node.number_points.value)
         elif kind == 'led_video_panel':
             spec.update(rows=int(node.rows.value), columns=int(node.columns.value))
+        elif kind == 'gdtf':
+            spec['shapes'] = node.input_shapes
         outputs[key] = FIXTURE_OUTPUT.validate_python(spec)
     return outputs
 
@@ -153,12 +155,14 @@ class RoomPlayback:
     def status(self, room_id):
         return {'roomId': room_id, 'activeClipId': self.clip_id, 'error': self.error}
 
-    def frame(self, room):
+    def frame(self, room, *, bound_only=False):
         by_fixture = {fixture: node for node, fixture in self.bindings.items()}
         values = []
         for fixture in room.fixtures:
             node_id = by_fixture.get(fixture.id)
             node = self.runtime.nodes.get(node_id) if not self.error else None
+            if bound_only and node is None:
+                continue
             signals = {name: node.stream_element(name).value if node is not None else np.zeros(shape)
                        for name, shape in fixture.signal_shapes().items()}
             values.append({'fixtureId': fixture.id, 'signals': signals})

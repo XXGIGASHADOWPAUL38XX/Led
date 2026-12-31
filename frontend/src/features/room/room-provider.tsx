@@ -27,6 +27,8 @@ export function RoomProvider({ roomId, children }: { roomId: string; children: R
   const catalog = useRoomCatalog();
   const cache = useQueryClient();
   const room = catalog.data?.find((room) => room.id === roomId);
+  const [locatedId, locateFixture] = useState<string>();
+  const locatedFixture = room?.fixtures.find(({ id }) => id === locatedId)?.position;
   const elements = useMemo(() => roomSceneElements(room), [room]);
   const visibleFixtures = useMemo(() => visibleFixtureIds(room), [room]);
   const previewLighting = useMemo(() => {
@@ -67,8 +69,18 @@ export function RoomProvider({ roomId, children }: { roomId: string; children: R
   });
   return (
     <RoomRuntimeContext value={runtime}>
-      <RoomContext value={{ elements, previewLighting, environment: room?.environment ?? "indoor", auditorium: room?.auditorium }}>
-        <RoomEditorContext value={{ room, visibleFixtures, saving: mutation.isPending, save: mutation.mutateAsync }}>
+      <RoomContext
+        value={{
+          elements,
+          locatedFixture,
+          previewLighting,
+          environment: room?.environment ?? "indoor",
+          auditorium: room?.auditorium,
+        }}
+      >
+        <RoomEditorContext
+          value={{ room, visibleFixtures, locateFixture, saving: mutation.isPending, save: mutation.mutateAsync }}
+        >
           <BeamPreviewContext
             value={{ preview: preview && visibleFixtures.has(preview.id) ? preview : null, setPreview }}
           >

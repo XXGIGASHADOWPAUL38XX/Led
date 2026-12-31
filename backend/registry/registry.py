@@ -69,6 +69,7 @@ from backend.nodes.online.stream.voice_isolator_node import VoiceIsolatorNode
 from backend.nodes.online.visual.leds_node import LedsNode
 from backend.nodes.online.visual.moving_head_beam_node import MovingHeadBeamNode
 from backend.nodes.online.visual.fixture_group_node import FixtureGroupNode
+from backend.nodes.online.visual.fixture_node import FixtureNode
 from backend.nodes.online.visual.prism_laser_node import PrismLaserNode
 from backend.nodes.online.visual.sol_i_blinder_node import SolIBlinderNode
 from backend.nodes.online.visual.festival_fixture_nodes import (
@@ -133,7 +134,7 @@ nodes = [
     MaxWindowFct,
     SumWindowFct,
     LedsNode,
-    FixtureGroupNode,
+    FixtureGroupNode, FixtureNode,
     MovingHeadBeamNode, MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, PrismLaserNode, SolIBlinderNode,
     StrobeFixtureNode, HazerNode, LedVideoPanelNode,
     ClusteringNode,

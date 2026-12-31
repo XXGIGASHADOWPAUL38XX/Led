@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.sparse import csr_matrix
 
 
 NOTE_COUNT = 120
@@ -26,6 +27,11 @@ class NoteBins:
         self.bins = np.concatenate([np.arange(start, stop) for start, stop in zip(starts, stops)])
         overlap = np.minimum(right[self.bins], edges[self.notes + 1]) - np.maximum(left[self.bins], edges[self.notes])
         self.weights = overlap / np.diff(edges)[self.notes]
+        self.matrix = None
 
     def sample(self, magnitudes):
-        return np.bincount(self.notes, weights=magnitudes[self.bins] * self.weights, minlength=NOTE_COUNT)
+        if magnitudes.ndim == 1:
+            return np.bincount(self.notes, weights=magnitudes[self.bins] * self.weights, minlength=NOTE_COUNT)
+        if self.matrix is None:
+            self.matrix = csr_matrix((self.weights, (self.notes, self.bins)), shape=(NOTE_COUNT, magnitudes.shape[-1]))
+        return (self.matrix @ magnitudes.reshape(-1, magnitudes.shape[-1]).T).T.reshape((*magnitudes.shape[:-1], NOTE_COUNT))

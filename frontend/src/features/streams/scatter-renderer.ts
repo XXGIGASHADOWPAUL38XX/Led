@@ -28,23 +28,25 @@ function drawTrail(
   }
 }
 
-function drawXYZ(
+function drawXYZGrid(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  point: number[],
-  history: readonly (readonly number[])[],
   low: number,
   high: number,
   [yaw, pitch]: readonly number[],
 ) {
   const size = Math.max(1, Math.min(width - 64, height - 90)) * 0.75;
+  const sinYaw = Math.sin(yaw),
+    cosYaw = Math.cos(yaw);
+  const sinPitch = Math.sin(pitch),
+    cosPitch = Math.cos(pitch);
   const project: Project = (value) => {
     const [x, y, z] = value.map((n) => (n - low) / (high - low) - 0.5);
-    const horizontal = Math.cos(yaw) * x - Math.sin(yaw) * z;
-    const depth = Math.sin(yaw) * x + Math.cos(yaw) * z;
-    const vertical = Math.cos(pitch) * y - Math.sin(pitch) * depth;
-    const perspective = 2.8 / (2.8 - Math.sin(pitch) * y - Math.cos(pitch) * depth);
+    const horizontal = cosYaw * x - sinYaw * z;
+    const depth = sinYaw * x + cosYaw * z;
+    const vertical = cosPitch * y - sinPitch * depth;
+    const perspective = 2.8 / (2.8 - sinPitch * y - cosPitch * depth);
     return [width / 2 + horizontal * size * perspective, height / 2 + 6 - vertical * size * perspective];
   };
   const corners = Array.from({ length: 8 }, (_, index) => [0, 1, 2].map((axis) => (index & (1 << axis) ? high : low)));
@@ -74,12 +76,41 @@ function drawXYZ(
   }
   ctx.fillStyle = "#71717a";
   ctx.fillText("Drag to rotate · XYZ", 12, height - 8);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 22, width, height - 44);
-  ctx.clip();
-  drawTrail(ctx, point, history, project);
-  ctx.restore();
+  return project;
+}
+
+export function drawClusterScatter(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  value: unknown,
+  camera: readonly number[],
+  activePoint: number | null = null,
+) {
+  ctx.clearRect(0, 0, width, height);
+  ctx.font = "10px monospace";
+  ctx.textAlign = "left";
+  const project = drawXYZGrid(ctx, width, height, 0, 1, camera);
+  const data = samples(value);
+  let marker: ReturnType<Project> | undefined;
+  ctx.globalAlpha = 0.65;
+  for (let index = 0; index + 3 < data.length; index += 4) {
+    const position = [Number(data[index]), Number(data[index + 1]), Number(data[index + 2])];
+    const label = Number(data[index + 3]);
+    if (!position.every(Number.isFinite) || !Number.isInteger(label) || label < 1) continue;
+    const [x, y] = project(position);
+    ctx.fillStyle = `hsl(${(label * 137.508) % 360} 75% 65%)`;
+    ctx.fillRect(x - 1, y - 1, 2, 2);
+    if (index / 4 === activePoint) marker = [x, y];
+  }
+  ctx.globalAlpha = 1;
+  if (marker) {
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(...marker, 5, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
 }
 
 export function drawScatter(
@@ -124,7 +155,13 @@ export function drawScatter(
   const y = (n: number) => bottom - ((n - low) / (high - low)) * (bottom - top);
   ctx.fillText(point.map((n, index) => `${["X", "Y", "Z"][index]} ${n.toFixed(2)}`).join("  "), left, 14);
   if (point.length === 3) {
-    drawXYZ(ctx, width, height, point, history, low, high, camera);
+    const project = drawXYZGrid(ctx, width, height, low, high, camera);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 22, width, height - 44);
+    ctx.clip();
+    drawTrail(ctx, point, history, project);
+    ctx.restore();
     return;
   }
   for (let i = 0; i < 5; i++) {

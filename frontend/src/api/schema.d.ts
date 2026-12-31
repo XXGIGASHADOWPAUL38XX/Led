@@ -176,6 +176,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fixtures/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fixture Catalog */
+        get: operations["fixture_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fixtures/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Output Devices */
+        get: operations["output_devices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fixtures/gdtf-share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Fixtures */
+        get: operations["search_fixtures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fixtures/gdtf-share/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Import Shared Fixture */
+        get: operations["import_shared_fixture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fixtures/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Fixture */
+        post: operations["import_fixture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fixtures/rooms/{roomId}/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Fixture Output */
+        get: operations["get_fixture_output"];
+        put?: never;
+        /** Arm Fixture Output */
+        post: operations["arm_fixture_output"];
+        /** Disarm Fixture Output */
+        delete: operations["disarm_fixture_output"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fixtures/rooms/{roomId}/patch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Hardware Patch */
+        get: operations["read_hardware_patch"];
+        /** Save Hardware Patch */
+        put: operations["save_hardware_patch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/generations": {
         parameters: {
             query?: never;
@@ -750,6 +872,109 @@ export interface paths {
         /** Add */
         put: operations["add"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{roomId}/rig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Rig */
+        get: operations["get_rig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{roomId}/rig/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit Rig */
+        post: operations["edit_rig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{roomId}/rig/fixtures/{fixtureId}/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Fixture Channels */
+        get: operations["get_fixture_channels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{roomId}/rig/patch-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Patch Sheet */
+        get: operations["get_patch_sheet"];
+        put?: never;
+        /** Preview Patch Sheet */
+        post: operations["preview_patch_sheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{roomId}/rig/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Rig */
+        post: operations["preview_rig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{roomId}/rig/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Rig */
+        post: operations["undo_rig"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1488,6 +1713,26 @@ export interface components {
             /** Result */
             result: unknown;
         };
+        /** AddFixtures */
+        "AddFixtures-Input": {
+            /** Fixtures */
+            fixtures: (components["schemas"]["LedsBandFixture-Input"] | components["schemas"]["MovingHeadFixture-Input"] | components["schemas"]["DeviceFixture-Input"] | components["schemas"]["VideoPanelFixture-Input"] | components["schemas"]["ProfileFixture-Input"])[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "add";
+        };
+        /** AddFixtures */
+        "AddFixtures-Output": {
+            /** Fixtures */
+            fixtures: (components["schemas"]["LedsBandFixture-Output"] | components["schemas"]["MovingHeadFixture-Output"] | components["schemas"]["DeviceFixture-Output"] | components["schemas"]["VideoPanelFixture-Output"] | components["schemas"]["ProfileFixture-Output"])[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "add";
+        };
         /** AnalysisTrackProgress */
         AnalysisTrackProgress: {
             /**
@@ -1508,6 +1753,13 @@ export interface components {
              * @default 0
              */
             step: number;
+        };
+        /** ArmFixtureOutput */
+        ArmFixtureOutput: {
+            /** Device */
+            device: string;
+            /** Playerid */
+            playerId?: string | null;
         };
         /** AuditoriumLayout */
         "AuditoriumLayout-Input": {
@@ -1543,6 +1795,40 @@ export interface components {
             /** Width */
             width: number;
         };
+        /** AutoPatchFixtures */
+        "AutoPatchFixtures-Input": {
+            /** Fixtureids */
+            fixtureIds: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "autoPatch";
+            /**
+             * Start
+             * @default 1
+             */
+            start?: number;
+            /** Universe */
+            universe: number;
+        };
+        /** AutoPatchFixtures */
+        "AutoPatchFixtures-Output": {
+            /** Fixtureids */
+            fixtureIds: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "autoPatch";
+            /**
+             * Start
+             * @default 1
+             */
+            start: number;
+            /** Universe */
+            universe: number;
+        };
         /**
          * Bounds
          * @description Limits of a field that follow another field's value (e.g. a frequency range bounded by the sample rate).
@@ -1554,6 +1840,38 @@ export interface components {
             max: number;
             /** Min */
             min: number;
+        };
+        /** CatalogEntry */
+        CatalogEntry: {
+            /** Fixture */
+            fixture: string;
+            /**
+             * Long Name
+             * @default
+             */
+            long_name?: string;
+            /** Manufacturer */
+            manufacturer: string;
+            /** Modes */
+            modes: components["schemas"]["CatalogMode"][];
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+            /** Revision */
+            revision: string;
+            /** Rid */
+            rid: number;
+            /** Uploader */
+            uploader: string;
+        };
+        /** CatalogMode */
+        CatalogMode: {
+            /** Dmxfootprint */
+            dmxfootprint: number;
+            /** Name */
+            name: string;
         };
         /** CatalogNode */
         CatalogNode: {
@@ -1582,6 +1900,44 @@ export interface components {
             type: string;
             /** Views */
             views: components["schemas"]["ViewUi"][];
+        };
+        /** Channel */
+        Channel: {
+            /**
+             * Component
+             * @default 0
+             */
+            component?: number;
+            /** Control */
+            control?: string | null;
+            /** Default */
+            default: number;
+            /**
+             * End
+             * @default 255
+             */
+            end?: number;
+            /** Idle */
+            idle?: number | null;
+            /** Offsets */
+            offsets: [
+            ] | [
+                number
+            ] | [
+                number,
+                number
+            ] | [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Start
+             * @default 0
+             */
+            start?: number;
+            /** Steps */
+            steps?: number[] | null;
         };
         /** ClipTransform */
         ClipTransform: {
@@ -1636,6 +1992,30 @@ export interface components {
              * @default true
              */
             recordHistory?: boolean;
+        };
+        /** Control */
+        Control: {
+            /** Default */
+            default: number[];
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Maximum
+             * @default 1
+             */
+            maximum?: number;
+            /**
+             * Minimum
+             * @default 0
+             */
+            minimum?: number;
+            /**
+             * Unit
+             * @default normalized
+             */
+            unit?: string;
         };
         /** Copied */
         Copied: {
@@ -1928,6 +2308,17 @@ export interface components {
             unit?: string;
             visibleWhen?: components["schemas"]["FieldCondition"];
         };
+        /** FixtureDmxChannels */
+        FixtureDmxChannels: {
+            /** Address */
+            address: number;
+            /** Defaults */
+            defaults: number[];
+            /** Idle */
+            idle: number[];
+            /** Universe */
+            universe: number;
+        };
         /** FixtureGroup */
         "FixtureGroup-Input": {
             /** Fixtureids */
@@ -1949,6 +2340,61 @@ export interface components {
             name: string;
             /** Previewlighting */
             previewLighting: boolean | null;
+        };
+        /** FixtureMode */
+        FixtureMode: {
+            /** Beam Angle */
+            beam_angle?: number | null;
+            /** Channels */
+            channels: components["schemas"]["Channel"][];
+            /** Controls */
+            controls: components["schemas"]["Control"][];
+            /**
+             * Dmx Supported
+             * @default true
+             */
+            dmx_supported?: boolean;
+            /** Name */
+            name: string;
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** FixtureOutputStatus */
+        FixtureOutputStatus: {
+            /**
+             * Armed
+             * @default false
+             */
+            armed?: boolean;
+            /**
+             * Error
+             * @default
+             */
+            error?: string;
+        };
+        /** FixtureProfile */
+        FixtureProfile: {
+            /** Fixture Type */
+            fixture_type: string;
+            /** Manufacturer */
+            manufacturer: string;
+            /** Model */
+            model: string;
+            /** Modes */
+            modes: [
+                components["schemas"]["FixtureMode"],
+                ...components["schemas"]["FixtureMode"][]
+            ];
+            /** Revision */
+            revision: string;
+            /** Share Revision */
+            share_revision?: number | null;
+            /**
+             * Source
+             * @default gdtf
+             * @enum {string}
+             */
+            source?: "gdtf" | "gdtf-share";
         };
         /** Frame */
         Frame: {
@@ -2240,6 +2686,11 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HardwarePatch */
+        HardwarePatch: {
+            /** Entries */
+            entries?: components["schemas"]["PatchEntry"][];
+        };
         /** Health */
         Health: {
             /** Revision */
@@ -2251,6 +2702,11 @@ export interface components {
         HistoryUpdate: {
             /** Canundo */
             canUndo: boolean;
+        };
+        /** ImportFixture */
+        ImportFixture: {
+            /** Archive */
+            archive: string;
         };
         /** IndexTransform */
         IndexTransform: {
@@ -2975,6 +3431,43 @@ export interface components {
             /** Nodeids */
             nodeIds: string[];
         };
+        /** PatchEntry */
+        PatchEntry: {
+            /** Address */
+            address: number;
+            /** Fixtureid */
+            fixtureId: string;
+            /**
+             * Universe
+             * @default 1
+             */
+            universe?: number;
+        };
+        /** PatchFixtures */
+        "PatchFixtures-Input": {
+            /** Entries */
+            entries: components["schemas"]["PatchEntry"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "patch";
+        };
+        /** PatchFixtures */
+        "PatchFixtures-Output": {
+            /** Entries */
+            entries: components["schemas"]["PatchEntry"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "patch";
+        };
+        /** PatchSheet */
+        PatchSheet: {
+            /** Csv */
+            csv: string;
+        };
         /** PeakFilterTransform */
         PeakFilterTransform: {
             /**
@@ -3293,6 +3786,122 @@ export interface components {
             /** Type */
             type: string;
         };
+        /** ProfileFixture */
+        "ProfileFixture-Input": {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @default gdtf
+             * @constant
+             */
+            kind?: "gdtf";
+            /** Manufacturer */
+            manufacturer: string;
+            mode: components["schemas"]["FixtureMode"];
+            /** Model */
+            model: string;
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position?: [
+                number,
+                number,
+                number
+            ];
+            /** Profilerevision */
+            profileRevision: string;
+            /**
+             * Rotation
+             * @default [
+             *       0,
+             *       0,
+             *       0
+             *     ]
+             */
+            rotation?: [
+                number,
+                number,
+                number
+            ];
+        };
+        /** ProfileFixture */
+        "ProfileFixture-Output": {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @default gdtf
+             * @constant
+             */
+            kind: "gdtf";
+            /** Manufacturer */
+            manufacturer: string;
+            mode: components["schemas"]["FixtureMode"];
+            /** Model */
+            model: string;
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       1.6,
+             *       -5
+             *     ]
+             */
+            position: [
+                number,
+                number,
+                number
+            ];
+            /** Profilerevision */
+            profileRevision: string;
+            /**
+             * Rotation
+             * @default [
+             *       0,
+             *       0,
+             *       0
+             *     ]
+             */
+            rotation: [
+                number,
+                number,
+                number
+            ];
+        };
+        /** ProfileFixtureOutput */
+        "ProfileFixtureOutput-Input": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "gdtf";
+            /** Shapes */
+            shapes: {
+                [key: string]: number[];
+            };
+        };
+        /** ProfileFixtureOutput */
+        "ProfileFixtureOutput-Output": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "gdtf";
+            /** Shapes */
+            shapes: {
+                [key: string]: number[];
+            };
+        };
         /** ReductionTransform */
         ReductionTransform: {
             /**
@@ -3328,6 +3937,74 @@ export interface components {
                 number,
                 number
             ];
+        };
+        /** RemoveFixtures */
+        RemoveFixtures: {
+            /** Fixtureids */
+            fixtureIds: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "delete" | "unpatch";
+        };
+        /** RenameFixtures */
+        "RenameFixtures-Input": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rename";
+            /** Names */
+            names: {
+                [key: string]: string;
+            };
+        };
+        /** RenameFixtures */
+        "RenameFixtures-Output": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rename";
+            /** Names */
+            names: {
+                [key: string]: string;
+            };
+        };
+        /** ReplaceProfiles */
+        "ReplaceProfiles-Input": {
+            /** Fixtureids */
+            fixtureIds: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "replace";
+            /** Manufacturer */
+            manufacturer: string;
+            mode: components["schemas"]["FixtureMode"];
+            /** Model */
+            model: string;
+            /** Profilerevision */
+            profileRevision: string;
+        };
+        /** ReplaceProfiles */
+        "ReplaceProfiles-Output": {
+            /** Fixtureids */
+            fixtureIds: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "replace";
+            /** Manufacturer */
+            manufacturer: string;
+            mode: components["schemas"]["FixtureMode"];
+            /** Model */
+            model: string;
+            /** Profilerevision */
+            profileRevision: string;
         };
         /** ReshapeTransform */
         ReshapeTransform: {
@@ -3369,6 +4046,34 @@ export interface components {
         Revision: {
             /** Revision */
             revision: number;
+        };
+        /** RigEdit */
+        RigEdit: {
+            /** Operations */
+            operations: (components["schemas"]["RenameFixtures-Input"] | components["schemas"]["PatchFixtures-Input"] | components["schemas"]["AutoPatchFixtures-Input"] | components["schemas"]["RemoveFixtures"] | components["schemas"]["AddFixtures-Input"] | components["schemas"]["ReplaceProfiles-Input"])[];
+            /** Revision */
+            revision: string;
+        };
+        /** RigPreview */
+        RigPreview: {
+            /** Operations */
+            operations: (components["schemas"]["RenameFixtures-Output"] | components["schemas"]["PatchFixtures-Output"] | components["schemas"]["AutoPatchFixtures-Output"] | components["schemas"]["RemoveFixtures"] | components["schemas"]["AddFixtures-Output"] | components["schemas"]["ReplaceProfiles-Output"])[];
+            /** Revision */
+            revision: string;
+            room: components["schemas"]["ShowRoom-Output"];
+        };
+        /** RigRevision */
+        RigRevision: {
+            /** Revision */
+            revision: string;
+        };
+        /** RigSnapshot */
+        RigSnapshot: {
+            /** Canundo */
+            canUndo: boolean;
+            /** Revision */
+            revision: string;
+            room: components["schemas"]["ShowRoom-Output"];
         };
         /** RoomMetadata */
         RoomMetadata: {
@@ -3573,7 +4278,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "play" | "pause" | "stop" | "seek" | "volume" | "monitor";
+            action: "play" | "pause" | "stop" | "seek" | "volume" | "monitor" | "audition";
             monitor?: components["schemas"]["Endpoint"] | null;
             /** Positionms */
             positionMs?: number | null;
@@ -3789,9 +4494,10 @@ export interface components {
              * Fixtures
              * @default []
              */
-            fixtures?: (components["schemas"]["LedsBandFixture-Input"] | components["schemas"]["MovingHeadFixture-Input"] | components["schemas"]["DeviceFixture-Input"] | components["schemas"]["VideoPanelFixture-Input"])[];
+            fixtures?: (components["schemas"]["LedsBandFixture-Input"] | components["schemas"]["MovingHeadFixture-Input"] | components["schemas"]["DeviceFixture-Input"] | components["schemas"]["VideoPanelFixture-Input"] | components["schemas"]["ProfileFixture-Input"])[];
             /** Genre */
             genre?: string | null;
+            hardwarePatch?: components["schemas"]["HardwarePatch"] | null;
             /** Id */
             id: string;
             /** Name */
@@ -3827,9 +4533,10 @@ export interface components {
              * Fixtures
              * @default []
              */
-            fixtures: (components["schemas"]["LedsBandFixture-Output"] | components["schemas"]["MovingHeadFixture-Output"] | components["schemas"]["DeviceFixture-Output"] | components["schemas"]["VideoPanelFixture-Output"])[];
+            fixtures: (components["schemas"]["LedsBandFixture-Output"] | components["schemas"]["MovingHeadFixture-Output"] | components["schemas"]["DeviceFixture-Output"] | components["schemas"]["VideoPanelFixture-Output"] | components["schemas"]["ProfileFixture-Output"])[];
             /** Genre */
             genre: string | null;
+            hardwarePatch: components["schemas"]["HardwarePatch"] | null;
             /** Id */
             id: string;
             /** Name */
@@ -3954,7 +4661,7 @@ export interface components {
             name: string;
             /** Outputs */
             outputs: {
-                [key: string]: components["schemas"]["LedsBandOutput-Input"] | components["schemas"]["MovingHeadOutput-Input"] | components["schemas"]["DeviceOutput"] | components["schemas"]["PanelOutput-Input"];
+                [key: string]: components["schemas"]["LedsBandOutput-Input"] | components["schemas"]["MovingHeadOutput-Input"] | components["schemas"]["DeviceOutput"] | components["schemas"]["PanelOutput-Input"] | components["schemas"]["ProfileFixtureOutput-Input"];
             };
             /** Roomid */
             roomId?: string | null;
@@ -3969,7 +4676,7 @@ export interface components {
             name: string;
             /** Outputs */
             outputs: {
-                [key: string]: components["schemas"]["LedsBandOutput-Output"] | components["schemas"]["MovingHeadOutput-Output"] | components["schemas"]["DeviceOutput"] | components["schemas"]["PanelOutput-Output"];
+                [key: string]: components["schemas"]["LedsBandOutput-Output"] | components["schemas"]["MovingHeadOutput-Output"] | components["schemas"]["DeviceOutput"] | components["schemas"]["PanelOutput-Output"] | components["schemas"]["ProfileFixtureOutput-Output"];
             };
             /** Roomid */
             roomId: string | null;
@@ -4706,7 +5413,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "bars" | "count-bars" | "history" | "waveform" | "track-waveform" | "segmented-array" | "rgb-timeline" | "sequence-grid" | "color" | "lights" | "trigger" | "meter" | "playlist" | "clustering" | "scatter" | "angle" | "segment-groups" | "note-circle";
+            kind: "bars" | "count-bars" | "history" | "waveform" | "track-waveform" | "segmented-array" | "rgb-timeline" | "sequence-grid" | "color" | "lights" | "trigger" | "meter" | "playlist" | "clustering" | "cluster-scatter" | "scatter" | "angle" | "segment-groups" | "note-circle";
             /** Label */
             label?: string;
             /** Open */
@@ -5099,6 +5806,306 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Revision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fixture_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntry"][];
+                };
+            };
+        };
+    };
+    output_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+        };
+    };
+    search_fixtures: {
+        parameters: {
+            query?: {
+                query?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_shared_fixture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_fixture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportFixture"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fixture_output: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureOutputStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    arm_fixture_output: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArmFixtureOutput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureOutputStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disarm_fixture_output: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureOutputStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_hardware_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HardwarePatch"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_hardware_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HardwarePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HardwarePatch"];
                 };
             };
             /** @description Validation Error */
@@ -6210,6 +7217,240 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShowSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_rig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RigEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fixture_channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+                fixtureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureDmxChannels"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_patch_sheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatchSheet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_patch_sheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchSheet"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_rig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RigEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_rig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RigRevision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigSnapshot"];
                 };
             };
             /** @description Validation Error */

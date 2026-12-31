@@ -43,6 +43,7 @@ class Sequencer:
         self.monitor_selection = None
         self.offline_monitor = None
         self.offline_analysis = None
+        self.audition_track = None
         self.offline_pipeline = PlayerOfflineAnalysis()
         self.pending_playlist = None
         self.waiting_for_offline = False
@@ -140,8 +141,19 @@ class Sequencer:
             for room_id in sorted(targets):
                 if room_id not in room_ids:
                     raise ValueError('A template references an unknown room')
-                graph = Graph.model_validate(RoomBinding(room_id).normalize(template.graph.model_dump()))
-                asset = template.model_copy(update={'graph': graph, 'id': graph_digest(graph), 'roomId': room_id, 'metadata': (template.metadata or TemplateMetadata(name=template.name)).model_copy(update={'roomId': room_id})})
+                original = template.graph.model_dump()
+                room = next(room for room in project.rooms if room.id == room_id)
+                migrated = RoomBinding.for_room(room).migrate_hardware(original)
+                graph = Graph.model_validate(RoomBinding(room_id).normalize(migrated))
+                outputs = template.outputs
+                if migrated is not original:
+                    runtime = Runtime(self.workspace.catalog, preview=True)
+                    try:
+                        runtime.load(graph.model_dump(), offline_outputs=offline_outputs)
+                        outputs = fixture_outputs(runtime)
+                    finally:
+                        runtime.close()
+                asset = template.model_copy(update={'graph': graph, 'outputs': outputs, 'id': graph_digest(graph), 'roomId': room_id, 'metadata': (template.metadata or TemplateMetadata(name=template.name)).model_copy(update={'roomId': room_id})})
                 renamed[(template.id, room_id)] = asset.id
                 templates[asset.id] = asset
         return ShowProject.model_validate(project.model_copy(update={'roomId': assigned_room, 'templates': list(templates.values()),
@@ -197,6 +209,7 @@ class Sequencer:
             self.epoch += 1
             self.waiting_for_offline = False
             self.pause()
+            self.audition_track = None
             position = 0
             self.current_music = None
         elif previous_track is not None and project.playlistRevision is not None:
@@ -218,13 +231,13 @@ class Sequencer:
         self.error = ''
         self._reconcile_rooms()
         track, local = self.locate(self.position)
-        if self.playing and (track is None or not self.offline_pipeline.ready(track) or previous_track is None
+        if self.playing and (track is None or not (self.audition_track or self.offline_pipeline.ready(track)) or previous_track is None
                              or track.id != previous_track.id or local != previous_local):
             try:
-                if track is None:
+                if track is None or self.audition_track and track.id != self.audition_track:
                     self.pause()
                 else:
-                    delay = self._play_audio(track, local)
+                    delay = self._play_audio(track, local, audition=self.audition_track is not None)
                     self.started_at = self.clock() + delay
             except (ValueError, RuntimeError) as error:
                 self.pause()
@@ -257,8 +270,11 @@ class Sequencer:
             RoomBinding(self.room_id).validate(body.graph.model_dump())
         runtime = Runtime(self.workspace.catalog, preview=True)
         try:
-            runtime.load(graph.model_dump() if body.graph is not None else graph,
-                         offline_outputs=self.offline_pipeline.plan.ports)
+            graph = graph.model_dump() if body.graph is not None else graph
+            room = next((room for room in self.project.rooms if room.id == body.roomId), None)
+            if room is not None:
+                graph = RoomBinding.for_room(room).migrate_hardware(graph)
+            runtime.load(graph, offline_outputs=self.offline_pipeline.plan.ports)
             canonical = Graph.model_validate(runtime.graph)
             outputs = fixture_outputs(runtime)
             if not outputs:
@@ -353,12 +369,12 @@ class Sequencer:
         return next(((node, 'chunk') for node in self.workspace.nodes.values()
                      if node.nodeName == 'StreamPlayer'), None)
 
-    def _sync_monitor(self, source, position, track_id=None):
+    def _sync_monitor(self, source, position, track_id=None, *, audition=False):
         if self.offline_monitor is not None and self.offline_monitor[0] == track_id:
             self.output.monitor = self.offline_monitor[2]
             self.monitor_ready = True
             return
-        selected = self._selected_monitor()
+        selected = None if audition else self._selected_monitor()
         monitor = None
         if selected is not None and selected[0].nodeName == 'MusicStems':
             node, stem = selected
@@ -387,11 +403,12 @@ class Sequencer:
             source = None
         self._sync_monitor(source, position / 1000, track.id if track else None)
 
-    def _play_audio(self, track, local):
-        self.offline_pipeline.require_ready(track)
+    def _play_audio(self, track, local, *, audition=False):
+        if not audition:
+            self.offline_pipeline.require_ready(track)
         self.music.request(track, retry=True)
         source = self.music.source(track)
-        self._sync_monitor(source, local / 1000, track.id)
+        self._sync_monitor(source, local / 1000, track.id, audition=audition)
         delay = 0.0
         if not self.workspace.preview:
             for player in self.workspace.players.values():
@@ -428,13 +445,14 @@ class Sequencer:
             self.waiting_for_offline = False
             self.pause()
             if body.action == 'stop':
+                self.audition_track = None
                 self.position = 0
                 self.current_music = None
                 self.epoch += 1
                 self.tick(discontinuity=True)
         else:
             position = self.current_position()
-            if body.action == 'seek':
+            if body.action == 'seek' or body.action == 'audition' and body.positionMs is not None:
                 if body.positionMs is None or body.positionMs > self.duration:
                     raise ValueError('Seek position must fit within the playlist')
                 position = body.positionMs
@@ -442,24 +460,29 @@ class Sequencer:
             if body.action == 'play' and position >= self.duration:
                 position = 0
             track, local = self.locate(position)
-            resume = body.action == 'play' or self.playing
+            audition = body.action == 'audition' or body.action == 'seek' and self.audition_track is not None
+            resume = body.action in {'play', 'audition'} or self.playing
             delay = 0.0
             waiting = False
+            if body.action == 'seek' and audition and (track is None or track.id != self.audition_track):
+                self.output.stop()
+                resume = audition = False
             if resume:
                 if track is None:
                     raise ValueError('Add music to the show before playing')
                 offline = self.offline_pipeline
-                if body.action == 'seek' and not offline.ready(track):
+                if body.action == 'seek' and not audition and not offline.ready(track):
                     self.output.stop()
                     resume = False
                     error = offline.plan.error or offline.errors.get(track.id)
                     waiting = not error
                     self.error = error or 'Waiting for offline analysis'
                 else:
-                    delay = self._play_audio(track, local)
+                    delay = self._play_audio(track, local, audition=audition)
+            self.audition_track = track.id if audition else None
             self.waiting_for_offline = waiting
             self.position, self.started_at, self.playing = position, self.clock() + delay, resume
-            self.tick(discontinuity=body.action == 'seek')
+            self.tick(discontinuity=body.action in {'seek', 'audition'})
         return self.snapshot()
 
     def prepare_offline(self):
@@ -496,7 +519,7 @@ class Sequencer:
                     self.error = ''
                 except (ValueError, RuntimeError) as error:
                     self.error = str(error)
-        if self.playing and track is None:
+        if self.playing and (track is None or self.audition_track is not None and track.id != self.audition_track):
             self.pause()
             self.current_music = None
         if self.playing and track is not None and self.current_music != track.id:
@@ -512,13 +535,14 @@ class Sequencer:
                 except (ValueError, RuntimeError) as error:
                     self.pause()
                     self.error = str(error)
-        track_ready = track is not None and offline.ready(track)
+        audition = self.audition_track is not None
+        track_ready = not audition and track is not None and offline.ready(track)
         offline_results = offline.outputs(track if track_ready else None)
         try:
             source = self.music.source(track) if track_ready else self.music.silence
         except ValueError:
             source = self.music.silence
-        self._sync_monitor(source, local / 1000, track.id if track else None)
+        self._sync_monitor(source, local / 1000, track.id if track else None, audition=audition)
         if self.workspace.uses_player(self.room_id, self.player_id):
             hop = analysis_hop(self.workspace)
             block = (track.id if track_ready else None, int(local / hop))
@@ -567,7 +591,7 @@ class Sequencer:
             playback.tick(source, local / 1000, track.id if track_ready else None, offline_results)
         if changed:
             self.epoch += 1
-        if self.playing:
+        if self.playing and not audition:
             self._prefetch(position, assets)
             if offline.plan.ports is None and not offline.queued:
                 offset = 0
@@ -598,7 +622,7 @@ class Sequencer:
     def transport(self):
         position = self.current_position()
         track, _ = self.locate(position)
-        selected = self._selected_monitor()
+        selected = self._selected_monitor() if self.audition_track is None else None
         monitor = None if selected is None else {
             'nodeId': selected[0].name(), 'element': selected[1],
             'ready': selected[0].nodeName == 'StreamPlayer' or self.monitor_ready,

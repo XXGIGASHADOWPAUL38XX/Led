@@ -2,6 +2,12 @@
 from copy import deepcopy
 from dataclasses import dataclass
 from backend.nodes.online.visual.fixture_group_node import FixtureGroupNode
+from backend.nodes.online.visual.fixture_node import FixtureNode
+
+LEGACY_HARDWARE = {
+    "MovingHeadBeam", "MovingHeadSpot", "MovingHeadWash", "LaserProjector", "PrismLaser",
+    "RoomStrobe", "RoomHazer", "SolIBlinder",
+}
 
 
 @dataclass(frozen=True)
@@ -89,7 +95,25 @@ class RoomBinding:
             'position': sources[0].get('position', [0, 0]) if sources else [0, 0], 'parameters': {}})
         return self.project_fixtures(graph, retired)
 
+    def migrate_hardware(self, graph):
+        """Replace only hardware nodes already present in a saved room graph."""
+        fixtures = self.fixture_specs()
+        replacement = {}
+        for node in graph['nodes']:
+            target = fixtures.get(node['id'])
+            if target is not None and target['type'] == FixtureNode.nodeName and node['type'] in LEGACY_HARDWARE | {FixtureNode.nodeName}:
+                next_spec = {**target, 'position': node.get('position', [0, 0])}
+                if node != next_spec:
+                    replacement[node['id']] = next_spec
+        if not replacement:
+            return graph
+        changed_group = self.changed_wired_group(graph)
+        if changed_group:
+            raise ValueError(f'Fixture group {self.fixture_name(changed_group)} has cables for a different control layout.')
+        return {**graph, 'nodes': [replacement.get(node['id'], node) for node in graph['nodes']]}
+
     def project_fixtures(self, graph, retired=()):
+        graph = self.migrate_hardware(graph)
         changed_group = self.changed_wired_group(graph)
         if changed_group is not None:
             name = self.fixture_name(changed_group) or changed_group

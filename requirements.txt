@@ -34,3 +34,6 @@ msgpack>=1
 # HTTP API tests and the Supabase backend client
 httpx==0.28.1
 truststore==0.10.5
+
+# Import manufacturer fixture profiles.
+pygdtf==1.4.5

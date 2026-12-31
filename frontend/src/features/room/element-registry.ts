@@ -5,16 +5,20 @@ import { LedsBandElement } from "./elements/main/leds-band-element";
 import {
   DeviceFixtureElement,
   OpticalFixtureElement,
+  ProfileFixtureElement,
   ScenicRoomElement,
   VideoPanelElement,
-  type DeviceFixture,
-  type OpticalFixture,
   type Scenery,
 } from "./elements/main/fixture-elements";
 import { LedCountField } from "./editor/leds-band-editor";
 
 export type RoomSceneElement =
-  LedsBandElement | OpticalFixtureElement | DeviceFixtureElement | VideoPanelElement | ScenicRoomElement;
+  | LedsBandElement
+  | OpticalFixtureElement
+  | DeviceFixtureElement
+  | VideoPanelElement
+  | ScenicRoomElement
+  | ProfileFixtureElement;
 
 type ElementOption = CreationOption & {
   description: string;
@@ -53,25 +57,6 @@ function fixtureOption(
   };
 }
 
-function opticalOption(kind: OpticalFixture["kind"], title: string, width: number) {
-  return fixtureOption(kind, title, "Position and aim a fixture with live dimmer and color inputs.", (_, index) => ({
-    kind,
-    position: [((index % 7) - 3) * 1.2, 3.5, -6],
-    rotation: [0, 0, 0],
-    beamWidth: width,
-    intensity: 1,
-  }));
-}
-
-function deviceOption(kind: DeviceFixture["kind"], title: string, description: string) {
-  return fixtureOption(kind, title, description, () => ({
-    kind,
-    position: [0, 2.5, -6],
-    rotation: [0, 0, 0],
-    intensity: 1,
-  }));
-}
-
 function scenicOption(
   kind: Scenery["kind"],
   title: string,
@@ -108,18 +93,6 @@ export const roomElementOptions = [
     }),
     LedCountField,
   ),
-  opticalOption("moving_head_beam", "Moving-head beam", 5),
-  opticalOption("moving_head_spot", "Moving-head spot", 15),
-  opticalOption("moving_head_wash", "Moving-head wash", 44),
-  opticalOption("laser_projector", "Laser projector", 0.4),
-  opticalOption("lightwave_prism_60w", "Lightwave Prism 60 W", 0.25),
-  deviceOption("strobe", "LED strobe", "Flash or illuminate steadily using rate, dimmer and color inputs."),
-  deviceOption("hazer", "Hazer", "Control the density of visible light shafts in the room."),
-  deviceOption(
-    "elation_sol_i_blinder",
-    "Elation SŌL I Blinder",
-    "Single-cell RGBLAW blinder in Extended 21-channel DMX mode.",
-  ),
   fixtureOption("led_video_panel", "LED video panel", "Display a streamed RGB image.", () => ({
     kind: "led_video_panel",
     position: [0, 2.8, -8],
@@ -142,6 +115,8 @@ export function roomSceneElements(room: ShowRoom | undefined): RoomSceneElement[
   if (!room) return [];
   const fixtures = room.fixtures.map((fixture) => {
     switch (fixture.kind) {
+      case "gdtf":
+        return new ProfileFixtureElement(room.id, fixture);
       case "leds_band":
         return LedsBandElement.fromFixture(room.id, fixture);
       case "led_video_panel":

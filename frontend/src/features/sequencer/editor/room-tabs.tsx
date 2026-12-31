@@ -180,6 +180,7 @@ export function RoomTabs() {
                 fixtureGroups: [],
                 scenery: [],
                 previewLighting: false,
+                hardwarePatch: null,
               });
               setAdding(false);
               navigate(`/player#${id}`);

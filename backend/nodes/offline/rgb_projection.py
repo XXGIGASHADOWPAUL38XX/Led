@@ -26,7 +26,7 @@ class OfflinePCA(CNode, AudioUpdatable):
     # Keep the saved node type and RGB port stable for existing graphs.
     nodeName = 'OfflineRgbProjection'
     map_compatible = False
-    playback_sources = {'data': 'profiles', 'scores': 'data'}
+    playback_sources = dict.fromkeys(('data', 'scores'), 'profiles')
     ui = {
         'title': 'PCA',
         'description': 'Project feature rows onto the three directions with the most variance.',

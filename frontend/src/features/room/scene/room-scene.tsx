@@ -12,7 +12,7 @@ import { RoomSurfacesScene } from "./room-surfaces-scene";
 
 /** Venue dimensions and band placement are in metres. */
 export function RoomScene() {
-  const { elements, environment, auditorium: indoorLayout } = useRoom();
+  const { elements, environment, auditorium: indoorLayout, locatedFixture } = useRoom();
   const outdoor = environment === "outdoor";
   const auditorium = outdoor ? null : indoorLayout;
   const stage = elements.find((element) => element.family === "scenery" && element.kind === "stage_deck");
@@ -51,8 +51,11 @@ export function RoomScene() {
   const maxPolarAngle = auditorium
     ? Math.PI / 2 + Math.asin(Math.min(1, (auditoriumTargetHeight - minOrbitHeight) / auditorium.depth))
     : Math.PI / 2 - 0.05;
-  const fogRange = outdoor ? [50 * viewScale, 130 * viewScale] :
-    auditorium ? [auditorium.depth * 0.75, auditorium.depth * 1.75] : [18, 45];
+  const fogRange = outdoor
+    ? [50 * viewScale, 130 * viewScale]
+    : auditorium
+      ? [auditorium.depth * 0.75, auditorium.depth * 1.75]
+      : [18, 45];
 
   return (
     <RoomLightingProvider surfaces={layout}>
@@ -90,6 +93,12 @@ export function RoomScene() {
       )}
       {prismLasers.length > 0 && <PrismLaserBatch elements={prismLasers} />}
       {blinders.length > 0 && <SolIBlinderBatch elements={blinders} />}
+      {locatedFixture && (
+        <mesh position={locatedFixture}>
+          <sphereGeometry args={[0.5, 16, 16]} />
+          <meshBasicMaterial color="#a78bfa" wireframe depthTest={false} transparent opacity={0.75} />
+        </mesh>
+      )}
       <OrbitControls
         makeDefault
         target={
@@ -102,7 +111,7 @@ export function RoomScene() {
                 : [0, 1.5, -2]
         }
         minDistance={4}
-        maxDistance={outdoor ? 100 * viewScale : auditorium?.depth ?? 40}
+        maxDistance={outdoor ? 100 * viewScale : (auditorium?.depth ?? 40)}
         maxPolarAngle={maxPolarAngle}
         enableDamping={false}
       />

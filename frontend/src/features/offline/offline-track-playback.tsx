@@ -5,6 +5,7 @@ import { trackOffsets } from "@/features/sequencer/models/schedule";
 import { ShowSeekControl, type SeekRange } from "@/features/sequencer/playback/show-seek-control";
 import {
   useRoomPlayback,
+  useReadyTracks,
   useShowProject,
   useShowStatus,
   useShowTransport,
@@ -51,11 +52,10 @@ export function OfflineTrackPlayback({ roomId, trackId }: OfflineTrackSelection)
   const project = useShowProject();
   const status = useShowStatus();
   const transport = useShowTransport();
+  const ready = useReadyTracks();
   const range = store.roomId === roomId ? seekRange(project, trackId) : undefined;
   const active = transport?.occurrenceId === trackId;
   const playing = active && transport?.playing;
-  const analysis = transport?.offlineTracks?.[trackId];
-  const playBlocked = Boolean(transport?.offlineError || (analysis && analysis.state !== "ready"));
 
   async function toggle() {
     if (!range) return;
@@ -63,8 +63,7 @@ export function OfflineTrackPlayback({ roomId, trackId }: OfflineTrackSelection)
       await store.control("pause");
       return;
     }
-    if (!active && !(await store.control("seek", { positionMs: range.startMs }))) return;
-    if (!store.transport?.playing) await store.control("play");
+    await store.control("audition", active ? {} : { positionMs: range.startMs });
   }
 
   if (!range) return null;
@@ -72,7 +71,7 @@ export function OfflineTrackPlayback({ roomId, trackId }: OfflineTrackSelection)
     <section aria-label="Track playback" className="flex min-w-64 flex-1 items-center gap-2">
       <IconButton
         label={playing ? "Pause selected track" : "Play selected track"}
-        disabled={status.disabled || (!playing && playBlocked)}
+        disabled={status.disabled || (!playing && !ready.includes(trackId))}
         onClick={() => void toggle()}
       >
         {playing ? <Pause /> : <Play />}

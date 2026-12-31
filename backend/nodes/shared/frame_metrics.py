@@ -82,5 +82,5 @@ def entropy(amplitudes):
     return -(probability * np.log2(probability + 1e-12)).sum(axis=-1) / np.log2(bins)
 
 
-def fft_magnitudes(frames, window):
-    return np.abs(np.fft.rfft(frames * window, axis=-1)).mean(axis=-2)
+def fft_magnitudes(frames, window, fft_size):
+    return np.abs(np.fft.rfft(frames * window, n=fft_size, axis=-1)).mean(axis=-2)

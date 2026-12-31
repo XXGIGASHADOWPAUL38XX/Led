@@ -75,8 +75,8 @@ def transform_timing(timing, shape, step, output):
 
 
 class ViewTiming:
-    def __init__(self, nodes, runtime, graph, duration_ms, uniform):
-        self.uniform = uniform
+    def __init__(self, nodes, runtime, graph, duration_ms):
+        self.uniform = {}
         self.indexed = {}
         self.relays = {}
         self.stacks = {}
@@ -89,6 +89,10 @@ class ViewTiming:
                         else node.stream_element(name) for node in nodes
                         for name, metadata in node.pending_terminals.items() if metadata.get('untimed')}
         for node in nodes:
+            for output, (hop, origin) in node.playback_grids.items():
+                hop_ms = node.stream_element(hop).value.item()
+                origin_ms = node.stream_element(origin).value.item() if origin else 0
+                self.uniform[self._output(node, output)] = TimeAxis(0, hop_ms, origin_ms)
             for output, input_ in node.playback_sources.items():
                 self.relays[self._output(node, output)] = node.stream_element(input_)
             if node.nodeName == 'Stack':

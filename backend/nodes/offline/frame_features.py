@@ -1,18 +1,14 @@
 """Offline versions of the per-frame feature nodes."""
 import numpy as np
-from scipy.signal import get_window
 
+from config import FFT_SIZE
 from backend.components.elements.parameters import DataElement, Parameter
 from backend.nodes.shared import frame_metrics
+from backend.nodes.shared.amplitude_spectrum import (
+    DEFAULT_WEIGHTING, FFT_BINS, LEVEL, MAGNITUDE, SPECTRUM_FIELDS, SpectrumControls, read_rate,
+)
 from backend.overrides.CNode import CNode
 from backend.updatable.updatable import AudioUpdatable
-
-
-def read_rate(value):
-    rate = np.asarray(value)
-    if rate.size != 1 or not np.isfinite(rate).all() or rate.item() < 1:
-        raise ValueError('Sample rate must be a positive number')
-    return int(rate.item())
 
 
 def frames_view(audio, length, stride):
@@ -28,6 +24,7 @@ def padded_frames(audio, length, stride):
 
 class OfflineBuffer(CNode):
     nodeName = 'OfflineBuffer'
+    playback_grids = {'data': ('frame_ms', None)}
     ui = {
         'title': 'Buffer', 'description': 'Frame the entire track on one analysis grid.',
         'category': 'offline', 'fields': [
@@ -62,35 +59,46 @@ def frame_batches(length):
     return (slice(first, min(first + 128, length)) for first in range(0, length, 128))
 
 
-class OfflineAmplitudes(CNode, AudioUpdatable):
-    nodeName = 'OfflineAmplitudes'
+class OfflineAmplitudes(SpectrumControls, CNode, AudioUpdatable):
+    nodeName = 'OfflineAmplitudeSpectrum'
+    legacy_names = ('OfflineAmplitudes',)
     playback_sources = {'data': 'buffer'}
     ui = {
-        'title': 'Amplitudes', 'description': 'Compute linear FFT magnitudes for each frame.',
-        'category': 'offline', 'fields': [
-            {'name': 'buffer', 'control': 'port'},
-            {'name': 'sample_rate', 'control': 'port', 'unit': 'Hz'},
-        ], 'views': [
+        'title': 'Amplitudes', 'description': 'Measure the frequency spectrum of every audio frame.',
+        'category': 'offline', 'fields': SPECTRUM_FIELDS, 'views': [
             {'kind': 'bars', 'data': 'data', 'label': 'Amplitudes', 'frameAxis': 0},
             {'kind': 'bars', 'data': 'frequencies', 'label': 'Frequencies', 'unit': 'Hz'},
         ],
     }
 
-    def __init__(self, buffer=None, sample_rate=None, alias=None):
+    def __init__(
+        self, buffer=None, min_frequency=None, max_frequency=None, fft_size=FFT_SIZE, freq_bins=None,
+        powering=DEFAULT_WEIGHTING, alias=None, mode=FFT_BINS, output_scale=LEVEL, sample_rate=None,
+    ):
         super().__init__(self.nodeName, {'buffer': {'io': 'in', 'adaptiveShape': True}, 'sample_rate': {'io': 'in'},
-                                        'data': {'io': 'out'}, 'frequencies': {'io': 'out'}}, alias=alias)
-        self.buffer = DataElement(self, 'buffer', np.zeros((1, 2, 1024)) if buffer is None else buffer)
-        self.sample_rate = DataElement(self, 'sample_rate', np.array([44100]) if sample_rate is None else sample_rate)
+                                        'frequencies': {'io': 'out'}, 'data': {'io': 'out'}}, alias=alias)
+        self.buffer = DataElement(self, 'buffer', np.zeros((1, 2, fft_size)) if buffer is None else buffer)
         frames = np.asarray(self.buffer.value)
         if frames.ndim != 3 or not all(frames.shape):
             raise ValueError('Connect Buffer frames')
-        self.window = get_window('hann', frames.shape[-1], fftbins=False)
-        self.frequencies = DataElement(self, 'frequencies', np.fft.rfftfreq(frames.shape[-1], 1 / read_rate(self.sample_rate.value)))
-        self.data = DataElement(self, 'data', np.zeros((len(frames), len(self.frequencies.value)), dtype=np.float32))
+        self.init_spectrum_input(frames.shape[-1], sample_rate)
+        self.fft_size.editable = False
+        self.init_spectrum_controls(self.fft_size.value, self.resolved_rate, mode, output_scale,
+                                    min_frequency, max_frequency, freq_bins, powering)
+        self.frequencies = DataElement(self, 'frequencies', self.bins.frequencies)
+        self.data = DataElement(self, 'data', np.zeros((len(frames), len(self.bins.frequencies)), dtype=np.float32))
+
+    @classmethod
+    def migrate_graph(cls, node, graph):
+        super().migrate_graph(node, graph)
+        if node['type'] == 'OfflineAmplitudes':
+            parameters = node.setdefault('parameters', {})
+            parameters.setdefault('output_scale', MAGNITUDE)
+            parameters.setdefault('sample_rate', [44100])
 
     def c_update(self):
         for batch in frame_batches(len(self.data.value)):
-            self.data.value[batch] = frame_metrics.fft_magnitudes(self.buffer.value[batch], self.window)
+            self.data.value[batch] = self.process_spectrum(self.buffer.value[batch])
 
 
 class OfflineFeature(CNode, AudioUpdatable):

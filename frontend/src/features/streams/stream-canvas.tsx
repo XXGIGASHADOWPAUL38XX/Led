@@ -1,14 +1,17 @@
 import { useContext, useEffect, useEffectEvent, useRef } from "react";
 import { useBackend } from "@/api/backend-context";
+import type { ArrayValue } from "@/api/protocol";
 import type { ViewSettings } from "@/api/template";
 import type { ViewDefinition } from "../nodes/definition";
 import { drawStream, samples } from "./canvas-renderer";
 import { drawClustering } from "./clustering-renderer";
-import { drawScatter } from "./scatter-renderer";
+import { drawClusterScatter, drawScatter } from "./scatter-renderer";
 import { drawSegments } from "./segment-renderer";
 import { drawAngle } from "./angle-renderer";
 import { ScatterTrail } from "./scatter-trail";
 import { MapStreamScope, mapStreamPort } from "./map-stream-scope";
+import type { PlaybackTiming, TrackClock } from "./offline-port-data";
+import { useOfflinePlaybackIndex } from "./use-offline-playback-index";
 
 /** Frame notifications only schedule a draw; React handles configuration changes. */
 export function StreamCanvas({
@@ -20,6 +23,9 @@ export function StreamCanvas({
   dimensions,
   seriesCount,
   seriesOffset,
+  offlinePoints,
+  playbackClock,
+  playbackTiming,
 }: {
   nodeId: string;
   view: ViewDefinition;
@@ -29,6 +35,9 @@ export function StreamCanvas({
   dimensions?: number;
   seriesCount: number;
   seriesOffset: number;
+  offlinePoints?: ArrayValue;
+  playbackClock?: TrackClock;
+  playbackTiming?: PlaybackTiming;
 }) {
   const backend = useBackend();
   const scope = useContext(MapStreamScope);
@@ -43,7 +52,14 @@ export function StreamCanvas({
   const data = port(view.data);
   const colors = port(view.colors);
   const status = port(view.status);
+  const isOffline = offlinePoints !== undefined;
+  const playbackIndex = useOfflinePlaybackIndex(playbackClock, playbackTiming);
+  const activePoint = playbackIndex === null ? null : Math.floor(playbackIndex);
   const drawFrame = useEffectEvent((ctx: CanvasRenderingContext2D, width: number, height: number) => {
+    if (offlinePoints) {
+      drawClusterScatter(ctx, width, height, offlinePoints, camera.current, activePoint);
+      return;
+    }
     const value = backend.array(streamNode, data!);
     if (view.kind === "clustering") drawClustering(ctx, width, height, value, clusteringAxes);
     else if (view.kind === "segment-groups" || view.kind === "note-circle")
@@ -81,6 +97,7 @@ export function StreamCanvas({
       );
   });
   const updateFrame = useEffectEvent(() => {
+    if (isOffline) return;
     const value = backend.array(streamNode, data!);
     if (view.kind === "scatter") {
       const ready = backend.array(streamNode, status!);
@@ -160,9 +177,11 @@ export function StreamCanvas({
       if (entry.isIntersecting === visible) return;
       visible = entry.isIntersecting;
       if (visible) {
-        subscriptions = [backend.watchArray(streamNode, data!, update)];
-        if (colors && colors !== data) subscriptions.push(backend.watchArray(streamNode, colors, schedule));
-        if (status && status !== data) subscriptions.push(backend.watchArray(streamNode, status, update));
+        if (!isOffline) {
+          subscriptions = [backend.watchArray(streamNode, data!, update)];
+          if (colors && colors !== data) subscriptions.push(backend.watchArray(streamNode, colors, schedule));
+          if (status && status !== data) subscriptions.push(backend.watchArray(streamNode, status, update));
+        }
         update();
       } else {
         unsubscribe();
@@ -185,16 +204,16 @@ export function StreamCanvas({
       element.removeEventListener("lostpointercapture", up);
       if (drag && element.hasPointerCapture(drag.id)) element.releasePointerCapture(drag.id);
     };
-  }, [backend, streamNode, data, colors, status, dimensions]);
+  }, [backend, streamNode, data, colors, status, dimensions, isOffline]);
   useEffect(() => {
     redraw.current?.();
-  }, [view, settings, clusteringAxes]);
+  }, [view, settings, clusteringAxes, offlinePoints, activePoint]);
   return (
     <canvas
       ref={canvas}
       role="img"
       aria-label={title}
-      className={`block w-full ${dimensions === 3 ? "cursor-grab touch-none active:cursor-grabbing" : ""} ${["clustering", "scatter", "angle", "segment-groups", "note-circle"].includes(view.kind) ? "aspect-square" : view.kind === "color" ? "h-14" : view.kind === "trigger" ? "h-10" : "h-36"}`}
+      className={`block w-full ${dimensions === 3 ? "cursor-grab touch-none active:cursor-grabbing" : ""} ${["clustering", "cluster-scatter", "scatter", "angle", "segment-groups", "note-circle"].includes(view.kind) ? "aspect-square" : view.kind === "color" ? "h-14" : view.kind === "trigger" ? "h-10" : "h-36"}`}
     />
   );
 }

@@ -1,5 +1,9 @@
 from typing import Annotated, Any, ClassVar, Literal
 from pydantic import ConfigDict, Field, field_validator, model_validator
+
+from backend.dmx.patch import HardwarePatch
+from backend.fixtures.profile import FixtureMode
+from backend.nodes.online.visual.fixture_node import FixtureNode
 from backend.nodes.online.visual.moving_head_beam_node import MovingHeadBeamNode
 from backend.nodes.online.visual.fixture_group_node import GROUP_MEMBER_LIMIT
 from backend.components.elements.parameters import validate_shape
@@ -84,7 +88,15 @@ class PanelOutput(ShowModel):
     columns: PanelResolution
 
 
-FixtureOutput = Annotated[LedsBandOutput | MovingHeadOutput | DeviceOutput | PanelOutput, Field(discriminator='kind')]
+class ProfileFixtureOutput(ShowModel):
+    kind: Literal['gdtf'] = 'gdtf'
+    shapes: dict[str, tuple[int, ...]]
+
+
+FixtureOutput = Annotated[
+    LedsBandOutput | MovingHeadOutput | DeviceOutput | PanelOutput | ProfileFixtureOutput,
+    Field(discriminator='kind'),
+]
 
 OPTICAL_NODES = {node.fixture_kind: node for node in
                  (MovingHeadBeamNode, MovingHeadSpotNode, MovingHeadWashNode, LaserProjectorNode, PrismLaserNode)}
@@ -172,7 +184,32 @@ class VideoPanelFixture(RoomFixture):
         return PanelOutput(rows=self.rows, columns=self.columns)
 
 
-ShowFixture = LedsBandFixture | MovingHeadFixture | DeviceFixture | VideoPanelFixture
+class ProfileFixture(RoomFixture):
+    kind: Literal['gdtf'] = 'gdtf'
+    node_type: ClassVar[str] = FixtureNode.nodeName
+    manufacturer: str
+    model: str
+    profileRevision: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')]
+    mode: FixtureMode
+    rotation: Point = [0, 0, 0]
+
+    def node_parameters(self):
+        return {
+            'controls': [control.model_dump() for control in self.mode.controls],
+            'positions': [[axis] for axis in self.position],
+        }
+
+    def signal_shapes(self):
+        return {control.id: (len(control.default),) for control in self.mode.controls}
+
+    def control_layout(self):
+        return {control.id: (control.unit, len(control.default)) for control in self.mode.controls}
+
+    def output(self):
+        return ProfileFixtureOutput(shapes=self.signal_shapes())
+
+
+ShowFixture = LedsBandFixture | MovingHeadFixture | DeviceFixture | VideoPanelFixture | ProfileFixture
 
 
 class ScenicElement(RoomFixture):
@@ -214,6 +251,7 @@ class ShowRoom(ShowModel):
     environment: Literal['indoor', 'outdoor'] = 'indoor'
     auditorium: AuditoriumLayout | None = None
     fixtureGroups: list[FixtureGroup] = []
+    hardwarePatch: HardwarePatch | None = None
     scenery: list[ScenicElement] = []
     previewLighting: bool = False
 
@@ -233,8 +271,11 @@ class ShowRoom(ShowModel):
                 raise ValueError('A fixture can only belong to one group')
             first = fixtures[group.fixtureIds[0]]
             shapes = first.signal_shapes()
-            if any(fixtures[member].kind != first.kind or fixtures[member].signal_shapes() != shapes for member in ids):
-                raise ValueError(f'{group.name} requires fixtures of the same type and input shape')
+            members = [fixtures[member] for member in ids]
+            if any(fixture.kind != first.kind or fixture.signal_shapes() != shapes for fixture in members):
+                raise ValueError(f'{group.name} requires compatible fixture controls')
+            if first.kind == 'gdtf' and any(fixture.control_layout() != first.control_layout() for fixture in members):
+                raise ValueError(f'{group.name} requires matching fixture control units')
             for shape in shapes.values():
                 validate_shape((*shape, len(ids)))
             assigned.update(ids)
@@ -465,7 +506,7 @@ class ShowPlaylistImport(ShowModel):
     playerNodeId: str
 
 class ShowControl(ShowModel):
-    action: Literal['play', 'pause', 'stop', 'seek', 'volume', 'monitor']
+    action: Literal['play', 'pause', 'stop', 'seek', 'volume', 'monitor', 'audition']
     monitor: Endpoint | None = None
     positionMs: Annotated[Finite, Field(ge=0)] | None = None
     volume: Annotated[Finite, Field(ge=0, le=1)] | None = None

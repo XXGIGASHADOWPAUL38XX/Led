@@ -11,6 +11,7 @@ class CNode:
     output_shapes = {}
     output_sizes = {}
     playback_sources = {}
+    playback_grids = {}
     legacy_names = ()
     workspace_side = None
     room_only = False

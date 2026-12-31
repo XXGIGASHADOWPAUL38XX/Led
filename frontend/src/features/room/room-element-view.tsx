@@ -5,6 +5,7 @@ import { PlacedElementEditor } from "./editor/placed-element-editor";
 import { DeviceFixtureScene } from "./scene/device-fixture-scene";
 import { LedsBandScene } from "./scene/leds-band-scene";
 import { MovingHeadBeamScene } from "./scene/moving-head-beam-scene";
+import { ProfileFixtureScene } from "./scene/profile-fixture-scene";
 import { ScenicRoomScene } from "./scene/scenic-room-scene";
 import { VideoPanelScene } from "./scene/video-panel-scene";
 
@@ -18,6 +19,8 @@ export function RoomElementView({ element, view }: { element: RoomSceneElement; 
       return view === "Editor" ? <PlacedElementEditor element={element} /> : <DeviceFixtureScene element={element} />;
     case "video":
       return view === "Editor" ? <PlacedElementEditor element={element} /> : <VideoPanelScene element={element} />;
+    case "profile":
+      return view === "Editor" ? <PlacedElementEditor element={element} /> : <ProfileFixtureScene element={element} />;
     case "scenery":
       return view === "Editor" ? <PlacedElementEditor element={element} /> : <ScenicRoomScene element={element} />;
   }

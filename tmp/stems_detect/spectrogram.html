@@ -1,0 +1,232 @@
+<div id="fft-spectrogram" style="color-scheme:light dark">
+  <audio controls preload="metadata" style="width:100%" aria-label="Track excerpt"
+    src="data:audio/wav;base64,__WAVE__"></audio>
+  <div data-groups aria-label="Curve groups" style="display:flex; flex-wrap:wrap; gap:6px; margin:8px 0"></div>
+  <output style="display:block; font-variant-numeric:tabular-nums; margin:4px 0 8px"></output>
+  <h3 style="margin:16px 0 8px; font-size:1rem">Spectrogram</h3>
+  <div style="position:relative; margin-left:64px">
+    <canvas data-spectrum width="1600" height="300" role="img" aria-label="Spectrogram and fitted group curves"
+      style="display:block; width:100%; height:240px; background:#110e21; cursor:crosshair"></canvas>
+    <div data-playhead aria-hidden="true"></div>
+    <div data-bins style="position:absolute; inset:0 auto 0 -64px; width:58px; font-size:11px"></div>
+  </div>
+  <h3 style="margin:16px 0 8px; font-size:1rem">Sequencer</h3>
+  <div data-sequencer style="display:grid; grid-template-columns:64px minmax(0, 1fr)" hidden>
+    <div data-lanes></div>
+    <div style="position:relative">
+      <canvas data-sequence width="1600" role="img" aria-label="Curve group occurrences over time"
+        style="display:block; width:100%; background:#171423; cursor:crosshair"></canvas>
+      <div data-playhead aria-hidden="true"></div>
+    </div>
+  </div>
+  <small data-no-groups hidden>No curve groups to display.</small>
+  <div style="margin-left:64px; margin-top:6px">
+    <input data-timeline-scroll type="range" min="0" step="any" aria-label="Scroll timeline"
+      style="display:block; width:100%; margin:0; accent-color:#a78bfa">
+    <small>Wheel or pinch to zoom · Shift-wheel or horizontal scroll to pan</small>
+  </div>
+</div>
+<style>
+  #fft-spectrogram [hidden] { display:none !important }
+  #fft-spectrogram [data-playhead] {
+    position:absolute; inset:0 auto 0 0; width:2px; background:#22c55e; pointer-events:none;
+  }
+  #fft-spectrogram [data-lane] {
+    display:flex; align-items:center; justify-content:flex-end; padding-right:6px; font-size:11px;
+  }
+  #fft-spectrogram [data-group] {
+    display:grid; place-items:center; width:24px; height:24px; font-size:11px;
+    border:1px solid var(--group-color); border-radius:4px;
+  }
+  #fft-spectrogram [data-group][data-active] { background:var(--group-color); color:#171520 }
+</style>
+<script>
+(() => {
+  const graph = __GRAPH__;
+  const root = document.getElementById("fft-spectrogram");
+  const player = root.querySelector("audio");
+  const spectrum = root.querySelector("[data-spectrum]");
+  const sequence = root.querySelector("[data-sequence]");
+  const scrollbar = root.querySelector("[data-timeline-scroll]");
+  const playheads = root.querySelectorAll("[data-playhead]");
+  const clock = root.querySelector("output");
+  const labels = root.querySelector("[data-bins]");
+  const palette = ["#fbbf24", "#67e8f9", "#f0abfc", "#a3e635", "#fb923c", "#c4b5fd", "#fda4af", "#86efac"];
+  const groupColor = (index) => index < 0 ? "#64748b" : palette[index] ?? `hsl(${index * 137.508 % 360} 80% 68%)`;
+  const groups = Array.from({ length: Math.max(-1, ...graph.curveGroups) + 1 }, (_, index) => {
+    const indicator = document.createElement("span");
+    indicator.dataset.group = index;
+    indicator.textContent = index + 1;
+    indicator.title = "Curve group " + (index + 1);
+    indicator.style.setProperty("--group-color", groupColor(index));
+    root.querySelector("[data-groups]").append(indicator);
+    return { indicator, intervals: [] };
+  });
+  const tracks = graph.curves.map((curve, index) => {
+    const times = curve.map(([time]) => time);
+    const start = Math.min(...times) - graph.frameStep / 2;
+    const end = Math.max(...times) + graph.frameStep / 2;
+    const group = graph.curveGroups[index];
+    if (group >= 0) groups[group].intervals.push([start, end]);
+    return { curve, start, end, group };
+  });
+  const rowHeight = 18;
+  const lanes = root.querySelector("[data-lanes]");
+  groups.forEach(({ intervals }, index) => {
+    const lane = document.createElement("span");
+    lane.dataset.lane = index;
+    lane.textContent = "Group " + (index + 1);
+    lane.title = intervals.length + " hits";
+    lane.style.height = rowHeight + "px";
+    lanes.append(lane);
+  });
+  sequence.height = groups.length * rowHeight;
+  sequence.style.height = sequence.height + "px";
+  root.querySelector("[data-sequencer]").hidden = !groups.length;
+  root.querySelector("[data-no-groups]").hidden = !!groups.length;
+  const grid = sequence.getContext("2d");
+  const heat = spectrum.getContext("2d");
+  heat.imageSmoothingEnabled = false;
+  heat.lineWidth = 2;
+  const levels = atob(graph.spectrogram);
+  const raster = document.createElement("canvas");
+  raster.width = levels.length / graph.bins;
+  raster.height = graph.bins;
+  const rasterContext = raster.getContext("2d");
+  const pixels = rasterContext.createImageData(raster.width, raster.height);
+  for (let index = 0; index < levels.length; index += 1) {
+    const level = levels.charCodeAt(index) / 255;
+    pixels.data.set([17 + 238 * level ** 1.8, 14 + 201 * level ** 2.5, 33 + 145 * level, 255], index * 4);
+  }
+  rasterContext.putImageData(pixels, 0, 0);
+  const y = (bin) => 1 - (bin + 0.5) / graph.bins;
+  const minSpan = Math.min(10 * graph.frameStep, graph.duration);
+  let span = Math.min(100 * graph.frameStep, graph.duration);
+  let viewStart = -1;
+  let following = true;
+  const clampStart = (start) => Math.min(graph.duration - span, Math.max(0, start));
+  function drawBeatGrid(context, canvas, start, end) {
+    context.save();
+    context.lineWidth = 1;
+    for (const [time, bar] of graph.beatGrid) {
+      if (time < start || time >= end) continue;
+      const x = Math.floor((time - start) * canvas.width / span) + .5;
+      context.strokeStyle = bar ? "rgba(255,255,255,.32)" : "rgba(255,255,255,.18)";
+      context.setLineDash(bar ? [] : [3, 4]);
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x, canvas.height);
+      context.stroke();
+    }
+    context.restore();
+  }
+  function drawSequence(start, end) {
+    if (!groups.length) return;
+    const x = (seconds) => (seconds - start) * sequence.width / span;
+    grid.clearRect(0, 0, sequence.width, sequence.height);
+    drawBeatGrid(grid, sequence, start, end);
+    groups.forEach(({ intervals }, row) => {
+      grid.fillStyle = "rgba(255,255,255,.08)";
+      grid.fillRect(0, (row + 1) * rowHeight - 1, sequence.width, 1);
+      grid.fillStyle = groupColor(row);
+      for (const [first, last] of intervals) {
+        if (last <= start || first >= end) continue;
+        const left = x(Math.max(first, start));
+        const right = x(Math.min(last, end));
+        grid.fillRect(left, row * rowHeight + 3, Math.max(1, right - left), rowHeight - 6);
+      }
+    });
+  }
+  function draw(start) {
+    viewStart = start;
+    scrollbar.max = graph.duration - span;
+    scrollbar.value = start;
+    scrollbar.disabled = span >= graph.duration;
+    const end = start + span;
+    const x = (seconds) => (seconds - start) * spectrum.width / span;
+    const from = Math.max(0, (start - graph.spectrogramStart) / graph.frameStep);
+    const to = Math.min(raster.width, (end - graph.spectrogramStart) / graph.frameStep);
+    const scale = spectrum.width * graph.frameStep / span;
+    heat.clearRect(0, 0, spectrum.width, spectrum.height);
+    heat.drawImage(
+      raster, from, 0, to - from, raster.height,
+      (graph.spectrogramStart + from * graph.frameStep - start) * spectrum.width / span, 0,
+      (to - from) * scale, spectrum.height,
+    );
+    drawBeatGrid(heat, spectrum, start, end);
+    for (const { curve, start: first, end: last, group } of tracks) {
+      if (last < start || first >= end) continue;
+      heat.strokeStyle = groupColor(group);
+      heat.beginPath();
+      curve.forEach(([seconds, bin], index) => {
+        const height = y(bin) * spectrum.height;
+        if (index === 0) heat.moveTo(x(seconds), height);
+        else heat.lineTo(x(seconds), height);
+      });
+      heat.stroke();
+    }
+    drawSequence(start, end);
+  }
+  const labelCount = Math.min(6, graph.bins);
+  for (let index = 0; index < labelCount; index += 1) {
+    const bin = Math.round(index * (graph.bins - 1) / (labelCount - 1));
+    const label = document.createElement("span");
+    label.textContent = graph.frequencies[bin] + " Hz";
+    label.style.cssText = "position:absolute; right:0; transform:translateY(-50%); top:" +
+      Math.min(98, Math.max(2, 100 * y(bin))) + "%";
+    labels.append(label);
+  }
+  let animation = 0;
+  function update() {
+    cancelAnimationFrame(animation);
+    const time = player.currentTime;
+    if (following) {
+      const start = clampStart(Math.floor((time - span / 2) / graph.frameStep) * graph.frameStep);
+      if (start !== viewStart) draw(start);
+    }
+    const cursor = 100 * (time - viewStart) / span;
+    for (const playhead of playheads) {
+      playhead.hidden = cursor < 0 || cursor > 100;
+      playhead.style.left = cursor + "%";
+    }
+    for (const { indicator, intervals } of groups) {
+      const active = !player.paused && intervals.some(([first, last]) => time >= first && time <= last);
+      indicator.toggleAttribute("data-active", active);
+    }
+    const label = (seconds) => (graph.start + seconds).toFixed(2) + " s";
+    clock.value = label(time) + " · View " + label(viewStart) + "–" + label(viewStart + span);
+    if (!player.paused && root.isConnected) animation = requestAnimationFrame(update);
+  }
+  function setViewport(start) {
+    following = false;
+    draw(clampStart(start));
+    update();
+  }
+  for (const plot of [spectrum, sequence]) {
+    plot.addEventListener("click", (event) => {
+      player.currentTime = viewStart + span * event.offsetX / plot.clientWidth;
+    });
+    plot.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? plot.clientWidth : 1;
+      if (!event.ctrlKey && (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY))) {
+        setViewport(viewStart + (event.deltaX || event.deltaY) * unit * span / plot.clientWidth);
+        return;
+      }
+      const anchor = event.offsetX / plot.clientWidth;
+      const time = viewStart + span * anchor;
+      span = Math.min(graph.duration, Math.max(minSpan, span * Math.exp(event.deltaY * unit * .002)));
+      setViewport(time - span * anchor);
+    }, { passive: false });
+  }
+  scrollbar.addEventListener("input", () => setViewport(scrollbar.valueAsNumber));
+  for (const event of ["play", "seeking"]) {
+    player.addEventListener(event, () => {
+      following = true;
+      update();
+    });
+  }
+  for (const event of ["pause", "seeked", "ended"]) player.addEventListener(event, update);
+  update();
+})();
+</script>

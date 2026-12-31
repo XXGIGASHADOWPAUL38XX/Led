@@ -65,8 +65,9 @@ function StemControls({
       !(await store.monitorOffline(track.trackId, element === "mix" ? null : { nodeId, element }, analysis?.analysisId))
     )
       return;
-    if (!active && !(await store.control("seek", { positionMs: match.offset }))) return;
-    if (!store.transport?.playing) await store.control("play");
+    if (!active || !store.transport?.playing) {
+      await store.control("audition", active ? {} : { positionMs: match.offset });
+    }
   }
 
   return (
